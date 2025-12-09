@@ -83,9 +83,7 @@ def process_pdb_row(row):
     print(f"Processing PDB: {pdb_path} for complex: {name}")
 
     c = utils.load_single_complex_from_pdb(pdb_path)
-    print(c.report())
-
-    return 1
+    return c
 
 
 def main():

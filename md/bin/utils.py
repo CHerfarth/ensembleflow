@@ -39,7 +39,8 @@ def clean_pdb(pdb_file):
 
 def load_single_complex_from_pdb(path, clean=True):
     model = B.PDBModel(path)
-
+    model.report()
+    print("HIHIHAHA")
     # Note: cleaning is disabled, since this is already done in process_inputs.py
     cleaner = B.PDBCleaner(model)
     model = cleaner.process(amber=True)
