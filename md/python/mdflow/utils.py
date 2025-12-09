@@ -1,6 +1,6 @@
 import os
 import biskit as B
-from biskit import dock
+import biskit.dock
 import pickle
 import traceback
 import tempfile
@@ -37,7 +37,7 @@ def clean_pdb(pdb_file):
         f_out.writelines(relevant)
 
 
-def load_single_complex_from_pdb(path, clean=True):
+def load_single_complex_from_pdb(path, receptor_chains, ligand_chains, clean=True):
     model = B.PDBModel(path)
     model.report()
     print("HIHIHAHA")
@@ -54,8 +54,8 @@ def load_single_complex_from_pdb(path, clean=True):
             print(f"Warning: capping terminals failed for {path}: {e}")
 
     # turn into complexes
-    ligand = model.takeChains([0])
-    receptor = model.takeChains(list(range(1, model.lenChains())))
+    receptor = model.takeChains(receptor_chains)
+    ligand = model.takeChains(ligand_chains)
     cmplx = B.dock.Complex(rec_model=receptor, lig_model=ligand)
     cmplx.info["correct_capping"] = correct_capping
 

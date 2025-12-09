@@ -25,9 +25,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(
         description='Transform a CSV file by replacing "binder_id" with "name" and adding a "pdb_path" column.'
     )
-    parser.add_argument("--input_file", type=str, help="Path to the input CSV file")
-    parser.add_argument("--output_file", type=str, help="Path to the output CSV file")
-    parser.add_argument("--pdb_dir_path", type=str, help="Directory path for PDB files")
+    parser.add_argument(
+        "--input_file", required=True, type=str, help="Path to the input CSV file"
+    )
+    parser.add_argument(
+        "--output_file", required=True, type=str, help="Path to the output CSV file"
+    )
+    parser.add_argument(
+        "--pdb_dir_path", required=True, type=str, help="Directory path for PDB files"
+    )
 
     args = parser.parse_args()
 

@@ -50,7 +50,11 @@ process prepare_input {
     input:
         path input_csv
     output:
-        path "*.cmplx"
+        path "*.pdb"    // only pass pdb files forward
+
+    publishDir {params.pdb_dir}, mode: 'copy', pattern: "*.pdb"
+    publishDir {params.data_dir}, mode: 'copy', pattern: "*.pkl"
+
     script:
         """
         python3 ${moduleDir}/resources/prepare_input.py --csv_file ${input_csv} --output_dir .
