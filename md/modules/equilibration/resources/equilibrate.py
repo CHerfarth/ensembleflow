@@ -64,30 +64,25 @@ def main():
     )
 
     parser.add_argument(
-        "--csv_file",
-        help="Path to the input CSV file.",
+        "--input_dir",
+        help="Path to directory with structs containing system states",
         required=True,
     )
     parser.add_argument(
         "--output_dir",
-        help="Directory to save preprocessed PDBs and their data",
+        help="Directory to save equilibrated systems",
         required=True,
     )
     args = parser.parse_args()
+    data_files = glob.glob(os.path.join(args.input_dir, "*.pkl"))
+    if not data_files:
+            raise FileNotFoundError(f"No data files found in {args.input_dir}")
 
-    if not os.path.exists(args.csv_file):
-        print(f"Error: Input CSV file not found: {args.csv_file}", file=sys.stderr)
-        raise FileNotFoundError(f"Input CSV file not found: {args.csv_file}")
+    for data_file in data_files:
+        with open(data_file, "rb") as f:
+            data = pickle.load(f)
+        equilibrate(data)
 
-    # Create output directory if it doesn't exist
-    os.makedirs(args.output_dir, exist_ok=True)
-
-    # Process the CSV
-    with open(args.csv_file, mode="r", encoding="utf-8-sig") as f:
-        # Use DictReader to read columns by header name
-        reader = csv.DictReader(f)
-        for row in reader:
-            process_pdb_row(row)
 
     print("\nProcessing complete.")
 
