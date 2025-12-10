@@ -55,7 +55,7 @@ process system_setup {
     script:
         """
         mkdir -p setup
-        python3 ${moduleDir}/resources/system_setup.py --csv_file ${input_csv} --output_dir setup 
+        python3 ${moduleDir}/resources/minimize_energy.py --csv_file ${input_csv} --output_dir setup 
         """
 }
 

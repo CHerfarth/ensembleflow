@@ -7,10 +7,49 @@ import pickle
 
 import openmm
 import pdbfixer
+import pyrosetta as pr
 from mdflow import utils
 from openmm.app import Modeller, PDBFile
+from pyrosetta.rosetta.core.kinematics import MoveMap
+from pyrosetta.rosetta.protocols.relax import FastRelax
+from pyrosetta.rosetta.protocols.simple_moves import AlignChainMover
 
 logger = logging.getLogger(__name__)
+pr.init()
+
+
+def pr_relax(pdb_file, relaxed_pdb_path):
+    pose = pr.pose_from_pdb(pdb_file)
+    start_pose = pose.clone()
+
+    mm = MoveMap()
+    mm.set_chi(True)
+    mm.set_bb(True)
+    mm.set_jump(False)
+
+    fr = FastRelax()
+    fr.set_scorefxn(pr.get_fa_scorefxn())
+    fr.set_movemap(mm)
+    fr.max_iter(200)
+    fr.min_type("lbfgs_armijo_nonmonotone")
+    fr.constrain_relax_to_start_coords(True)
+    fr.apply(pose)
+
+    # Align to starting pose (chain 1 by index)
+    aln = AlignChainMover()
+    aln.source_chain(0)
+    aln.target_chain(0)
+    aln.pose(start_pose)
+    aln.apply(pose)
+
+    # copy B factors
+    for resid in range(1, pose.total_residue() + 1):
+        if pose.residue(resid).is_protein():
+            b = start_pose.pdb_info().bfactor(resid, 1)
+            for atom_id in range(1, pose.residue(resid).natoms() + 1):
+                pose.pdb_info().bfactor(resid, atom_id, b)
+
+    pose.dump_pdb(relaxed_pdb_path)
 
 
 def process_pdb_row(row, output_dir):
@@ -25,9 +64,24 @@ def process_pdb_row(row, output_dir):
     fixer.replaceNonstandardResidues()
     fixer.findMissingAtoms()
     fixer.addMissingAtoms()
+    """# --- Relax the structure using PyRosetta ---
+    with tempfile.NamedTemporaryFile(delete=False) as temp_pdb,
+    tempfile.NamedTemporaryFile(delete=False) as relaxed_pdb:
+        temp_path = temp_pdb.name
+        relaxed_pdb_path = relaxed_pdb.name
+    PDBFile.writeFile(fixer.topology, fixer.positions, temp_path)
+    pr_relax(temp_path, relaxed_pdb_path)
+    relaxed_pdb = PDBFile(relaxed_pdb_path)
+    try:
+        os.remove(temp_path)
+        os.remove(relaxed_pdb_path)
+    except Exception as e:
+        logger.warning("Temporary file removal failed: %s", e)
 
-    forcefield = utils.get_forcefield()
+    # --- Add hydrogens and solvent using OpenMM ---
+    modeller = Modeller(relaxed_pdb.topology, relaxed_pdb.positions)"""
     modeller = Modeller(fixer.topology, fixer.positions)
+    forcefield = utils.get_forcefield()
     logger.info("Adding hydrogens and solvent...")
     modeller.addHydrogens(forcefield)
     modeller.addSolvent(

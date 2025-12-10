@@ -60,7 +60,7 @@ select = [
     "FBT", # detect boolean traps
     "N",   # enforce naming conventions, e.g. ClassName vs function_name`
 ]
-ignore = []
+ignore = ["FBT003"]
 
 # Allow fix for all enabled rules (when `--fix`) is provided.
 fixable = ["ALL"]
