@@ -4,6 +4,7 @@ import csv
 import logging
 import os
 import pickle
+import tempfile
 
 import openmm
 import pdbfixer
@@ -56,6 +57,10 @@ def process_pdb_row(row, output_dir):
     name = row["name"]
     pdb_path = row["pdb_path"]
 
+    # create subdirectory for each complex
+    output_dir = os.path.join(output_dir, name)
+    os.makedirs(output_dir, exist_ok=True)
+
     # --- Load PDB and fix it ---
     fixer = pdbfixer.PDBFixer(filename=pdb_path)
     logger.info("Adding missing residues and atoms...")
@@ -64,9 +69,11 @@ def process_pdb_row(row, output_dir):
     fixer.replaceNonstandardResidues()
     fixer.findMissingAtoms()
     fixer.addMissingAtoms()
-    """# --- Relax the structure using PyRosetta ---
-    with tempfile.NamedTemporaryFile(delete=False) as temp_pdb,
-    tempfile.NamedTemporaryFile(delete=False) as relaxed_pdb:
+    # --- Relax the structure using PyRosetta ---
+    with (
+        tempfile.NamedTemporaryFile(delete=False) as temp_pdb,
+        tempfile.NamedTemporaryFile(delete=False) as relaxed_pdb,
+    ):
         temp_path = temp_pdb.name
         relaxed_pdb_path = relaxed_pdb.name
     PDBFile.writeFile(fixer.topology, fixer.positions, temp_path)
@@ -79,8 +86,8 @@ def process_pdb_row(row, output_dir):
         logger.warning("Temporary file removal failed: %s", e)
 
     # --- Add hydrogens and solvent using OpenMM ---
-    modeller = Modeller(relaxed_pdb.topology, relaxed_pdb.positions)"""
-    modeller = Modeller(fixer.topology, fixer.positions)
+    modeller = Modeller(relaxed_pdb.topology, relaxed_pdb.positions)
+    # modeller = Modeller(fixer.topology, fixer.positions)
     forcefield = utils.get_forcefield()
     logger.info("Adding hydrogens and solvent...")
     modeller.addHydrogens(forcefield)
@@ -95,7 +102,7 @@ def process_pdb_row(row, output_dir):
         modeller.positions,
     )
     logger.info("Minimizing energy...")
-    # simulation.minimizeEnergy(maxIterations=500)
+    simulation.minimizeEnergy(maxIterations=500)
     logger.info("Saving...")
     positions = simulation.context.getState(positions=True).getPositions()
     pdb_path = os.path.join(output_dir, f"{name}.pdb")

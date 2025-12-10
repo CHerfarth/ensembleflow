@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 import argparse
-import glob
 import logging
 import os
 from sys import stdout
@@ -183,6 +182,9 @@ def npt_with_restraints(
 def equilibrate(name, input_dir, output_dir):
     pdb_file = os.path.join(input_dir, name + ".pdb")
     pdb = PDBFile(pdb_file)
+    output_dir = os.path.join(output_dir, name)
+    os.makedirs(output_dir, exist_ok=True)
+
     simulation, system, integrator = utils.simulation_startup(
         pdb.topology,
         pdb.positions,
@@ -240,26 +242,28 @@ def main():
         required=True,
     )
     args = parser.parse_args()
-    pdb_files = glob.glob(os.path.join(args.input_dir, "*.pdb"))
-    if not pdb_files:
-        raise FileNotFoundError(f"No pdb files found in {args.input_dir}")
+    # Iterate over all directories in input_dir
+    input_dirs = [
+        os.path.join(args.input_dir, d)
+        for d in os.listdir(args.input_dir)
+        if os.path.isdir(os.path.join(args.input_dir, d))
+    ]
+    if not input_dirs:
+        raise FileNotFoundError(f"No directories found in {args.input_dir}")
 
-    for pdb_file in pdb_files:
-        name = os.path.basename(pdb_file).replace(".pdb", "")
-        # check if dcd file exists
-        if not os.path.exists(os.path.join(args.input_dir, name + ".dcd")):
-            raise FileNotFoundError(f"No dcd file found for {name} in {args.input_dir}")
-        if not os.path.exists(os.path.join(args.input_dir, name + ".pkl")):
-            raise FileNotFoundError(
-                f"No data file found for {name} in {args.input_dir}",
-            )
-        if not os.path.exists(os.path.join(args.input_dir, name + ".chk")):
-            raise FileNotFoundError(
-                f"No checkpoint file found for {name} in {args.input_dir}",
-            )
-        equilibrate(name, args.input_dir, args.output_dir)
+    for input_subdir in input_dirs:
+        name = os.path.basename(input_subdir)
+        if not os.path.exists(os.path.join(input_subdir, name + ".pdb")):
+            continue
+        if not os.path.exists(os.path.join(input_subdir, name + ".dcd")):
+            continue
+        if not os.path.exists(os.path.join(input_subdir, name + ".pkl")):
+            continue
+        if not os.path.exists(os.path.join(input_subdir, name + ".chk")):
+            continue
+        equilibrate(name, input_subdir, args.output_dir)
 
-    logger.info("Processing complete.")
+    logger.info("Equilibration complete.")
 
 
 if __name__ == "__main__":

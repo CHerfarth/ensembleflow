@@ -48,7 +48,7 @@ process system_setup {
     input:
         path input_csv
     output:
-        path "setup/*.{pdb,pkl,dcd,chk}" 
+        path "setup/*" 
 
     publishDir {params.data_dir}, mode: 'copy', pattern: "*.pkl"
 
@@ -63,28 +63,8 @@ workflow SYSTEM_SETUP {
     main:
         input_csv = file(params.input_csv)
         split_csvs = split_input_csv(input_csv).flatten().take(2)
-        system_setup(split_csvs)
-
-        // Handle the channel manipulation
-        grouped = system_setup.out
-           .flatMap { file_list ->
-            // 1. Group files by their ID (simpleName) *locally* inside this list
-            // Result: [ A:[A.txt, A.pdb], B:[B.txt, B.pdb] ]
-            def grouped_map = file_list.groupBy { it.simpleName }
-
-            // 2. Transform into the tuples you want to emit
-            return grouped_map.collect { id, files ->
-                def pdb = files.find { it.name.endsWith('.pdb') }
-                def sim = files.find { it.name.endsWith('.chk') }
-                def traj = files.find { it.name.endsWith('.dcd') }
-                def data = files.find { it.name.endsWith('.pkl') }
-                
-                // This tuple is emitted immediately to the next process
-                return tuple(id, pdb, sim, traj, data)
-            }
-        }.buffer(params.calculation_batch_size, remainder: true)
-        .map { batch -> batch.transpose() }
+        minimized = system_setup(split_csvs)
 
     emit:
-        grouped
+        minimized
 }
