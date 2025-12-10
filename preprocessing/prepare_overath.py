@@ -1,5 +1,9 @@
-import pandas as pd
 import argparse
+import logging
+
+import pandas as pd
+
+logger = logging.getLogger(__name__)
 
 
 def transform_csv(input_file, output_file, pdb_dir_path):
@@ -18,21 +22,32 @@ def transform_csv(input_file, output_file, pdb_dir_path):
 
     # Write the transformed data to a new CSV file
     df.to_csv(output_file, index=False)
-    print(f"Successfully transformed and saved to {output_file}")
+    logger.info("Successfully transformed and saved to %s", output_file)
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
     parser = argparse.ArgumentParser(
-        description='Transform a CSV file by replacing "binder_id" with "name" and adding a "pdb_path" column.'
+        description='Transform a CSV file by replacing "binder_id" with "name" and \
+            adding a "pdb_path" column.',
     )
     parser.add_argument(
-        "--input_file", required=True, type=str, help="Path to the input CSV file"
+        "--input_file",
+        required=True,
+        type=str,
+        help="Path to the input CSV file",
     )
     parser.add_argument(
-        "--output_file", required=True, type=str, help="Path to the output CSV file"
+        "--output_file",
+        required=True,
+        type=str,
+        help="Path to the output CSV file",
     )
     parser.add_argument(
-        "--pdb_dir_path", required=True, type=str, help="Directory path for PDB files"
+        "--pdb_dir_path",
+        required=True,
+        type=str,
+        help="Directory path for PDB files",
     )
 
     args = parser.parse_args()

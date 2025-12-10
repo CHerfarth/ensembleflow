@@ -10,13 +10,12 @@ def serialize_simulation(topology, system, integrator, simulation):
     simulation.saveCheckpoint(checkpoint_file)
     with open(checkpoint_file, "rb") as f:
         checkpoint_data = f.read()
-    serialized_data = {
+    return {
         "topology": topology,
         "system": system_xml,
         "integrator": integrator_xml,
         "checkpoint": checkpoint_data,
     }
-    return serialized_data
 
 
 def deserialize_simulation(serialized_data):
@@ -33,8 +32,7 @@ def deserialize_simulation(serialized_data):
 
 
 def get_forcefield():
-    forcefield = ForceField("amber19/protein.ff19SB.xml", "amber19/tip3p.xml")
-    return forcefield
+    return ForceField("amber19/protein.ff19SB.xml", "amber19/tip3p.xml")
 
 
 def simulation_startup(topology, positions):

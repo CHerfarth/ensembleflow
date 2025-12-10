@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
-import os
 import argparse
 import glob
-import openmm
-from openmm.app import PDBFile
-import numpy as np
-import mdflow.utils as utils
+import logging
+import os
 from sys import stdout
+
+import numpy as np
+import openmm
+from mdflow import utils
+from openmm.app import PDBFile
+
+logger = logging.getLogger(__name__)
 
 
 def nvt_with_restraints(simulation, system, topology, nvt_equil_time_in_ps):
     # define the force (same expression)
     restraint_force = openmm.CustomExternalForce(
-        "k*periodicdistance(x, y, z, x0, y0, z0)^2"
+        "k*periodicdistance(x, y, z, x0, y0, z0)^2",
     )
     restraint_force.addPerParticleParameter("k")
     restraint_force.addPerParticleParameter("x0")
@@ -28,7 +32,7 @@ def nvt_with_restraints(simulation, system, topology, nvt_equil_time_in_ps):
         and atom.element.symbol != "H"
         and atom.residue.name not in ("HOH", "WAT")
     ]
-    print(f"Number of heavy atoms to restrain: {len(heavy_atoms)}", flush=True)
+    logger.info("Number of heavy atoms to restrain: %d", len(heavy_atoms))
 
     # numeric restraint constant (kJ/mol/nm^2)
     restraint_k_value = (
@@ -45,24 +49,25 @@ def nvt_with_restraints(simulation, system, topology, nvt_equil_time_in_ps):
         z = positions[atom_index][2]
         restraint_force.addParticle(int(atom_index), [restraint_k_value, x, y, z])
 
-    print("Restraint particles added:", restraint_force.getNumParticles(), flush=True)
+    logger.info("Restraint particles added: %d", restraint_force.getNumParticles())
 
     simulation.context.reinitialize(
-        preserveState=True
+        preserveState=True,
     )  # ok here because we added a force to system
 
     # Temperatures: use a smooth ramp (more steps)
     temperatures = np.linspace(
-        10.0, 298.15, num=8
+        10.0,
+        298.15,
+        num=8,
     )  # e.g. 8 steps from 10 K to 298.15 K
 
     # number of steps per stage
     step_size = simulation.integrator.getStepSize().value_in_unit(
-        openmm.unit.picoseconds
+        openmm.unit.picoseconds,
     )
     total_steps = int((nvt_equil_time_in_ps) / (step_size))
-    if total_steps < 1:
-        total_steps = 1
+    total_steps = max(total_steps, 1)
 
     simulation.reporters.append(
         openmm.app.StateDataReporter(
@@ -76,13 +81,13 @@ def nvt_with_restraints(simulation, system, topology, nvt_equil_time_in_ps):
             speed=True,
             totalSteps=total_steps * len(temperatures),
             separator="\t",
-        )
+        ),
     )
 
     # Do not reset velocities every stage; only set them once initially
     first = True
     for temp in temperatures:
-        print(f"  Heating to {temp:.2f} K", flush=True)
+        logger.info("  Heating to %.2f K", temp)
         simulation.integrator.setTemperature(temp * openmm.unit.kelvin)
         if first:
             simulation.context.setVelocitiesToTemperature(temp * openmm.unit.kelvin)
@@ -90,7 +95,7 @@ def nvt_with_restraints(simulation, system, topology, nvt_equil_time_in_ps):
         # run a block of steps for this temperature
         simulation.step(total_steps)
 
-    # return the stored restraint reference positions (as Quantity array) and force object
+    # return the stored restraint reference positions and force object
     return positions, restraint_force
 
 
@@ -104,7 +109,8 @@ def npt_with_restraints(
 ):
     # add barostat
     barostat = openmm.MonteCarloBarostat(
-        1 * openmm.unit.bar, 298.15 * openmm.unit.kelvin
+        1 * openmm.unit.bar,
+        298.15 * openmm.unit.kelvin,
     )
     system.addForce(barostat)
 
@@ -115,11 +121,10 @@ def npt_with_restraints(
 
     # compute steps
     step_size = simulation.integrator.getStepSize().value_in_unit(
-        openmm.unit.picoseconds
+        openmm.unit.picoseconds,
     )
     total_steps = int((npt_equil_time_in_ps * 1.0) / (step_size))
-    if total_steps < 1:
-        total_steps = 1
+    total_steps = max(total_steps, 1)
 
     simulation.reporters.clear()
     simulation.currentStep = 0
@@ -135,7 +140,7 @@ def npt_with_restraints(
             speed=True,
             totalSteps=total_steps * len(restraint_schedule),
             separator="\t",
-        )
+        ),
     )
 
     heavy_atoms = [
@@ -148,7 +153,7 @@ def npt_with_restraints(
 
     # iterate schedule
     for k_value in restraint_schedule:
-        print(f"  Running with restraint k = {k_value} kJ/(mol*nm^2)", flush=True)
+        logger.info("  Running with restraint k = %s kJ/(mol*nm^2)", k_value)
         for force_index in range(restraint_force.getNumParticles()):
             particle_index = (
                 restraint_force.getParticleParameters(force_index)[0]
@@ -179,9 +184,10 @@ def equilibrate(name, input_dir, output_dir):
     pdb_file = os.path.join(input_dir, name + ".pdb")
     pdb = PDBFile(pdb_file)
     simulation, system, integrator = utils.simulation_startup(
-        pdb.topology, pdb.positions
+        pdb.topology,
+        pdb.positions,
     )
-    print(f"Equilibrating {pdb_file}...")
+    logger.info("Equilibrating %s...", pdb_file)
     nvt_equil_time_in_ps = 10.0  # total NVT equilibration time in ps
     positions, restraint_force = nvt_with_restraints(
         simulation=simulation,
@@ -198,21 +204,24 @@ def equilibrate(name, input_dir, output_dir):
         restraint_force=restraint_force,
         npt_equil_time_in_ps=npt_equil_time_in_ps,
     )
-    print("Saving equilibrated system")
+    logger.info("Saving equilibrated system")
     checkpoint_file = os.path.join(output_dir, name + ".chk")
     simulation.saveCheckpoint(checkpoint_file)
-    PDBFile.writeFile(
-        simulation.topology,
-        simulation.context.getState(getPositions=True).getPositions(),
-        open(os.path.join(output_dir, name + ".pdb"), "w"),
+    with open(os.path.join(output_dir, name + ".pdb"), "w") as f:
+        PDBFile.writeFile(
+            simulation.topology,
+            simulation.context.getState(getPositions=True).getPositions(),
+            f,
+        )
+    os.symlink(
+        os.path.join(input_dir, name + ".dcd"),
+        os.path.join(output_dir, name + ".dcd"),
     )
     os.symlink(
-        os.path.join(input_dir, name + ".dcd"), os.path.join(output_dir, name + ".dcd")
+        os.path.join(input_dir, name + ".pkl"),
+        os.path.join(output_dir, name + ".pkl"),
     )
-    os.symlink(
-        os.path.join(input_dir, name + ".pkl"), os.path.join(output_dir, name + ".pkl")
-    )
-    print(f"Equilibrated system saved to {output_dir}")
+    logger.info("Equilibrated system saved to %s", output_dir)
 
 
 def main():
@@ -242,16 +251,17 @@ def main():
             raise FileNotFoundError(f"No dcd file found for {name} in {args.input_dir}")
         if not os.path.exists(os.path.join(args.input_dir, name + ".pkl")):
             raise FileNotFoundError(
-                f"No data file found for {name} in {args.input_dir}"
+                f"No data file found for {name} in {args.input_dir}",
             )
         if not os.path.exists(os.path.join(args.input_dir, name + ".chk")):
             raise FileNotFoundError(
-                f"No checkpoint file found for {name} in {args.input_dir}"
+                f"No checkpoint file found for {name} in {args.input_dir}",
             )
         equilibrate(name, args.input_dir, args.output_dir)
 
-    print("\nProcessing complete.")
+    logger.info("Processing complete.")
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
     main()

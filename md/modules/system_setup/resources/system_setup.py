@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-import pickle
-import csv
-import os
 import argparse
-import sys
-import pdbfixer
+import csv
+import logging
+import os
+import pickle
+
 import openmm
-from openmm.app import PDBFile, Modeller
-import mdflow.utils as utils
+import pdbfixer
+from mdflow import utils
+from openmm.app import Modeller, PDBFile
+
+logger = logging.getLogger(__name__)
 
 
 def process_pdb_row(row, output_dir):
@@ -16,7 +19,7 @@ def process_pdb_row(row, output_dir):
 
     # --- Load PDB and fix it ---
     fixer = pdbfixer.PDBFixer(filename=pdb_path)
-    print("Adding missing residues and atoms...")
+    logger.info("Adding missing residues and atoms...")
     fixer.findMissingResidues()
     fixer.findNonstandardResidues()
     fixer.replaceNonstandardResidues()
@@ -25,7 +28,7 @@ def process_pdb_row(row, output_dir):
 
     forcefield = utils.get_forcefield()
     modeller = Modeller(fixer.topology, fixer.positions)
-    print("Adding hydrogens and solvent...")
+    logger.info("Adding hydrogens and solvent...")
     modeller.addHydrogens(forcefield)
     modeller.addSolvent(
         forcefield,
@@ -34,15 +37,17 @@ def process_pdb_row(row, output_dir):
         ionicStrength=0.15 * openmm.unit.molar,
     )
     simulation, system, integrator = utils.simulation_startup(
-        modeller.topology, modeller.positions
+        modeller.topology,
+        modeller.positions,
     )
-    print("Minimizing energy...")
+    logger.info("Minimizing energy...")
     # simulation.minimizeEnergy(maxIterations=500)
-    print("Saving...")
+    logger.info("Saving...")
     positions = simulation.context.getState(positions=True).getPositions()
     pdb_path = os.path.join(output_dir, f"{name}.pdb")
-    PDBFile.writeFile(simulation.topology, positions, open(pdb_path, "w"))
-    print("Done")
+    with open(pdb_path, "w") as f:
+        PDBFile.writeFile(simulation.topology, positions, f)
+    logger.info("Done")
 
     # --- Store data written in input CSV ---
     complex_data = {}
@@ -78,21 +83,22 @@ def main():
     args = parser.parse_args()
 
     if not os.path.exists(args.csv_file):
-        print(f"Error: Input CSV file not found: {args.csv_file}", file=sys.stderr)
+        logger.error("Input CSV file not found: %s", args.csv_file)
         raise FileNotFoundError(f"Input CSV file not found: {args.csv_file}")
 
     # Create output directory if it doesn't exist
     os.makedirs(args.output_dir, exist_ok=True)
 
     # Process the CSV
-    with open(args.csv_file, mode="r", encoding="utf-8-sig") as f:
+    with open(args.csv_file, encoding="utf-8-sig") as f:
         # Use DictReader to read columns by header name
         reader = csv.DictReader(f)
         for row in reader:
             process_pdb_row(row, args.output_dir)
 
-    print("\nProcessing complete.")
+    logger.info("Processing complete.")
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
     main()
