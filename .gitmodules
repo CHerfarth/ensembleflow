@@ -1,3 +1,0 @@
-[submodule "md/bin/biskit"]
-	path = md/bin/biskit
-	url = git@github.com:CHerfarth/biskit_adaptions.git
