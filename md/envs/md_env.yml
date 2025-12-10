@@ -1,5 +1,6 @@
 name: md_env
 channels:
+  - https://conda.rosettacommons.org
   - conda-forge
   - https://conda.anaconda.org/conda-forge
 dependencies:
@@ -166,6 +167,7 @@ dependencies:
   - pycparser=2.22=pyh29332c3_1
   - pyedr=0.8.0=pyhd8ed1ab_1
   - pyparsing=3.2.5=pyhcf101f3_0
+  - pyrosetta=2025.49+release.552382f5ef=py312_0
   - pysocks=1.7.1=pyha55dd90_7
   - python=3.12.12=hd63d673_1_cpython
   - python-dateutil=2.9.0.post0=pyhe01879c_2
