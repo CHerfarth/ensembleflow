@@ -1,3 +1,6 @@
+import logging
+import shutil
+import os
 import openmm
 from openmm import XmlSerializer
 from openmm.app import ForceField, Simulation
@@ -51,3 +54,29 @@ def simulation_startup(topology, positions):
     simulation = Simulation(topology, system, integrator)
     simulation.context.setPositions(positions)
     return simulation, system, integrator
+
+
+def add_complex_specific_logger(logger, name, log_file_path):
+    file_handler = logging.FileHandler(log_file_path, mode="a")
+    file_formatter = logging.Formatter("%(asctime)s - %(levelname)s - %(message)s")
+    file_handler.setFormatter(file_formatter)
+    logger.addHandler(file_handler)
+    return file_handler
+
+def copy_complex_files(name, input_dir, output_dir, pdb=False, chk=False, dcd=False, pkl=False, log=False):
+    file_types = {
+        "pdb": pdb,
+        "chk": chk,
+        "dcd": dcd,
+        "pkl": pkl,
+    }
+
+    for ext, should_copy in file_types.items():
+        if should_copy:
+            src_file = os.path.join(input_dir, f"{name}.{ext}")
+            dest_file = os.path.join(output_dir, f"{name}.{ext}")
+            if os.path.exists(src_file):
+                os.symlink(
+                    src_file,
+                    dest_file,
+                )

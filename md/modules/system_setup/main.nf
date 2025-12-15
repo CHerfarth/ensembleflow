@@ -45,24 +45,23 @@ PY
 
 process system_setup {
     conda params.conda_env
+    label 'process_medium'
     input:
         path input_csv
     output:
-        path "setup/*" 
-
-    publishDir {params.data_dir}, mode: 'copy', pattern: "*.pkl"
+        path "complexes/*" 
 
     script:
         """
-        mkdir -p setup
-        python3 ${moduleDir}/resources/minimize_energy.py --csv_file ${input_csv} --output_dir setup 
+        mkdir -p complexes
+        python3 ${moduleDir}/resources/minimize_energy.py --csv_file ${input_csv} --output_dir complexes 
         """
 }
 
 workflow SYSTEM_SETUP {
     main:
         input_csv = file(params.input_csv)
-        split_csvs = split_input_csv(input_csv).flatten().take(2)
+        split_csvs = split_input_csv(input_csv).flatten().take(6)
         minimized = system_setup(split_csvs)
 
     emit:

@@ -6,6 +6,8 @@
 #SBATCH --mail-user=herfarcf@kaust.edu.sa
 #SBATCH --mail-type=ALL
 
-module load nextflow
+module load java
 
-nextflow run md/main.nf  --input_csv data/overath_preprocessed.csv 
+nextflow run md/main.nf  --input_csv data/overath_preprocessed.csv \
+	-profile conda \
+	-c md/conf/kaust.config \

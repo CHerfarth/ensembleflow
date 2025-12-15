@@ -4,7 +4,9 @@ import csv
 import logging
 import os
 import pickle
+import sys
 import tempfile
+import traceback
 
 import openmm
 import pdbfixer
@@ -15,11 +17,17 @@ from pyrosetta.rosetta.core.kinematics import MoveMap
 from pyrosetta.rosetta.protocols.relax import FastRelax
 from pyrosetta.rosetta.protocols.simple_moves import AlignChainMover
 
+# Initialize module-level logger
 logger = logging.getLogger(__name__)
+
+# Initialize PyRosetta once globally
 pr.init()
 
 
 def pr_relax(pdb_file, relaxed_pdb_path):
+    """
+    Relaxes a PDB structure using PyRosetta's FastRelax.
+    """
     pose = pr.pose_from_pdb(pdb_file)
     start_pose = pose.clone()
 
@@ -43,87 +51,129 @@ def pr_relax(pdb_file, relaxed_pdb_path):
     aln.pose(start_pose)
     aln.apply(pose)
 
-    # copy B factors
+    # Copy B factors from source to relaxed pose
     for resid in range(1, pose.total_residue() + 1):
         if pose.residue(resid).is_protein():
             b = start_pose.pdb_info().bfactor(resid, 1)
             for atom_id in range(1, pose.residue(resid).natoms() + 1):
                 pose.pdb_info().bfactor(resid, atom_id, b)
-
+    
     pose.dump_pdb(relaxed_pdb_path)
 
 
-def process_pdb_row(row, output_dir):
+def process_pdb_row(row, output_base_dir):
+    """
+    Processes a single row from the CSV.
+    Sets up a specific log file for this row, runs the pipeline,
+    and cleans up the log handler afterwards.
+    """
     name = row["name"]
     pdb_path = row["pdb_path"]
 
-    # create subdirectory for each complex
-    output_dir = os.path.join(output_dir, name)
+    # Create subdirectory for each complex
+    output_dir = os.path.join(output_base_dir, name)
     os.makedirs(output_dir, exist_ok=True)
 
-    # --- Load PDB and fix it ---
-    fixer = pdbfixer.PDBFixer(filename=pdb_path)
-    logger.info("Adding missing residues and atoms...")
-    fixer.findMissingResidues()
-    fixer.findNonstandardResidues()
-    fixer.replaceNonstandardResidues()
-    fixer.findMissingAtoms()
-    fixer.addMissingAtoms()
-    # --- Relax the structure using PyRosetta ---
-    with (
-        tempfile.NamedTemporaryFile(delete=False) as temp_pdb,
-        tempfile.NamedTemporaryFile(delete=False) as relaxed_pdb,
-    ):
-        temp_path = temp_pdb.name
-        relaxed_pdb_path = relaxed_pdb.name
-    PDBFile.writeFile(fixer.topology, fixer.positions, temp_path)
-    pr_relax(temp_path, relaxed_pdb_path)
-    relaxed_pdb = PDBFile(relaxed_pdb_path)
+    file_handler = utils.add_complex_specific_logger(
+        logger, name, os.path.join(output_dir, f"{name}.log"),
+    )
+
     try:
-        os.remove(temp_path)
-        os.remove(relaxed_pdb_path)
+        # Messages here go to BOTH the file (via file_handler) AND console (via root handler)
+        logger.info(f"========== Starting Processing: {name} ==========")
+        logger.info(f"Input PDB: {pdb_path}")
+        logger.info(f"Output Directory: {output_dir}")
+
+        # --- Load PDB and fix it ---
+        fixer = pdbfixer.PDBFixer(filename=pdb_path)
+        logger.info("Finding and fixing missing residues/atoms...")
+        fixer.findMissingResidues()
+        fixer.findNonstandardResidues()
+        fixer.replaceNonstandardResidues()
+        fixer.findMissingAtoms()
+        fixer.addMissingAtoms()
+
+        # --- Relax the structure using PyRosetta ---
+        with (
+            tempfile.NamedTemporaryFile(delete=False, suffix=".pdb") as temp_pdb,
+            tempfile.NamedTemporaryFile(
+                delete=False, suffix=".pdb",
+            ) as relaxed_pdb_file,
+        ):
+            temp_path = temp_pdb.name
+            relaxed_pdb_path = relaxed_pdb_file.name
+
+        logger.info("Writing intermediate PDB for PyRosetta...")
+        PDBFile.writeFile(fixer.topology, fixer.positions, temp_path)
+
+        logger.info("Running PyRosetta FastRelax...")
+        pr_relax(temp_path, relaxed_pdb_path)
+
+        relaxed_pdb = PDBFile(relaxed_pdb_path)
+
+        # Cleanup temp files
+        try:
+            os.remove(temp_path)
+            os.remove(relaxed_pdb_path)
+        except Exception as e:
+            logger.warning(f"Temporary file removal failed: {e}")
+
+        # --- Add hydrogens and solvent using OpenMM ---
+        modeller = Modeller(relaxed_pdb.topology, relaxed_pdb.positions)
+        forcefield = utils.get_forcefield()
+
+        logger.info("Adding hydrogens and solvent (OpenMM)...")
+        modeller.addHydrogens(forcefield)
+        modeller.addSolvent(
+            forcefield,
+            model="tip3p",
+            padding=12 * openmm.unit.angstrom,
+            ionicStrength=0.15 * openmm.unit.molar,
+        )
+
+        simulation, system, integrator = utils.simulation_startup(
+            modeller.topology,
+            modeller.positions,
+        )
+
+        logger.info("Minimizing energy...")
+        energy_initial = simulation.context.getState(
+            getEnergy=True,
+        ).getPotentialEnergy()
+        logger.info(f"Initial energy: {energy_initial}")
+
+        simulation.minimizeEnergy(maxIterations=500)
+
+        energy_final = simulation.context.getState(getEnergy=True).getPotentialEnergy()
+        logger.info(f"Minimized energy: {energy_final}")
+
+        # --- Save Final PDB ---
+        logger.info("Saving final PDB...")
+        positions = simulation.context.getState(positions=True).getPositions()
+        output_pdb_path = os.path.join(output_dir, f"{name}.pdb")
+        with open(output_pdb_path, "w") as f:
+            PDBFile.writeFile(simulation.topology, positions, f)
+
+        # --- Store data written in input CSV ---
+        complex_data = {}
+        for key in row:
+            complex_data[key] = row[key]
+
+        # --- Save all data to pickle ---
+        data_file = os.path.join(output_dir, f"{name}.pkl")
+        with open(data_file, "wb") as f:
+            pickle.dump(complex_data, f)
+
+        logger.info(f"========== Completed: {name} ==========")
+
     except Exception as e:
-        logger.warning("Temporary file removal failed: %s", e)
+        logger.error(f"Failed processing {name}: {e}")
+        logger.error(traceback.format_exc())
+        raise e
 
-    # --- Add hydrogens and solvent using OpenMM ---
-    modeller = Modeller(relaxed_pdb.topology, relaxed_pdb.positions)
-    # modeller = Modeller(fixer.topology, fixer.positions)
-    forcefield = utils.get_forcefield()
-    logger.info("Adding hydrogens and solvent...")
-    modeller.addHydrogens(forcefield)
-    modeller.addSolvent(
-        forcefield,
-        model="tip3p",
-        padding=12 * openmm.unit.angstrom,
-        ionicStrength=0.15 * openmm.unit.molar,
-    )
-    simulation, system, integrator = utils.simulation_startup(
-        modeller.topology,
-        modeller.positions,
-    )
-    logger.info("Minimizing energy...")
-    simulation.minimizeEnergy(maxIterations=500)
-    logger.info("Saving...")
-    positions = simulation.context.getState(positions=True).getPositions()
-    pdb_path = os.path.join(output_dir, f"{name}.pdb")
-    with open(pdb_path, "w") as f:
-        PDBFile.writeFile(simulation.topology, positions, f)
-    logger.info("Done")
-
-    # --- Store data written in input CSV ---
-    complex_data = {}
-    for key in row:
-        complex_data[key] = row[key]
-    # --- Save all data to pickle ---
-    data_file = os.path.join(output_dir, f"{name}.pkl")
-    with open(data_file, "wb") as f:
-        pickle.dump(complex_data, f)
-    # --- Save dummy checkpoint and traj file ---
-    checkpoint_file = os.path.join(output_dir, f"{name}.chk")
-    simulation.saveCheckpoint(checkpoint_file)
-    traj_file = os.path.join(output_dir, f"{name}.dcd")
-    with open(traj_file, "w") as f:
-        pass  # create empty file
+    finally:
+        file_handler.close()
+        logger.removeHandler(file_handler)
 
 
 def main():
@@ -152,14 +202,20 @@ def main():
 
     # Process the CSV
     with open(args.csv_file, encoding="utf-8-sig") as f:
-        # Use DictReader to read columns by header name
         reader = csv.DictReader(f)
         for row in reader:
             process_pdb_row(row, args.output_dir)
 
-    logger.info("Processing complete.")
+    logger.info("All rows processed.")
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
+    root_logger = logging.getLogger()
+    root_logger.setLevel(logging.INFO)
+
+    console_handler = logging.StreamHandler(sys.stdout)
+    console_formatter = logging.Formatter("%(levelname)s: %(message)s")
+    console_handler.setFormatter(console_formatter)
+    root_logger.addHandler(console_handler)
+
     main()

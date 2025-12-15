@@ -10,5 +10,20 @@ workflow {
     // -------------- Split CSV into smaller chunks, then prepare input complexes --------------
     system_setup = SYSTEM_SETUP()
     equilibrated = equilibrate_systems(system_setup)
-    production(equilibrated)
+    produced = production(equilibrated)
+
+    // -------------- Publish final outputs --------------
+    publish:
+        minimized = system_setup.minimized
+        equilibrated = equilibrated
+        produced = produced
+}
+
+output {
+    minimized {
+    }
+    equilibrated {
+    }
+    produced {
+    }
 }
