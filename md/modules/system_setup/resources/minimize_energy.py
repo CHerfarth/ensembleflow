@@ -57,7 +57,7 @@ def pr_relax(pdb_file, relaxed_pdb_path):
             b = start_pose.pdb_info().bfactor(resid, 1)
             for atom_id in range(1, pose.residue(resid).natoms() + 1):
                 pose.pdb_info().bfactor(resid, atom_id, b)
-    
+
     pose.dump_pdb(relaxed_pdb_path)
 
 
@@ -75,7 +75,9 @@ def process_pdb_row(row, output_base_dir):
     os.makedirs(output_dir, exist_ok=True)
 
     file_handler = utils.add_complex_specific_logger(
-        logger, name, os.path.join(output_dir, f"{name}.log"),
+        logger,
+        name,
+        os.path.join(output_dir, f"{name}.log"),
     )
 
     try:
@@ -97,7 +99,8 @@ def process_pdb_row(row, output_base_dir):
         with (
             tempfile.NamedTemporaryFile(delete=False, suffix=".pdb") as temp_pdb,
             tempfile.NamedTemporaryFile(
-                delete=False, suffix=".pdb",
+                delete=False,
+                suffix=".pdb",
             ) as relaxed_pdb_file,
         ):
             temp_path = temp_pdb.name

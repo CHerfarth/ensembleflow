@@ -16,7 +16,10 @@ logger = logging.getLogger(__name__)
 
 
 def nvt_with_restraints(
-    simulation, system, topology, nvt_equil_time_in_ps,
+    simulation,
+    system,
+    topology,
+    nvt_equil_time_in_ps,
 ):
     """
     Performs NVT equilibration with position restraints.
@@ -182,9 +185,7 @@ def npt_with_restraints(
                 force_index,
                 int(particle_index),
                 [
-                    k_value
-                    * openmm.unit.kilojoule_per_mole
-                    / openmm.unit.nanometer**2,
+                    k_value * openmm.unit.kilojoule_per_mole / openmm.unit.nanometer**2,
                     x,
                     y,
                     z,
@@ -192,7 +193,6 @@ def npt_with_restraints(
             )
         restraint_force.updateParametersInContext(simulation.context)
         simulation.step(total_steps)
-
 
     # remove barostat if you want (barostat is the last added force)
     system.removeForce(system.getNumForces() - 1)
@@ -271,7 +271,8 @@ def equilibrate(name, input_subdir, output_base_dir):
             name,
             input_subdir,
             output_dir,
-            pkl=True,)
+            pkl=True,
+        )
 
         logger.info(f"========== Equilibration Complete: {name} ==========")
 
@@ -319,9 +320,15 @@ def main():
     for input_subdir in input_dirs:
         name = os.path.basename(input_subdir)
         required_files = [f"{name}.pdb", f"{name}.pkl", f"{name}.log"]
-        missing_files = [f for f in required_files if not os.path.exists(os.path.join(input_subdir, f))]
+        missing_files = [
+            f
+            for f in required_files
+            if not os.path.exists(os.path.join(input_subdir, f))
+        ]
         if missing_files:
-            logger.warning(f"Skipping {name}: Missing required files in {input_subdir}: {', '.join(missing_files)}")
+            logger.warning(
+                f"Skipping {name}: Missing required files in {input_subdir}: {', '.join(missing_files)}",
+            )
             utils.copy_complex_files(
                 name,
                 input_subdir,

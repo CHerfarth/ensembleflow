@@ -1,6 +1,6 @@
 import logging
-import shutil
 import os
+
 import openmm
 from openmm import XmlSerializer
 from openmm.app import ForceField, Simulation
@@ -63,7 +63,10 @@ def add_complex_specific_logger(logger, name, log_file_path):
     logger.addHandler(file_handler)
     return file_handler
 
-def copy_complex_files(name, input_dir, output_dir, pdb=False, chk=False, dcd=False, pkl=False, log=False):
+
+def copy_complex_files(
+    name, input_dir, output_dir, pdb=False, chk=False, dcd=False, pkl=False, log=False,
+):
     file_types = {
         "pdb": pdb,
         "chk": chk,
