@@ -2,7 +2,7 @@
 import argparse
 import logging
 import os
-import shutil
+import sys
 import traceback
 from sys import stdout
 
@@ -13,33 +13,14 @@ from openmm.app import PDBFile
 logger = logging.getLogger(__name__)
 
 
-def get_protein_atoms_indices(topology):
-    protein_atoms_indices = []
-    for chain in topology.chains():
-        for residue in chain.residues():
-            if residue.isProtein():
-                for atom in residue.atoms():
-                    protein_atoms_indices.append(atom.index)
-    return protein_atoms_indices
-
-
-def production(name, input_dir, output_dir):
+def production(name, input_dir, output_base_dir):
+    output_dir = os.path.join(output_base_dir, name)
     os.makedirs(output_dir, exist_ok=True)
-
-    input_log_path = os.path.join(input_dir, f"{name}.log")
     output_log_path = os.path.join(output_dir, f"{name}.log")
-    if os.path.exists(input_log_path):
-        try:
-            shutil.copy2(input_log_path, output_log_path)
-        except OSError as e:
-            logger.info(f"Warning: Could not copy log file: {e}")
-
     file_handler = utils.add_complex_specific_logger(logger, name, output_log_path)
 
     try:
         logger.info(f"========== Starting Production: {name} ==========")
-        if os.path.exists(input_log_path):
-            logger.info(f"Previous log file copied from: {input_log_path}")
 
         pdb_file = os.path.join(input_dir, name + ".pdb")
         pdb = PDBFile(pdb_file)
@@ -49,8 +30,14 @@ def production(name, input_dir, output_dir):
         )
         production_time_in_ps = 200
         write_frequency_in_ps = 1
-        protein_atoms_indices = get_protein_atoms_indices(pdb.topology)
-        logger.info(f"Protein atoms to be saved in DCD: {protein_atoms_indices}")
+        heavy_atoms = [
+            atom.index
+            for atom in pdb.topology.atoms()
+            if atom.element is not None
+            and atom.element.symbol != "H"
+            and atom.residue.name not in ("HOH", "WAT")
+        ]
+        logger.info(f"Protein atoms to be saved in DCD: {heavy_atoms}")
 
         total_steps = int(
             production_time_in_ps
@@ -102,7 +89,7 @@ def production(name, input_dir, output_dir):
             openmm.app.DCDReporter(
                 dcd_path,
                 steps_per_write,
-                atomSubset=protein_atoms_indices,
+                atomSubset=heavy_atoms,
             ),
         )
         simulation.currentStep = 0
@@ -154,9 +141,18 @@ def main():
 
     for input_subdir in input_dirs:
         name = os.path.basename(input_subdir)
+        if not os.path.exists(os.path.join(input_subdir, f"{name}.log")):
+            logger.warning(
+                f"Skipping {name}: Missing log file in {input_subdir}",
+            )
+            continue
+        utils.copy_complex_files(
+            name,
+            input_subdir,
+            os.path.join(args.output_dir, name),
+        )
         required_files = [
             f"{name}.pdb",
-            f"{name}.dcd",
             f"{name}.pkl",
             f"{name}.chk",
             f"{name}.log",
@@ -166,20 +162,15 @@ def main():
             for f in required_files
             if not os.path.exists(os.path.join(input_subdir, f))
         ]
+        found_files = [
+            f for f in required_files if os.path.exists(os.path.join(input_subdir, f))
+        ]
         if missing_files:
             logger.warning(
-                f"Skipping {name}: Missing required files in {input_subdir}: {', '.join(missing_files)}",
+                f"Skipping {name}: Missing required files in \
+                    {input_subdir}: {', '.join(missing_files)}",
             )
-            utils.copy_complex_files(
-                name,
-                input_subdir,
-                args.output_dir,
-                pdb=True,
-                chk=True,
-                dcd=True,
-                pkl=True,
-                log=True,
-            )
+            logger.info(f"Found files: {', '.join(found_files)}")
             continue
         production(name, input_subdir, args.output_dir)
 
@@ -187,5 +178,11 @@ def main():
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
+    root_logger = logging.getLogger()
+    root_logger.setLevel(logging.INFO)
+
+    console_handler = logging.StreamHandler(sys.stdout)
+    console_formatter = logging.Formatter("%(levelname)s: %(message)s")
+    console_handler.setFormatter(console_formatter)
+    root_logger.addHandler(console_handler)
     main()
