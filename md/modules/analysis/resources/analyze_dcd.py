@@ -6,7 +6,13 @@ import logging
 import os
 import pickle
 import shutil
+import sys
 import traceback
+import MDAnalysis as mda
+from tmscoring import get_tm
+import numpy as np
+from MDAnalysis.analysis import contacts
+from MDAnalysis.analysis import rms
 
 from mdflow import utils
 
@@ -20,79 +26,144 @@ def _safe_filesize(path):
         return 0
 
 
-def calculate_rmsd(dcd_path):
-    """Placeholder RMSD calculation using file size as a proxy."""
-    size = _safe_filesize(dcd_path)
-    return round((size % 1000) / 10.0, 3)
+def calculate_tm(u):
+    selection = u.select_atoms('all')
+    u.trajectory[0]
+    coords_first = selection.positions
+
+    u.trajectory[-1]
+    coords_last = selection.positions
+
+    # Calculate TM-score
+    tm_score = get_tm(coords_first, coords_last)
+    return tm_score
+
+def calculate_interface_rmsd(u, lig_chains, rec_chains):
+    ligand = u.select_atoms(f'chain {" ".join(lig_chains)}')
+    receptor = u.select_atoms(f'chain {" ".join(rec_chains)}')
+    interface_cutoff = 5.0  # Ångströms
+    u.trajectory[0]
+    interface_residues = receptor.select_atoms(f'around {interface_cutoff} global group ligand', 
+                                            ligand=ligand)
+
+    print(f"Number of interface residues: {interface_residues.n_residues}")
+    print(f"Interface residues: {interface_residues.residues.resids}")
+
+    # Calculate RMSD of interface between first and last frame
+    u.trajectory[0]
+    pos_first = interface_residues.positions.copy()
+
+    u.trajectory[-1]
+    pos_last = interface_residues.positions.copy()
+    interface_rmsd = rms.rmsd(pos_last, pos_first, superposition=True)
+    return interface_rmsd
+
+def calculate_diff_radius_of_gyration(u):
+    selection = u.select_atoms('all')  
+    u.trajectory[0]
+    rg_first = selection.radius_of_gyration()
+
+    u.trajectory[-1]
+    rg_last = selection.radius_of_gyration()
+
+    rg_difference = rg_last - rg_first 
+    return rg_difference
+
+def calculate_diff_com_distance(u, lig_chains, rec_chains):
+    logger.info("Calculating COM distance difference between ligand chains %s and receptor chains %s", lig_chains, rec_chains)
+    ligand = u.select_atoms(f'chain {" ".join(lig_chains)}')
+    receptor = u.select_atoms(f'chain {" ".join(rec_chains)}')
+
+    distances = []
+    for ts in u.trajectory:
+        com_ligand = ligand.center_of_mass()
+        com_receptor = receptor.center_of_mass()
+        distance = np.linalg.norm(com_ligand - com_receptor)
+        distances.append(distance)
+
+    distances = np.array(distances)
+
+    # Get first and last frame distances
+    distance_first = distances[0]
+    distance_last = distances[-1]
+
+    # Calculate average distance
+    distance_average = np.mean(distances)
+
+    # Calculate normalized difference
+    distance_difference = distance_last - distance_first
+    normalized_difference = distance_difference / distance_average 
+    return normalized_difference
 
 
-def calculate_radius_of_gyration(dcd_path):
-    """Placeholder radius of gyration derived from file size."""
-    size = _safe_filesize(dcd_path)
-    return round((size % 500) / 5.0, 3)
+def calculate_contact_score(u, lig_chains, rec_chains):
+    cutoff = 4.5  # Ångströms
+    ligand = u.select_atoms(f'chain {" ".join(lig_chains)}')
+    receptor = u.select_atoms(f'chain {" ".join(rec_chains)}')
+
+    # Calculate number of contacts for all frames
+    contact_counts = []
+    for ts in u.trajectory:
+        # Calculate distances between all ligand-receptor atom pairs
+        dist_array = contacts.distance_array(ligand.positions, receptor.positions)
+        
+        # Count contacts within cutoff
+        n_contacts = np.sum(dist_array < cutoff)
+        contact_counts.append(n_contacts)
+
+    contact_counts = np.array(contact_counts)
+
+    # Get first and last frame contact counts
+    contacts_first = contact_counts[0]
+    contacts_last = contact_counts[-1]
+
+    # Calculate average contacts
+    contacts_average = np.mean(contact_counts)
+
+    # Calculate normalized difference
+    contacts_difference = contacts_last - contacts_first
+    normalized_difference = contacts_difference / contacts_average 
+    return normalized_difference
+
+def get_universe(dcd_path, pdb_path, complex_dict):
+    u = mda.Universe(pdb_path, dcd_path)
+    logger.info("Loaded Universe with %d atoms and %d frames", len(u.atoms), len(u.trajectory))
+    return u
 
 
-def calculate_contact_score(dcd_path):
-    """Placeholder contact score derived from file size."""
-    size = _safe_filesize(dcd_path)
-    return int(size % 100)
-
-
-def analyze_complex(name, input_dir, output_dir):
+def analyze(name, input_dir, output_base_dir):
+    output_dir = os.path.join(output_base_dir, name)
     os.makedirs(output_dir, exist_ok=True)
-
-    input_log = os.path.join(input_dir, f"{name}.log")
-    output_log = os.path.join(output_dir, f"{name}.log")
-    if os.path.exists(input_log):
-        try:
-            shutil.copy2(input_log, output_log)
-        except OSError as exc:
-            logger.warning("Failed to copy log for %s: %s", name, exc)
-
-    file_handler = utils.add_complex_specific_logger(logger, name, output_log)
+    output_log_path = os.path.join(output_dir, f"{name}.log")
+    file_handler = utils.add_complex_specific_logger(logger, name, output_log_path)
 
     try:
         dcd_path = os.path.join(input_dir, f"{name}.dcd")
         pkl_path = os.path.join(input_dir, f"{name}.pkl")
+        pdb_path = os.path.join(input_dir, f"{name}.pdb")
 
-        if not os.path.exists(dcd_path):
-            logger.warning("Skipping %s: missing DCD file %s", name, dcd_path)
-            return
-        if not os.path.exists(pkl_path):
-            logger.warning("Skipping %s: missing PKL file %s", name, pkl_path)
+        if not os.path.exists(dcd_path) or not os.path.exists(pdb_path) or not os.path.exists(pkl_path):
+            logger.warning("Skipping %s: missing DCD, PDB, or PKL file %s, %s, %s", name, dcd_path, pdb_path, pkl_path)
             return
 
         with open(pkl_path, "rb") as handle:
             complex_dict = pickle.load(handle)
+        
+        u = get_universe(dcd_path, pdb_path, complex_dict)
 
-        logger.info("Running dummy analysis for %s", name)
-        analysis_results = {
-            "rmsd": calculate_rmsd(dcd_path),
-            "radius_of_gyration": calculate_radius_of_gyration(dcd_path),
-            "contact_score": calculate_contact_score(dcd_path),
-        }
+        logger.info("Running analysis for %s", name)
+        lig_chains = complex_dict.get("ligand_chains", [])
+        rec_chains = complex_dict.get("receptor_chains", [])
 
-        complex_dict.setdefault("analysis", {}).update(analysis_results)
+        tm_score = calculate_tm(u)
+        interface_rmsd = calculate_interface_rmsd(u, lig_chains, rec_chains)
+        diff_rg = calculate_diff_radius_of_gyration(u)
+        diff_com_distance = calculate_diff_com_distance(u, lig_chains, rec_chains)
+        contact_score = calculate_contact_score(u, lig_chains, rec_chains)
 
         output_pkl = os.path.join(output_dir, f"{name}.pkl")
         with open(output_pkl, "wb") as handle:
             pickle.dump(complex_dict, handle)
-
-        utils.copy_complex_files(
-            name,
-            input_dir,
-            output_dir,
-            pdb=True,
-            chk=True,
-            dcd=True,
-            pkl=False,
-        )
-
-        csv_path = os.path.join(input_dir, f"{name}.csv")
-        if os.path.exists(csv_path):
-            dest_csv = os.path.join(output_dir, f"{name}.csv")
-            if not os.path.exists(dest_csv):
-                os.symlink(csv_path, dest_csv)
 
         logger.info("Analysis complete for %s", name)
     except Exception as exc:
@@ -105,33 +176,69 @@ def analyze_complex(name, input_dir, output_dir):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Run dummy trajectory analysis and update per-complex metadata.",
+        description="",
     )
-    parser.add_argument("--input_dir", required=True, help="Directory with production outputs")
-    parser.add_argument("--output_dir", required=True, help="Directory to store analysis results")
+
+    parser.add_argument(
+        "--input_dir",
+        help="",
+        required=True,
+    )
+    parser.add_argument(
+        "--output_dir",
+        help="",
+        required=True,
+    )
     args = parser.parse_args()
 
+    # Iterate over all directories in input_dir
     if not os.path.exists(args.input_dir):
         raise FileNotFoundError(f"Input directory not found: {args.input_dir}")
 
-    os.makedirs(args.output_dir, exist_ok=True)
-
-    subdirs = [
-        os.path.join(args.input_dir, entry)
-        for entry in os.listdir(args.input_dir)
-        if os.path.isdir(os.path.join(args.input_dir, entry))
+    input_dirs = [
+        os.path.join(args.input_dir, d)
+        for d in os.listdir(args.input_dir)
+        if os.path.isdir(os.path.join(args.input_dir, d))
     ]
 
-    if not subdirs:
-        logger.warning("No complexes found in %s", args.input_dir)
+    if not input_dirs:
+        logger.warning(f"No subdirectories found in {args.input_dir}")
 
-    for subdir in subdirs:
-        name = os.path.basename(subdir)
-        analyze_complex(name, subdir, os.path.join(args.output_dir, name))
+    for input_subdir in input_dirs:
+        name = os.path.basename(input_subdir)
+        if not os.path.exists(os.path.join(input_subdir, f"{name}.log")):
+            logger.warning(
+                f"Skipping {name}: Missing log file in {input_subdir}",
+            )
+            continue
+        utils.copy_complex_files(
+            name,
+            input_subdir,
+            os.path.join(args.output_dir, name),
+        )
+        required_files = [f"{name}.dcd", f"{name}.pdb", f"{name}.pkl", f"{name}.log"]
+        missing_files = [
+            f
+            for f in required_files
+            if not os.path.exists(os.path.join(input_subdir, f))
+        ]
+        if missing_files:
+            logger.warning(
+                f"Skipping {name}: Missing required files in \
+                    {input_subdir}: {', '.join(missing_files)}",
+            )
+            continue
+        analyze(name, input_subdir, args.output_dir)
 
-    logger.info("All analyses finished")
+    logger.info("All analyses complete.")
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
+    root_logger = logging.getLogger()
+    root_logger.setLevel(logging.INFO)
+
+    console_handler = logging.StreamHandler(sys.stdout)
+    console_formatter = logging.Formatter("%(levelname)s: %(message)s")
+    console_handler.setFormatter(console_formatter)
+    root_logger.addHandler(console_handler)
     main()

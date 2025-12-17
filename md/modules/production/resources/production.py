@@ -99,12 +99,6 @@ def production(name, input_dir, output_base_dir):
         simulation.saveCheckpoint(checkpoint_file)
 
         logger.info(f"Completed MD for: {name}")
-        utils.copy_complex_files(
-            name,
-            input_dir,
-            output_dir,
-            pkl=True,
-        )
         logger.info(f"========== Production Complete: {name} ==========")
     except Exception as e:
         logger.error(f"Failed production for {name}: {e}")

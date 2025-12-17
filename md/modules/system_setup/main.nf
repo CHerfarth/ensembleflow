@@ -61,7 +61,7 @@ process system_setup {
 workflow SYSTEM_SETUP {
     main:
         input_csv = file(params.input_csv)
-        split_csvs = split_input_csv(input_csv).flatten()
+        split_csvs = split_input_csv(input_csv).flatten().take(6)
         minimized = system_setup(split_csvs)
 
     emit:

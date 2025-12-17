@@ -255,13 +255,6 @@ def equilibrate(name, input_subdir, output_base_dir):
                 f,
             )
 
-        utils.copy_complex_files(
-            name,
-            input_subdir,
-            output_dir,
-            pkl=True,
-        )
-
         logger.info(f"========== Equilibration Complete: {name} ==========")
 
     except Exception as e:

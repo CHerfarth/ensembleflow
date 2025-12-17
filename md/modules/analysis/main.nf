@@ -1,4 +1,4 @@
-process analyze_dcd {
+process analysis{
     conda params.conda_env
     label 'process_low'
 
@@ -6,11 +6,11 @@ process analyze_dcd {
         path input_dirs
 
     output:
-        path "analysis/*"
+        path "complexes/*"
 
     script:
         """
-        mkdir -p analysis
-        python3 ${moduleDir}/resources/analyze_dcd.py --input_dir . --output_dir analysis
+        mkdir -p complexes
+        python3 ${moduleDir}/resources/analyze_dcd.py --input_dir . --output_dir complexes
         """
 }
