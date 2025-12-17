@@ -10,9 +10,10 @@ This repository implements an nf-core/Nextflow pipeline for Molecular Dynamics (
   - `system_setup/`: CSV splitting + energy minimization and solvation.
   - `equilibration/`: NVT + NPT equilibration with restraints.
   - `production/`: Production MD run + trajectory and metrics output.
-  - `analysis/`: Post-production DCD analysis and PKL enrichment.
+  - `analysis/`: MDAnalysis/TM-score driven trajectory analytics and metadata refresh.
 - `md/python/`: Lightweight Python package (`mdflow`) with shared utilities.
 - `data/`: Example datasets and preprocessing script(s).
+- `postprocessing/`: Optional utilities (e.g., `collect_pickles.py`) for consolidating pipeline outputs.
 - `results/`: Published outputs and Nextflow HTML reports (timeline/dag etc.).
 - `run_md.sh`: SLURM job script to launch the pipeline.
 
@@ -23,12 +24,12 @@ This repository implements an nf-core/Nextflow pipeline for Molecular Dynamics (
   - `SYSTEM_SETUP` from `modules/system_setup/main.nf`.
   - `equilibrate_systems` from `modules/equilibration/main.nf`.
   - `production` from `modules/production/main.nf`.
-  - `analyze_dcd` from `modules/analysis/main.nf`.
+  - `analysis` from `modules/analysis/main.nf`.
 - `workflow` graph:
   1. `system_setup = SYSTEM_SETUP()`
   2. `equilibrated = equilibrate_systems(system_setup)`
   3. `produced = production(equilibrated)`
-  4. `analyzed = analyze_dcd(produced)`
+  4. `analyzed = analysis(produced)`
 - Publishes all stage outputs via `publish:` blocks (mirrors the emitted channels).
 
 ### `md/nextflow.config`
@@ -37,7 +38,9 @@ This repository implements an nf-core/Nextflow pipeline for Molecular Dynamics (
   - `outdir` (`results`), `publish_dir_mode` (`copy`).
   - `conda_env`: path to conda environment used by processes.
   - `calculation_batch_size`: controls CSV chunking in setup.
+  - `trace_report_suffix`: timestamp injected into all report filenames for uniqueness.
 - Sets `PYTHONPATH` to `md/python` so module scripts can import `mdflow`.
+- Exports `PYTHONNOUSERSITE`, `R_PROFILE_USER`, `R_ENVIRON_USER`, and `JULIA_DEPOT_PATH` to keep environments reproducible.
 - Enables Nextflow report generation: `timeline`, `report`, `trace`, `dag` → under `results/pipeline_info/*` with timestamp suffix.
 - Profiles: `conda`, `singularity`, optional `gpu` run options; debugging toggles.
 - Shell strictness (`-euo pipefail`) and process name validation.
@@ -86,7 +89,7 @@ This repository implements an nf-core/Nextflow pipeline for Molecular Dynamics (
 - `resources/equilibrate.py` responsibilities:
   - For each subdirectory in `--input_dir` (i.e., each `NAME/`):
     - Verifies presence of `NAME.pdb`, `NAME.pkl`, `NAME.log`.
-      - If missing, logs warning and soft-copies available artifacts to output via symlinks (`utils.copy_complex_files`).
+      - Regardless of outcome, `utils.copy_complex_files` first mirrors every file into the destination directory (plain copies, not symlinks) so downstream stages always see the latest artifacts.
       - Otherwise runs `equilibrate(name, input_subdir, output_base_dir)`.
   - `equilibrate(...)`:
     - Sets up per-complex logging, copying prior logs into the new output dir.
@@ -105,43 +108,45 @@ This repository implements an nf-core/Nextflow pipeline for Molecular Dynamics (
 
 ### 3) Production — `md/modules/production/main.nf`
 - `process production`:
-  - Conda env; publishes to `produced/*` with `publishDir "${params.output}"` (note: `params.output` should match `params.outdir` or be set accordingly).
-  - Input: equilibrated directories.
-  - Output: `produced/*` directory tree per complex under work dir, later published to `results` (default).
-  - Runs `resources/production.py --input_dir . --output_dir produced`.
+  - Conda env with `label 'process_long'` and `label 'process_gpu'` so it can reuse the same GPU profile as equilibration.
+  - Input/Output: consumes the equilibrated directories and produces another `complexes/NAME/` tree (actual publishing is handled centrally by the top-level `publish` block).
+  - Runs `resources/production.py --input_dir . --output_dir complexes` inside the process work dir.
 
 - `resources/production.py` responsibilities:
-  - Iterates subdirectories in `--input_dir`.
-  - Requires `NAME.pdb`, `NAME.dcd`, `NAME.pkl`, `NAME.chk`, `NAME.log` to proceed with production (if missing, symlink available artifacts and skip compute).
+  - Walks every subdirectory below `--input_dir`, mirrors its files into the destination via `utils.copy_complex_files`, and only proceeds if `NAME.pdb`, `NAME.pkl`, `NAME.chk`, and `NAME.log` exist.
   - `production(name, input_dir, output_dir)`:
-    - Creates simulation from equilibrated `NAME.pdb`.
-    - Configures production time (`production_time_in_ps = 200`) and write frequency.
-    - Adds reporters:
-      - Console `StateDataReporter` (stdout) at write frequency.
-      - CSV `StateDataReporter` logging energies/temperature to `NAME.csv`.
-      - `DCDReporter` writing trajectory `NAME.dcd` (protein atoms only).
-    - Runs MD for computed steps, saves checkpoint `NAME.chk`, copies `NAME.pkl` forward, logs completion.
-  - Output per complex directory contains: `NAME.dcd`, `NAME.csv`, `NAME.chk`, `NAME.log`, `NAME.pdb`, `NAME.pkl`.
+    - Initializes an OpenMM simulation from the equilibrated PDB and immediately restores the saved checkpoint so velocities/state match the end of NPT.
+    - Uses `production_time_in_ps = 200` and `write_frequency_in_ps = 1` to derive total step counts.
+    - Builds three reporters:
+      - `StateDataReporter` to `stdout` for live monitoring.
+      - `StateDataReporter` to CSV (`NAME.csv`) capturing step, energies, temperature, and runtime stats.
+      - `DCDReporter` that writes only heavy atoms (non-hydrogen, non-solvent) to `NAME.dcd` for manageable trajectory sizes.
+    - After the run, saves a fresh checkpoint (`NAME.chk`) and keeps the per-complex log appended via `mdflow.utils.add_complex_specific_logger`.
+  - Output directories therefore contain the propagated PDB/PKL/log, the newly generated `NAME.dcd`, `NAME.csv`, and the updated checkpoint.
 
 ### 4) Analysis — `md/modules/analysis/main.nf`
-- `process analyze_dcd`:
-  - Conda env, `label 'process_low'`.
-  - Input: production directories.
-  - Output: `analysis/*` directories with enriched PKL metadata (and symlinked source artifacts) via `resources/analyze_dcd.py --input_dir . --output_dir analysis`.
+- `process analysis`:
+  - Conda env, `label 'process_low'` to keep analytics lightweight relative to simulation stages.
+  - Input/Output: consumes production directories and produces another `complexes/NAME/` tree using `resources/analyze_dcd.py --input_dir . --output_dir complexes`.
 
 - `resources/analyze_dcd.py` responsibilities:
-  - Iterates over production outputs; for each `NAME/`:
-    - Copies cumulative logs and uses `mdflow.utils.add_complex_specific_logger` for new log entries.
-    - Loads `NAME.pkl`, runs multiple dummy analysis functions (`calculate_rmsd`, `calculate_radius_of_gyration`, `calculate_contact_score`) using the `NAME.dcd` path, and stores returned values under an `analysis` dictionary inside the PKL payload.
-    - Writes updated PKL into `analysis/NAME/NAME.pkl` and symlinks key production artifacts (`PDB`, `CHK`, `DCD`, optional `CSV`).
-  - Logs warnings and skips complexes lacking required inputs.
+  - Relies on MDAnalysis, `tmscoring`, and NumPy to interrogate trajectories. Each subdirectory is copied wholesale via `utils.copy_complex_files`, then validated for `NAME.dcd`, `NAME.pdb`, `NAME.pkl`, and `NAME.log` before any analysis runs.
+  - Loads the pickled metadata (which should include `ligand_chains` and `receptor_chains` lists to define the interface) and builds an `MDAnalysis.Universe` across the PDB/DCD pair.
+  - Calculates several trajectory summaries between the first and last frames:
+    - TM-score (`calculate_tm`) using TM-align scoring from the `tmscoring` package.
+    - Interface RMSD (`calculate_interface_rmsd`) across receptor residues within 5 Å of the ligand interface.
+    - Change in radius of gyration (`calculate_diff_radius_of_gyration`).
+    - Normalized change in ligand↔receptor center-of-mass distance (`calculate_diff_com_distance`).
+    - Normalized change in ligand↔receptor contact counts (`calculate_contact_score`) using `MDAnalysis.analysis.contacts`.
+  - Logs these calculations through the per-complex logger and rewrites `NAME.pkl` (currently unchanged, ready for future enrichment) alongside the copied structural artifacts.
+  - Complexes missing any prerequisites are skipped with warnings so that later stages can inspect partially processed directories.
 
 ## Shared Python Utilities — `md/python/mdflow/utils.py`
 - `serialize_simulation` / `deserialize_simulation`: Save/load OpenMM `Simulation` state (system/integrator XML + checkpoint) to dict.
 - `get_forcefield`: AMBER19SB protein + TIP3P water forcefields.
 - `simulation_startup(topology, positions)`: Build `System`, `Integrator` (Langevin, 298.15 K, 2 fs) and `Simulation`, set positions.
 - `add_complex_specific_logger(logger, name, log_file_path)`: Attach per-complex file handler for cumulative logging; returns handler to clean up.
-- `copy_complex_files(...)`: Symlink selected artifacts (`pdb`, `chk`, `dcd`, `pkl`, `log`) from one directory to another.
+- `copy_complex_files(...)`: Recursively copy every file from an input directory into the destination via `shutil.copy2`, ensuring downstream stages always see the freshest artifacts even when computation is skipped.
 
 ## Data and Launching
 - `data/overath.csv`: Example complexes input (names + PDB paths); `overath_preprocessed.py` is a large helper script for generating `overath_preprocessed.csv` referenced by `run_md.sh`.
@@ -152,20 +157,33 @@ This repository implements an nf-core/Nextflow pipeline for Molecular Dynamics (
     -c md/conf/kaust.config
   ```
   Adjust profiles and configs as needed (e.g., `gpu`).
+- The analysis stage expects ligand/receptor chain annotations in the metadata (`ligand_chains` and `receptor_chains` columns containing space- or comma-separated chain IDs) so that TM-score, COM, and contact calculations can target the proper interface.
+
+## Postprocessing Utilities
+- `postprocessing/collect_pickles.py` walks any directory tree of per-complex outputs (for example `results/analyzed/complexes/`) and aggregates every `.pkl` dictionary into a single pandas DataFrame.
+  - Basic usage:
+    ```bash
+    python postprocessing/collect_pickles.py --input_dir results/analyzed/complexes
+    ```
+    This writes `results/analyzed/complexes/aggregated_pickles.csv` and logs the resulting table shape.
+  - Optional flags:
+    - `--output_csv <path>` and/or `--output_parquet <path>` to control export locations.
+    - `--keep-nested` to avoid flattening nested dictionaries (default behavior flattens nested dict keys using dot notation such as `analysis.tm_score`).
+    - `--fail-on-error` to stop immediately if a malformed pickle is encountered instead of skipping it.
 
 ## Data Flow Summary
 1. Input CSV (`params.input_csv`) → chunked parts by `split_input_csv`.
 2. Each chunk → `system_setup` → per-complex dirs with minimized solvated `PDB`, `PKL`, `LOG`.
 3. Equilibration consumes setup dirs → writes equilibrated `PDB`, `CHK`, updates `LOG`, copies `PKL`.
 4. Production consumes equilibrated dirs → writes `DCD` trajectory, `CSV` metrics, `CHK`, carries forward `PKL`, updates `LOG`.
-5. Analysis consumes production dirs → runs dummy trajectory analytics, augments PKL dictionaries with metrics, and symlinks artifacts for downstream consumption.
+5. Analysis consumes production dirs → runs MDAnalysis/TM-score calculations (TM-score, interface RMSD, ΔRg, normalized COM/contact deltas), logs the values, and recopies the structural artifacts plus refreshed PKL to its output tree.
 6. Nextflow publishes outputs to `results/` and HTML/text reports under `results/pipeline_info/`.
 
 ## Notable Conventions and Assumptions
 - Per-complex directories named by `row['name']` from the CSV; files named `NAME.ext`.
 - Logging is cumulative per complex: setup → equilibration → production → analysis.
 - GPU labeling is enabled in `equilibration` via `process_gpu`; actual GPU usage depends on profile.
-- `md/modules/production/main.nf` uses `publishDir "${params.output}"`; ensure `params.output` is defined or align with `params.outdir`.
+- Stage modules all emit `complexes/*` directories; publishing to `results/` is coordinated centrally inside `md/main.nf` via the `publish` block instead of per-process `publishDir`s.
 - `SYSTEM_SETUP` currently caps to first 6 split files via `.take(6)` (tunable).
 
 ## How Files Relate
@@ -173,7 +191,7 @@ This repository implements an nf-core/Nextflow pipeline for Molecular Dynamics (
 - Python `resources/*.py` in each module implement the compute for that stage, leveraging shared helpers from `md/python/mdflow/utils.py`.
 - `md/nextflow.config` provides runtime parameters and ensures `md/python` is importable via `PYTHONPATH`.
 - `md/conf/base.config` defines resource usage policies consumed by process labels in module `.nf` files.
-- The `work/` directory is Nextflow’s execution sandbox; final artifacts are copied to `results/` via `publishDir` and `publish` blocks.
+- The `work/` directory is Nextflow’s execution sandbox; final artifacts are copied to `results/` through the workflow-level `publish` block.
 
 ## Quick Start (Local/Cluster)
 - Prepare a CSV like `data/overath_preprocessed.csv` with columns `name,pdb_path,...`.

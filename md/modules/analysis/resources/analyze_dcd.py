@@ -161,6 +161,14 @@ def analyze(name, input_dir, output_base_dir):
         diff_com_distance = calculate_diff_com_distance(u, lig_chains, rec_chains)
         contact_score = calculate_contact_score(u, lig_chains, rec_chains)
 
+        complex_dict.update({
+            "tm_score": tm_score,
+            "interface_rmsd": interface_rmsd,
+            "diff_radius_of_gyration": diff_rg,
+            "diff_com_distance": diff_com_distance,
+            "contact_score": contact_score,
+        })
+
         output_pkl = os.path.join(output_dir, f"{name}.pkl")
         with open(output_pkl, "wb") as handle:
             pickle.dump(complex_dict, handle)
