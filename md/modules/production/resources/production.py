@@ -167,7 +167,8 @@ def main():
         ]
         if missing_files:
             logger.warning(
-                f"Skipping {name}: Missing required files in {input_subdir}: {', '.join(missing_files)}",
+                f"Skipping {name}: Missing required files in \
+                    {input_subdir}: {', '.join(missing_files)}",
             )
             logger.info(f"Found files: {', '.join(found_files)}")
             continue

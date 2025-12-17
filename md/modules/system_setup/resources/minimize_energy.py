@@ -81,7 +81,8 @@ def process_pdb_row(row, output_base_dir):
     )
 
     try:
-        # Messages here go to BOTH the file (via file_handler) AND console (via root handler)
+        # Messages here go to BOTH the file (via file_handler)
+        #   AND console (via root handler)
         logger.info(f"========== Starting Processing: {name} ==========")
         logger.info(f"Input PDB: {pdb_path}")
         logger.info(f"Output Directory: {output_dir}")

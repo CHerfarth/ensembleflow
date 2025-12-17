@@ -325,7 +325,8 @@ def main():
         ]
         if missing_files:
             logger.warning(
-                f"Skipping {name}: Missing required files in {input_subdir}: {', '.join(missing_files)}",
+                f"Skipping {name}: Missing required files in \
+                    {input_subdir}: {', '.join(missing_files)}",
             )
             continue
         equilibrate(name, input_subdir, args.output_dir)
