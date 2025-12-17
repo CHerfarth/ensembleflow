@@ -5,6 +5,7 @@ import argparse
 import logging
 import pickle
 from pathlib import Path
+import os
 from typing import Any, Dict, Iterable, List, Optional
 
 import pandas as pd
@@ -13,12 +14,18 @@ LOGGER = logging.getLogger(__name__)
 
 
 def _discover_pickles(root: Path) -> Iterable[Path]:
-    """Yield every .pkl file under the provided root directory."""
+    """Yield every .pkl file in immediate subdirectories of root (non-recursive)."""
     if not root.exists():
         raise FileNotFoundError(f"Input directory not found: {root}")
     if not root.is_dir():
         raise NotADirectoryError(f"Input path is not a directory: {root}")
-    for path in sorted(root.rglob("*.pkl")):
+    
+    pkl_files = []
+    for subdir in root.iterdir():
+        if subdir.is_dir():
+            pkl_files.extend(subdir.glob("*.pkl"))
+    
+    for path in sorted(pkl_files):
         if path.is_file():
             yield path
 

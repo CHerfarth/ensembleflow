@@ -310,13 +310,13 @@ def main(argv: List[str]) -> int:
     )
     p.add_argument(
         "--binder-col",
-        default="name",
+        default="binder",
         help="Name of the label column (default: name)",
     )
     p.add_argument(
         "--binder-id-col",
-        default="binder_id",
-        help="Name of the binder id column (default: binder_id)",
+        default="name",
+        help="Name of the binder id column (default: name)",
     )
     p.add_argument(
         "--target-id-col",
@@ -344,6 +344,7 @@ def main(argv: List[str]) -> int:
     of_interest = ["tm_score", "interface_rmsd", "diff_radius_of_gyration", "diff_com_distance", "contact_score"]
 
     created_nan_features = []
+    nan_feature_map = {}
     missing_of_interest = []
     for col in of_interest:
         if col not in df.columns:
@@ -357,6 +358,7 @@ def main(argv: List[str]) -> int:
         df[max_name] = numeric_col.fillna(col_max)
         df[min_name] = numeric_col.fillna(col_min)
         created_nan_features.extend([max_name, min_name])
+        nan_feature_map[col] = {"max": max_name, "min": min_name}
     df = df.drop(columns=[c for c in of_interest if c in df.columns])
 
     if missing_of_interest:
@@ -417,6 +419,93 @@ def main(argv: List[str]) -> int:
     by_target = compute_ap_by_target(
         df, args.binder_col, args.target_id_col, all_metrics
     )
+
+    # --- Compare NaN-adjusted of_interest metrics against best other metric ---
+    if not overall.empty and nan_feature_map:
+        comparison_rows = []
+        of_interest_summaries = []
+        of_interest_metrics = set()
+
+        for col, names in nan_feature_map.items():
+            candidates = [names["max"], names["min"]]
+            of_interest_metrics.update(candidates)
+            subset = overall[overall["metric"].isin(candidates)].dropna(
+                subset=["average_precision"]
+            )
+            if subset.empty:
+                continue
+            best_idx = subset["average_precision"].idxmax()
+            best_row = subset.loc[best_idx]
+            comparison_rows.append(
+                {
+                    "label": col,
+                    "metric": best_row["metric"],
+                    "average_precision": best_row["average_precision"],
+                    "source": "of_interest",
+                }
+            )
+            of_interest_summaries.append(
+                f"{col}: {best_row['metric']} (AP={best_row['average_precision']:.3f})"
+            )
+
+        non_of_interest = overall[
+            ~overall["metric"].isin(of_interest_metrics)
+        ].dropna(subset=["average_precision"])
+
+        best_other_row = None
+        if not non_of_interest.empty:
+            best_other_row = non_of_interest.loc[
+                non_of_interest["average_precision"].idxmax()
+            ]
+            comparison_rows.append(
+                {
+                    "label": f"Best other ({best_other_row['metric']})",
+                    "metric": best_other_row["metric"],
+                    "average_precision": best_other_row["average_precision"],
+                    "source": "other",
+                }
+            )
+
+        if len(comparison_rows) >= 2 and best_other_row is not None:
+            comparison_df = pd.DataFrame(comparison_rows)
+            label_order = list(dict.fromkeys(comparison_df["label"].tolist()))
+            plt.figure(figsize=(10, 6))
+            ax = sns.barplot(
+                data=comparison_df,
+                x="label",
+                y="average_precision",
+                palette="Blues_d",
+                order=label_order,
+            )
+            ax.set_ylabel("Average Precision")
+            ax.set_xlabel("")
+            ax.set_title("AP of of_interest metrics vs best other metric")
+            y_max = comparison_df["average_precision"].max()
+            ax.set_ylim(0, min(1.0, y_max * 1.1 + 0.02))
+            for patch, (_, row) in zip(ax.patches, comparison_df.iterrows()):
+                ax.text(
+                    patch.get_x() + patch.get_width() / 2,
+                    patch.get_height() + 0.01,
+                    f"{row['average_precision']:.3f}",
+                    ha="center",
+                    va="bottom",
+                    fontsize=9,
+                )
+
+            plt.tight_layout()
+            plot_path = os.path.join(outdir, "of_interest_ap_comparison.png")
+            plt.savefig(plot_path, dpi=300, bbox_inches="tight")
+            plt.close()
+            print(
+                "Saved of_interest vs other metric AP comparison plot to:",
+                plot_path,
+            )
+            if of_interest_summaries:
+                print("Best of_interest metrics:", "; ".join(of_interest_summaries))
+            print(
+                f"Best other metric: {best_other_row['metric']} "
+                f"(AP={best_other_row['average_precision']:.3f})"
+            )
 
     # Filter metrics with AP >= 0.15 for clustering analysis
     single_feat = compute_overall_ap(df, args.binder_col, metric_candidates)

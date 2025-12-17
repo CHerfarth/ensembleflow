@@ -39,8 +39,8 @@ def calculate_tm(u):
     return tm_score
 
 def calculate_interface_rmsd(u, lig_chains, rec_chains):
-    ligand = u.select_atoms(f'chain {" ".join(lig_chains)}')
-    receptor = u.select_atoms(f'chain {" ".join(rec_chains)}')
+    ligand = u.select_atoms(f'chainID {" ".join(lig_chains)}')
+    receptor = u.select_atoms(f'chainID {" ".join(rec_chains)}')
     interface_cutoff = 5.0  # Ångströms
     u.trajectory[0]
     interface_residues = receptor.select_atoms(f'around {interface_cutoff} global group ligand', 
@@ -69,10 +69,56 @@ def calculate_diff_radius_of_gyration(u):
     rg_difference = rg_last - rg_first 
     return rg_difference
 
+def calculate_tm_score(universe, selection='name CA'):
+
+    atoms = universe.select_atoms(selection)
+    
+    # Store first frame coordinates
+    universe.trajectory[0]
+    ref_coords = atoms.positions.copy()
+    
+    # Get last frame coordinates
+    universe.trajectory[-1]
+    mobile_coords = atoms.positions.copy()
+    
+    # Align mobile to reference using Kabsch algorithm
+    # Calculate centroid
+    ref_centroid = ref_coords.mean(axis=0)
+    mobile_centroid = mobile_coords.mean(axis=0)
+    
+    # Center coordinates
+    ref_centered = ref_coords - ref_centroid
+    mobile_centered = mobile_coords - mobile_centroid
+    
+    # Calculate rotation matrix using SVD
+    H = mobile_centered.T @ ref_centered
+    U, S, Vt = np.linalg.svd(H)
+    R = Vt.T @ U.T
+    
+    # Correct for reflection
+    if np.linalg.det(R) < 0:
+        Vt[-1, :] *= -1
+        R = Vt.T @ U.T
+    
+    # Apply rotation and translation
+    mobile_aligned = (mobile_centered @ R) + ref_centroid
+    
+    # Calculate distances after alignment
+    distances = np.sqrt(np.sum((mobile_aligned - ref_coords)**2, axis=1))
+    
+    # TM-score calculation
+    L = len(ref_coords)
+    d0 = 1.24 * (L - 15)**(1/3) - 1.8  # Length-dependent distance scale
+    
+    # TM-score formula
+    tm_score = np.sum(1 / (1 + (distances / d0)**2)) / L
+    
+    return tm_score
+
 def calculate_diff_com_distance(u, lig_chains, rec_chains):
     logger.info("Calculating COM distance difference between ligand chains %s and receptor chains %s", lig_chains, rec_chains)
-    ligand = u.select_atoms(f'chain {" ".join(lig_chains)}')
-    receptor = u.select_atoms(f'chain {" ".join(rec_chains)}')
+    ligand = u.select_atoms(f'chainID {" ".join(lig_chains)}')
+    receptor = u.select_atoms(f'chainID {" ".join(rec_chains)}')
 
     distances = []
     for ts in u.trajectory:
@@ -98,8 +144,8 @@ def calculate_diff_com_distance(u, lig_chains, rec_chains):
 
 def calculate_contact_score(u, lig_chains, rec_chains):
     cutoff = 4.5  # Ångströms
-    ligand = u.select_atoms(f'chain {" ".join(lig_chains)}')
-    receptor = u.select_atoms(f'chain {" ".join(rec_chains)}')
+    ligand = u.select_atoms(f'chainID {" ".join(lig_chains)}')
+    receptor = u.select_atoms(f'chainID {" ".join(rec_chains)}')
 
     # Calculate number of contacts for all frames
     contact_counts = []
@@ -126,8 +172,20 @@ def calculate_contact_score(u, lig_chains, rec_chains):
     return normalized_difference
 
 def get_universe(dcd_path, pdb_path, complex_dict):
-    u = mda.Universe(pdb_path, dcd_path)
-    logger.info("Loaded Universe with %d atoms and %d frames", len(u.atoms), len(u.trajectory))
+    # Load the full universe first
+    u_full = mda.Universe(pdb_path)
+    
+    # Apply the same selection used when writing the DCD
+    heavy_atoms = u_full.select_atoms(
+        "not type H and not resname HOH WAT"
+    )
+    
+    # Create a new universe with only heavy atoms using Merge
+    u = mda.Merge(heavy_atoms)
+    u.load_new(dcd_path)
+    
+    logger.info("Loaded Universe with %d atoms and %d frames", 
+                len(u.atoms), len(u.trajectory))
     return u
 
 
@@ -155,9 +213,10 @@ def analyze(name, input_dir, output_base_dir):
         lig_chains = complex_dict.get("ligand_chains", [])
         rec_chains = complex_dict.get("receptor_chains", [])
 
-        tm_score = calculate_tm(u)
+        #tm_score = calculate_tm(u)
         interface_rmsd = calculate_interface_rmsd(u, lig_chains, rec_chains)
         diff_rg = calculate_diff_radius_of_gyration(u)
+        tm_score = calculate_tm_score(u)
         diff_com_distance = calculate_diff_com_distance(u, lig_chains, rec_chains)
         contact_score = calculate_contact_score(u, lig_chains, rec_chains)
 
