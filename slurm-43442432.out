@@ -99,3 +99,11 @@ executor >  slurm (9)
 [c7/a129b3] equilibrate_systems (2)       | 0 of 2
 [-        ] production                    -
 [-        ] analysis                      -
+
+executor >  slurm (9)
+[8f/63fe1d] SYSTEM_SETUP:split_input_csv  | 1 of 1 ✔
+[b8/4f9fa3] SYSTEM_SETUP:system_setup (5) | 2 of 6
+[c7/a129b3] equilibrate_systems (2)       | 0 of 2
+[-        ] production                    -
+[-        ] analysis                      -
+
