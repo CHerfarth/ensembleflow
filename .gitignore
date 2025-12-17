@@ -3,6 +3,7 @@ work/
 data/
 analysis/
 *.out
+visualization/
 results/
 .DS_Store
 testing/
