@@ -172,7 +172,6 @@ def process_pdb_row(row, output_base_dir):
     except Exception as e:
         logger.error(f"Failed processing {name}: {e}")
         logger.error(traceback.format_exc())
-        raise e
 
     finally:
         file_handler.close()
@@ -198,7 +197,6 @@ def main():
 
     if not os.path.exists(args.csv_file):
         logger.error("Input CSV file not found: %s", args.csv_file)
-        raise FileNotFoundError(f"Input CSV file not found: {args.csv_file}")
 
     # Create output directory if it doesn't exist
     os.makedirs(args.output_dir, exist_ok=True)

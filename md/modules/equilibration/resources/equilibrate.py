@@ -2,9 +2,8 @@
 import argparse
 import logging
 import os
-import shutil
+import sys
 import traceback
-from sys import stdout
 
 import numpy as np
 import openmm
@@ -83,7 +82,7 @@ def nvt_with_restraints(
     # 1. Console Reporter (stdout)
     simulation.reporters.append(
         StateDataReporter(
-            stdout,
+            sys.stdout,
             500,
             step=True,
             potentialEnergy=True,
@@ -148,7 +147,7 @@ def npt_with_restraints(
     # 1. Console Reporter
     simulation.reporters.append(
         StateDataReporter(
-            stdout,
+            sys.stdout,
             500,
             step=True,
             potentialEnergy=True,
@@ -208,22 +207,11 @@ def equilibrate(name, input_subdir, output_base_dir):
     output_dir = os.path.join(output_base_dir, name)
     os.makedirs(output_dir, exist_ok=True)
 
-    # --- LOGGING SETUP ---
-    input_log_path = os.path.join(input_subdir, f"{name}.log")
     output_log_path = os.path.join(output_dir, f"{name}.log")
-    if os.path.exists(input_log_path):
-        try:
-            shutil.copy2(input_log_path, output_log_path)
-        except OSError as e:
-            logger.info(f"Warning: Could not copy log file: {e}")
-
     file_handler = utils.add_complex_specific_logger(logger, name, output_log_path)
 
     try:
         logger.info(f"========== Starting Equilibration: {name} ==========")
-        if os.path.exists(input_log_path):
-            logger.info(f"Previous log file copied from: {input_log_path}")
-
         pdb = PDBFile(pdb_file)
 
         simulation, system, integrator = utils.simulation_startup(
@@ -234,7 +222,7 @@ def equilibrate(name, input_subdir, output_base_dir):
         logger.info(f"OpenMM is computing on platform: {platform.getName()}")
         logger.info("Equilibrating %s...", pdb_file)
 
-        nvt_equil_time_in_ps = 10.0  # total NVT equilibration time in ps
+        nvt_equil_time_in_ps = 10.0
 
         # Run NVT (Pass log path so OpenMM reporter writes there too)
         positions, restraint_force = nvt_with_restraints(
@@ -244,7 +232,7 @@ def equilibrate(name, input_subdir, output_base_dir):
             nvt_equil_time_in_ps=nvt_equil_time_in_ps,
         )
 
-        npt_equil_time_in_ps = 10.0  # total NPT equilibration time in ps
+        npt_equil_time_in_ps = 10.0
 
         # Run NPT (Pass log path so OpenMM reporter writes there too)
         npt_with_restraints(
@@ -319,6 +307,16 @@ def main():
     # --- MAIN LOOP ---
     for input_subdir in input_dirs:
         name = os.path.basename(input_subdir)
+        if not os.path.exists(os.path.join(input_subdir, f"{name}.log")):
+            logger.warning(
+                f"Skipping {name}: Missing log file in {input_subdir}",
+            )
+            continue
+        utils.copy_complex_files(
+            name,
+            input_subdir,
+            os.path.join(args.output_dir, name),
+        )
         required_files = [f"{name}.pdb", f"{name}.pkl", f"{name}.log"]
         missing_files = [
             f
@@ -329,16 +327,6 @@ def main():
             logger.warning(
                 f"Skipping {name}: Missing required files in {input_subdir}: {', '.join(missing_files)}",
             )
-            utils.copy_complex_files(
-                name,
-                input_subdir,
-                args.output_dir,
-                pdb=True,
-                chk=True,
-                dcd=True,
-                pkl=True,
-                log=True,
-            )
             continue
         equilibrate(name, input_subdir, args.output_dir)
 
@@ -346,14 +334,11 @@ def main():
 
 
 if __name__ == "__main__":
-    # --- GLOBAL LOGGING SETUP (CONSOLE) ---
     root_logger = logging.getLogger()
     root_logger.setLevel(logging.INFO)
 
-    console_handler = logging.StreamHandler(stdout)
+    console_handler = logging.StreamHandler(sys.stdout)
     console_formatter = logging.Formatter("%(levelname)s: %(message)s")
     console_handler.setFormatter(console_formatter)
-
     root_logger.addHandler(console_handler)
-
     main()

@@ -1,5 +1,6 @@
 import logging
 import os
+import shutil
 
 import openmm
 from openmm import XmlSerializer
@@ -64,22 +65,14 @@ def add_complex_specific_logger(logger, name, log_file_path):
     return file_handler
 
 
-def copy_complex_files(
-    name, input_dir, output_dir, pdb=False, chk=False, dcd=False, pkl=False, log=False,
-):
-    file_types = {
-        "pdb": pdb,
-        "chk": chk,
-        "dcd": dcd,
-        "pkl": pkl,
-    }
+def copy_complex_files(_name, input_dir, output_dir, **_file_filters):
+    if not os.path.isdir(input_dir):
+        raise FileNotFoundError(f"Input directory not found: {input_dir}")
 
-    for ext, should_copy in file_types.items():
-        if should_copy:
-            src_file = os.path.join(input_dir, f"{name}.{ext}")
-            dest_file = os.path.join(output_dir, f"{name}.{ext}")
-            if os.path.exists(src_file):
-                os.symlink(
-                    src_file,
-                    dest_file,
-                )
+    os.makedirs(output_dir, exist_ok=True)
+
+    for entry in os.listdir(input_dir):
+        src_path = os.path.join(input_dir, entry)
+        dest_path = os.path.join(output_dir, entry)
+        assert os.path.isfile(src_path)
+        shutil.copy2(src_path, dest_path)
