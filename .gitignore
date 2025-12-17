@@ -2,6 +2,7 @@
 work/
 data/
 analysis/
+*.out
 results/
 .DS_Store
 testing/

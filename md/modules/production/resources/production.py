@@ -28,6 +28,9 @@ def production(name, input_dir, output_base_dir):
             pdb.topology,
             pdb.positions,
         )
+        checkpoint_path = os.path.join(input_dir, name + ".chk")
+        simulation.loadCheckpoint(checkpoint_path)
+        logger.info(f"Loaded checkpoint from {checkpoint_path}")
         production_time_in_ps = 200
         write_frequency_in_ps = 1
         heavy_atoms = [
@@ -37,8 +40,6 @@ def production(name, input_dir, output_base_dir):
             and atom.element.symbol != "H"
             and atom.residue.name not in ("HOH", "WAT")
         ]
-        logger.info(f"Protein atoms to be saved in DCD: {heavy_atoms}")
-
         total_steps = int(
             production_time_in_ps
             * openmm.unit.picosecond
@@ -51,7 +52,7 @@ def production(name, input_dir, output_base_dir):
         )
 
         logger.info(f"Starting production MD for: {name}")
-        simulation.reporters.clear()  # Clear previous reporters
+        simulation.reporters.clear()
         simulation.context.reinitialize(preserveState=True)
         dcd_path = os.path.join(output_dir, name + ".dcd")
         log_path = os.path.join(output_dir, name + ".csv")
