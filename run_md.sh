@@ -11,3 +11,4 @@ module load java
 nextflow run md/main.nf  --input_csv data/overath_preprocessed.csv \
 	-profile conda \
 	-c md/conf/kaust.config \
+	-resume

@@ -124,17 +124,47 @@ def get_correlation(df: pd.DataFrame, metric_cols: List[str]) -> pd.DataFrame:
 
 def cluster_metrics_by_correlation(corr: pd.DataFrame, threshold=0.5) -> pd.DataFrame:
     """Cluster metrics based on correlation matrix"""
-    # Convert correlation to distance (1 - correlation)
-    dist = 1 - corr.abs()
+    if corr.empty or corr.shape[0] < 2:
+        return pd.DataFrame(columns=["metric", "cluster"])
+
+    # Work on a copy so we don't mutate the original
+    corr_clean = corr.copy().astype(float)
+    corr_clean = corr_clean.replace([np.inf, -np.inf], np.nan)
+
+    # Drop rows/columns that still contain NaN after replacement
+    corr_clean = corr_clean.dropna(axis=0, how="any")
+    corr_clean = corr_clean.dropna(axis=1, how="any")
+
+    # Ensure we keep a symmetric matrix with shared labels
+    common = corr_clean.index.intersection(corr_clean.columns)
+    corr_clean = corr_clean.loc[common, common]
+    if corr_clean.shape[0] < 2:
+        return pd.DataFrame(columns=["metric", "cluster"])
+
+    # Convert correlation to distance (1 - |correlation|)
+    dist = 1 - corr_clean.abs()
+    np.fill_diagonal(dist.values, 0.0)
+
+    # Drop any metrics that still cause non-finite values
+    finite_mask = np.isfinite(dist.values).all(axis=0)
+    if not finite_mask.all():
+        keep = corr_clean.columns[finite_mask]
+        corr_clean = corr_clean.loc[keep, keep]
+        if corr_clean.shape[0] < 2:
+            return pd.DataFrame(columns=["metric", "cluster"])
+        dist = 1 - corr_clean.abs()
+        np.fill_diagonal(dist.values, 0.0)
+
+    condensed = squareform(dist.values)
 
     # Hierarchical clustering
-    linkage_matrix = linkage(squareform(dist), method="average")
+    linkage_matrix = linkage(condensed, method="average")
 
     # Cut tree at threshold (e.g., 0.5 distance = corr >= 0.5 grouped together)
     clusters = fcluster(linkage_matrix, t=threshold, criterion="distance")
 
     cluster_assignments = pd.DataFrame(
-        {"metric": corr.columns, "cluster": clusters}
+        {"metric": corr_clean.columns, "cluster": clusters}
     ).sort_values("cluster")
 
     return cluster_assignments
@@ -409,7 +439,7 @@ def main(argv: List[str]) -> int:
     df = pd.concat([df, interaction_df], axis=1)
     df = df.copy()  # Defragment the DataFrame
     # Combine normal and interaction features
-    all_metrics = metric_candidates + interaction_features
+    all_metrics = metric_candidates #+ interaction_features
     print(all_metrics)
 
     print("Calculating AP for all metrics (including interactions)...")
@@ -562,20 +592,6 @@ def main(argv: List[str]) -> int:
         visualize_sorted_clusters(
             sorted_clusters, filtered_corr_metrics, overall, outdir
         )
-
-    # Original clustermap
-    sns.clustermap(
-        corr_metrics,
-        cmap="vlag",
-        center=0,
-        annot=True,
-        figsize=(25, 25),  # width x height in inches
-        annot_kws={"size": 8},  # smaller numbers = smaller annotation text
-    )
-    plt.savefig(
-        os.path.join(outdir, "metric_clustermap.png"), dpi=300, bbox_inches="tight"
-    )
-    plt.close()
 
     overall_out = os.path.join(outdir, "ap_overall.csv")
     overall_single_out = os.path.join(outdir, "ap_overall_single.csv")
