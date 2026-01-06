@@ -1,7 +1,10 @@
 .nextflow*
 work/
 data/
-results/
+analysis/
+*.out
+visualization/
+results*
 .DS_Store
 testing/
 testing*

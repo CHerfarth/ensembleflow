@@ -7,11 +7,11 @@ process production {
     input:
         path input_dirs 
     output: 
-        path "produced/*" 
+        path "complexes/*" 
 
     script:
         """
-        mkdir -p produced
-        python3 ${moduleDir}/resources/production.py --input_dir .  --output_dir produced
+        mkdir -p complexes
+        python3 ${moduleDir}/resources/production.py --input_dir .  --output_dir complexes
         """
 }
