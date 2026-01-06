@@ -4,7 +4,7 @@ data/
 analysis/
 *.out
 visualization/
-results/
+results*
 .DS_Store
 testing/
 testing*
