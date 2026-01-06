@@ -11,44 +11,54 @@ from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
 
 
-def evaluate_ap_score(X_train, X_test, y_train, y_test, use_logistic=True):
-    """Train model and return AP score"""
+def evaluate_ap_score(x_train, x_test, y_train, y_test, use_logistic=True):
+    """Train model and return AP score."""
     if use_logistic:
         model = LogisticRegression(random_state=42, max_iter=1000)
-        model.fit(X_train, y_train)
-        y_pred_proba = model.predict_proba(X_test)[:, 1]
+        model.fit(x_train, y_train)
+        y_pred_proba = model.predict_proba(x_test)[:, 1]
     else:
         # Linear combination: compute weighted sum of features
         # Use least squares to find optimal weights
-        weights = np.linalg.lstsq(X_train, y_train, rcond=None)[0]
-        y_pred_proba = X_test @ weights
+        weights = np.linalg.lstsq(x_train, y_train, rcond=None)[0]
+        y_pred_proba = x_test @ weights
 
-    ap_score = average_precision_score(y_test, y_pred_proba)
-    return ap_score
+    return average_precision_score(y_test, y_pred_proba)
 
 
 def greedy_feature_selection(
-    df, binder_col, feature_names, use_logistic=True, max_features=50,
+    df,
+    binder_col,
+    feature_names,
+    use_logistic=True,
+    max_features=50,
 ):
-    """
-    Greedy forward feature selection: iteratively add feature that gives highest AP increase
-    """
+    """Greedy forward feature selection: iteratively add feature that improves AP."""
     df_clean = df.fillna(0)
-    print(f"Total samples before cleaning: {len(df)}, after cleaning: {len(df_clean)}")
     print(
-        f"Number of positive samples: {df_clean[binder_col].sum()}, negatives: {len(df_clean) - df_clean[binder_col].sum()}",
+        "Total samples: before=",
+        len(df),
+        ", after=",
+        len(df_clean),
     )
+    positives = int(df_clean[binder_col].sum())
+    negatives = len(df_clean) - positives
+    print(f"Number of positive samples: {positives}, negatives: {negatives}")
     y = df_clean[binder_col].values
 
     # Split data once for consistent evaluation
-    X_train_full, X_test_full, y_train, y_test = train_test_split(
-        df_clean[feature_names], y, test_size=0.3, random_state=42, stratify=y,
+    x_train_full, x_test_full, y_train, y_test = train_test_split(
+        df_clean[feature_names],
+        y,
+        test_size=0.3,
+        random_state=42,
+        stratify=y,
     )
 
     # Scale features
     scaler = StandardScaler()
-    X_train_scaled = scaler.fit_transform(X_train_full)
-    X_test_scaled = scaler.transform(X_test_full)
+    x_train_scaled = scaler.fit_transform(x_train_full)
+    x_test_scaled = scaler.transform(x_test_full)
 
     selected_features = []
     selected_indices = []
@@ -56,9 +66,9 @@ def greedy_feature_selection(
     ap_history = []
 
     model_type = "Logistic Regression" if use_logistic else "Linear Combination"
-    print(f"\n{'=' * 80}")
+    print("\n" + "=" * 80)
     print(f"GREEDY FEATURE SELECTION - {model_type}")
-    print(f"{'=' * 80}")
+    print("=" * 80)
 
     best_ap = 0.0
 
@@ -69,12 +79,16 @@ def greedy_feature_selection(
         # Try adding each remaining feature
         for candidate_idx in remaining_features:
             test_indices = selected_indices + [candidate_idx]
-            X_train_subset = X_train_scaled[:, test_indices]
-            X_test_subset = X_test_scaled[:, test_indices]
+            x_train_subset = x_train_scaled[:, test_indices]
+            x_test_subset = x_test_scaled[:, test_indices]
 
             try:
                 ap = evaluate_ap_score(
-                    X_train_subset, X_test_subset, y_train, y_test, use_logistic,
+                    x_train_subset,
+                    x_test_subset,
+                    y_train,
+                    y_test,
+                    use_logistic,
                 )
 
                 if ap > best_candidate_ap:
@@ -96,9 +110,9 @@ def greedy_feature_selection(
         best_ap = best_candidate_ap
         ap_history.append(best_ap)
 
-        print(
-            f"Iteration {iteration + 1}: Added '{feature_names[best_candidate_idx]}' -> AP = {best_ap:.4f}",
-        )
+        feature_name = feature_names[best_candidate_idx]
+        print("Iteration", iteration + 1, ": Added", feature_name)
+        print("-> AP =", f"{best_ap:.4f}")
 
     results_df = pd.DataFrame(
         {
@@ -148,7 +162,8 @@ def visualize_results(logistic_results, linear_results, outdir):
     )
     axes[1].set_yticks(y_pos)
     axes[1].set_yticklabels(
-        logistic_results.head(max_features_to_show)["feature_added"], fontsize=8,
+        logistic_results.head(max_features_to_show)["feature_added"],
+        fontsize=8,
     )
     axes[1].set_xlabel("Average Precision", fontsize=12)
     axes[1].set_title("Top 15 Features by Addition Order (Logistic)", fontsize=14)
@@ -240,10 +255,8 @@ if __name__ == "__main__":
             df = df.drop(columns=existing_cols)
 
     if missing_of_interest:
-        print(
-            f"Warning: of_interest columns not found and skipped: {missing_of_interest}",
-            file=sys.stderr,
-        )
+        print("Warning: some of_interest columns missing:", file=sys.stderr)
+        print(missing_of_interest, file=sys.stderr)
     if created_nan_features:
         print(f"Created NaN-imputed columns: {created_nan_features}")
 
@@ -277,9 +290,9 @@ if __name__ == "__main__":
     logistic_results.to_csv(logistic_out, index=False)
     print(f"\nLogistic regression greedy results saved to: {logistic_out}")
 
-    print(
-        f"\nBest Logistic AP: {logistic_results['average_precision'].max():.4f} with {logistic_results['average_precision'].idxmax() + 1} features",
-    )
+    best_log_ap = logistic_results["average_precision"].max()
+    best_log_n = logistic_results["average_precision"].idxmax() + 1
+    print(f"\nBest Logistic AP: {best_log_ap:.4f} with {best_log_n} features")
     print("\nTop 10 selected features (Logistic):")
     print(
         logistic_results.head(10)[["feature_added", "average_precision"]].to_string(
@@ -301,9 +314,9 @@ if __name__ == "__main__":
     linear_results.to_csv(linear_out, index=False)
     print(f"\nLinear combination greedy results saved to: {linear_out}")
 
-    print(
-        f"\nBest Linear AP: {linear_results['average_precision'].max():.4f} with {linear_results['average_precision'].idxmax() + 1} features",
-    )
+    best_lin_ap = linear_results["average_precision"].max()
+    best_lin_n = linear_results["average_precision"].idxmax() + 1
+    print(f"\nBest Linear AP: {best_lin_ap:.4f} with {best_lin_n} features")
     print("\nTop 10 selected features (Linear):")
     print(
         linear_results.head(10)[["feature_added", "average_precision"]].to_string(
@@ -318,12 +331,8 @@ if __name__ == "__main__":
     print("\n" + "=" * 80)
     print("SUMMARY COMPARISON")
     print("=" * 80)
-    print(
-        f"Logistic Regression: Best AP = {logistic_results['average_precision'].max():.4f}",
-    )
-    print(
-        f"Linear Combination:  Best AP = {linear_results['average_precision'].max():.4f}",
-    )
+    print(f"Logistic Regression: Best AP = {best_log_ap:.4f}")
+    print(f"Linear Combination:  Best AP = {best_lin_ap:.4f}")
     print(f"\nTotal features available: {len(metric_candidates)}")
     print(f"Features tested: {len(logistic_results)}")
 

@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
 """Aggregate per-complex pickle payloads into a single pandas DataFrame."""
 
+from __future__ import annotations
+
 import argparse
 import logging
 import pickle
-from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 LOGGER = logging.getLogger(__name__)
 
@@ -37,8 +41,8 @@ def _load_pickle(path: Path) -> Any:
 
 def _collect_records(
     input_dir: Path,
-) -> List[Dict[str, Any]]:
-    records: List[Dict[str, Any]] = []
+) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
     for pkl_path in _discover_pickles(input_dir):
         try:
             payload = _load_pickle(pkl_path)
@@ -63,7 +67,7 @@ def _collect_records(
 
 def collect_pickles(
     input_dir: Path,
-    output_csv: Optional[Path],
+    output_csv: Path | None,
 ) -> pd.DataFrame:
     """Collect pickle payloads, persist optional outputs, and return the DataFrame."""
     records = _collect_records(
@@ -75,7 +79,9 @@ def collect_pickles(
 
     df = pd.DataFrame(records)
     LOGGER.info(
-        "Collected %s pickle files into a %s x %s table", len(records), *df.shape,
+        "Collected %s pickle files into a %s x %s table",
+        len(records),
+        *df.shape,
     )
 
     if output_csv is not None:
@@ -89,8 +95,8 @@ def collect_pickles(
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
-            "Collect every per-complex pickle emitted by the pipeline into a single "
-            "pandas DataFrame and optionally persist CSV/Parquet outputs."
+            "Collect per-complex pickle payloads into a single pandas DataFrame"
+            " and optionally persist CSV/Parquet outputs."
         ),
     )
     parser.add_argument(
@@ -103,7 +109,10 @@ def _parse_args() -> argparse.Namespace:
         "--output_csv",
         type=Path,
         default=None,
-        help="Optional CSV path for the aggregated table (default: <input_dir>/aggregated_pickles.csv).",
+        help=(
+            "Optional CSV path for the aggregated table."
+            " Default: <input_dir>/aggregated_pickles.csv"
+        ),
     )
     return parser.parse_args()
 
