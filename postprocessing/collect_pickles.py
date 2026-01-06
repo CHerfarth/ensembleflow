@@ -4,9 +4,9 @@
 import argparse
 import logging
 import pickle
+from collections.abc import Iterable
 from pathlib import Path
-import os
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
@@ -19,12 +19,12 @@ def _discover_pickles(root: Path) -> Iterable[Path]:
         raise FileNotFoundError(f"Input directory not found: {root}")
     if not root.is_dir():
         raise NotADirectoryError(f"Input path is not a directory: {root}")
-    
+
     pkl_files = []
     for subdir in root.iterdir():
         if subdir.is_dir():
             pkl_files.extend(subdir.glob("*.pkl"))
-    
+
     for path in sorted(pkl_files):
         if path.is_file():
             yield path
@@ -75,7 +75,7 @@ def collect_pickles(
 
     df = pd.DataFrame(records)
     LOGGER.info(
-        "Collected %s pickle files into a %s x %s table", len(records), *df.shape
+        "Collected %s pickle files into a %s x %s table", len(records), *df.shape,
     )
 
     if output_csv is not None:

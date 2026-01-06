@@ -4,14 +4,13 @@ import os
 import sys
 from typing import List
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from sklearn.metrics import average_precision_score
-from sklearn.cluster import AgglomerativeClustering
-from scipy.cluster.hierarchy import dendrogram, linkage, fcluster
-from scipy.spatial.distance import pdist, squareform
-import matplotlib.pyplot as plt
 import seaborn as sns
+from scipy.cluster.hierarchy import fcluster, linkage
+from scipy.spatial.distance import squareform
+from sklearn.metrics import average_precision_score
 
 
 def _to_binary(series: pd.Series) -> pd.Series:
@@ -48,7 +47,7 @@ def best_ap_and_direction(y, vals):
     vals = np.nan_to_num(vals)
     if not (np.any(y == 1) and np.any(y == 0)):
         print(
-            "Warning: Only one class present in y_true. Cannot compute average precision."
+            "Warning: Only one class present in y_true. Cannot compute average precision.",
         )
         return np.nan, None
 
@@ -59,12 +58,11 @@ def best_ap_and_direction(y, vals):
         return np.nan, None
     if (not np.isnan(ap_high) and ap_high >= ap_low) or np.isnan(ap_low):
         return ap_high, False  # Higher is better
-    else:
-        return ap_low, True  # Lower is better
+    return ap_low, True  # Lower is better
 
 
 def compute_overall_ap(
-    df: pd.DataFrame, label_col: str, metric_cols: List[str]
+    df: pd.DataFrame, label_col: str, metric_cols: List[str],
 ) -> pd.DataFrame:
     rows = []
     y = _to_binary(df[label_col])
@@ -72,19 +70,19 @@ def compute_overall_ap(
     y = y.loc[df.index].astype(int)
     for col in metric_cols:
         ap, _direction = best_ap_and_direction(
-            y.to_numpy(), df[col].astype(float).to_numpy()
+            y.to_numpy(), df[col].astype(float).to_numpy(),
         )
         rows.append({"metric": col, "average_precision": ap, "direction": _direction})
     res = pd.DataFrame(rows)
     if not res.empty:
         res = res.sort_values(
-            by="average_precision", ascending=False, na_position="last"
+            by="average_precision", ascending=False, na_position="last",
         )
     return res
 
 
 def compute_ap_by_target(
-    df: pd.DataFrame, label_col: str, target_col: str, metric_cols: List[str]
+    df: pd.DataFrame, label_col: str, target_col: str, metric_cols: List[str],
 ) -> pd.DataFrame:
     rows = []
     for target, sub in df.groupby(target_col, dropna=False):
@@ -99,7 +97,7 @@ def compute_ap_by_target(
                     "metric": col,
                     "average_precision": ap,
                     "direction": direction,
-                }
+                },
             )
     res = pd.DataFrame(rows)
     if not res.empty:
@@ -164,14 +162,14 @@ def cluster_metrics_by_correlation(corr: pd.DataFrame, threshold=0.5) -> pd.Data
     clusters = fcluster(linkage_matrix, t=threshold, criterion="distance")
 
     cluster_assignments = pd.DataFrame(
-        {"metric": corr_clean.columns, "cluster": clusters}
+        {"metric": corr_clean.columns, "cluster": clusters},
     ).sort_values("cluster")
 
     return cluster_assignments
 
 
 def sort_clusters_by_best_ap(
-    cluster_assignments: pd.DataFrame, ap_results: pd.DataFrame
+    cluster_assignments: pd.DataFrame, ap_results: pd.DataFrame,
 ) -> pd.DataFrame:
     """Sort clusters by the best average precision within each cluster"""
     cluster_scores = []
@@ -205,13 +203,13 @@ def sort_clusters_by_best_ap(
                 "best_metric": best_metric,
                 "n_metrics": len(cluster_metrics),
                 "metrics": cluster_metrics,
-            }
+            },
         )
 
     # Sort by best AP score (descending)
     cluster_scores_df = pd.DataFrame(cluster_scores)
     cluster_scores_df = cluster_scores_df.sort_values(
-        "best_ap", ascending=False
+        "best_ap", ascending=False,
     ).reset_index(drop=True)
     cluster_scores_df["rank"] = range(1, len(cluster_scores_df) + 1)
 
@@ -239,7 +237,7 @@ def visualize_sorted_clusters(
     axes[0, 0].set_ylabel("Best Average Precision")
     axes[0, 0].set_xticks(range(len(cluster_scores)))
     axes[0, 0].set_xticklabels(
-        [f"C{row['rank']}" for _, row in cluster_scores.iterrows()]
+        [f"C{row['rank']}" for _, row in cluster_scores.iterrows()],
     )
 
     # Add value labels on bars
@@ -247,7 +245,7 @@ def visualize_sorted_clusters(
         height = row["best_ap"]
         if not np.isnan(height):
             axes[0, 0].text(
-                i, height + 0.01, f"{height:.3f}", ha="center", va="bottom", fontsize=8
+                i, height + 0.01, f"{height:.3f}", ha="center", va="bottom", fontsize=8,
             )
 
     # 2. Reordered correlation matrix with AP labels
@@ -305,7 +303,7 @@ def visualize_sorted_clusters(
                 f"{row['best_ap']:.3f}",
                 row["n_metrics"],
                 row["best_metric"],
-            ]
+            ],
         )
 
     table = axes[1, 1].table(
@@ -330,7 +328,7 @@ def visualize_sorted_clusters(
 
 def main(argv: List[str]) -> int:
     p = argparse.ArgumentParser(
-        description="Compute average precision (AP) per metric overall and per target."
+        description="Compute average precision (AP) per metric overall and per target.",
     )
     p.add_argument("--csv", required=True, help="Input CSV file path")
     p.add_argument(
@@ -371,7 +369,13 @@ def main(argv: List[str]) -> int:
         print(f"Missing required columns: {', '.join(missing)}", file=sys.stderr)
         return 2
 
-    of_interest = ["tm_score", "interface_rmsd", "diff_radius_of_gyration", "diff_com_distance", "contact_score"]
+    of_interest = [
+        "tm_score",
+        "interface_rmsd",
+        "diff_radius_of_gyration",
+        "diff_com_distance",
+        "contact_score",
+    ]
 
     created_nan_features = []
     nan_feature_map = {}
@@ -392,7 +396,10 @@ def main(argv: List[str]) -> int:
     df = df.drop(columns=[c for c in of_interest if c in df.columns])
 
     if missing_of_interest:
-        print(f"Warning: of_interest columns not found and skipped: {missing_of_interest}", file=sys.stderr)
+        print(
+            f"Warning: of_interest columns not found and skipped: {missing_of_interest}",
+            file=sys.stderr,
+        )
     if created_nan_features:
         print(f"Created NaN-imputed columns: {created_nan_features}")
 
@@ -439,7 +446,7 @@ def main(argv: List[str]) -> int:
     df = pd.concat([df, interaction_df], axis=1)
     df = df.copy()  # Defragment the DataFrame
     # Combine normal and interaction features
-    all_metrics = metric_candidates #+ interaction_features
+    all_metrics = metric_candidates  # + interaction_features
     print(all_metrics)
 
     print("Calculating AP for all metrics (including interactions)...")
@@ -447,7 +454,7 @@ def main(argv: List[str]) -> int:
     # --- Now calculate AP, correlation, clustering, etc. using all_metrics ---
     overall = compute_overall_ap(df, args.binder_col, all_metrics)
     by_target = compute_ap_by_target(
-        df, args.binder_col, args.target_id_col, all_metrics
+        df, args.binder_col, args.target_id_col, all_metrics,
     )
 
     # --- Compare NaN-adjusted of_interest metrics against best other metric ---
@@ -460,7 +467,7 @@ def main(argv: List[str]) -> int:
             candidates = [names["max"], names["min"]]
             of_interest_metrics.update(candidates)
             subset = overall[overall["metric"].isin(candidates)].dropna(
-                subset=["average_precision"]
+                subset=["average_precision"],
             )
             if subset.empty:
                 continue
@@ -472,15 +479,15 @@ def main(argv: List[str]) -> int:
                     "metric": best_row["metric"],
                     "average_precision": best_row["average_precision"],
                     "source": "of_interest",
-                }
+                },
             )
             of_interest_summaries.append(
-                f"{col}: {best_row['metric']} (AP={best_row['average_precision']:.3f})"
+                f"{col}: {best_row['metric']} (AP={best_row['average_precision']:.3f})",
             )
 
-        non_of_interest = overall[
-            ~overall["metric"].isin(of_interest_metrics)
-        ].dropna(subset=["average_precision"])
+        non_of_interest = overall[~overall["metric"].isin(of_interest_metrics)].dropna(
+            subset=["average_precision"],
+        )
 
         best_other_row = None
         if not non_of_interest.empty:
@@ -493,7 +500,7 @@ def main(argv: List[str]) -> int:
                     "metric": best_other_row["metric"],
                     "average_precision": best_other_row["average_precision"],
                     "source": "other",
-                }
+                },
             )
 
         if len(comparison_rows) >= 2 and best_other_row is not None:
@@ -534,7 +541,7 @@ def main(argv: List[str]) -> int:
                 print("Best of_interest metrics:", "; ".join(of_interest_summaries))
             print(
                 f"Best other metric: {best_other_row['metric']} "
-                f"(AP={best_other_row['average_precision']:.3f})"
+                f"(AP={best_other_row['average_precision']:.3f})",
             )
 
     # Filter metrics with AP >= 0.15 for clustering analysis
@@ -545,12 +552,12 @@ def main(argv: List[str]) -> int:
         "metric"
     ].tolist()
     print(
-        f"Using {len(valid_metrics)} out of {len(metric_candidates)} metrics for clustering (including interaction features)"
+        f"Using {len(valid_metrics)} out of {len(metric_candidates)} metrics for clustering (including interaction features)",
     )
 
     if len(valid_metrics) < 2:
         print(
-            "Warning: Less than 2 metrics with AP >= 0.15. Skipping clustering analysis."
+            "Warning: Less than 2 metrics with AP >= 0.15. Skipping clustering analysis.",
         )
         sorted_clusters = pd.DataFrame()
     else:
@@ -560,7 +567,7 @@ def main(argv: List[str]) -> int:
 
         # Remove metrics with NaN or constant values before clustering
         filtered_corr_metrics = filtered_corr_metrics.dropna(axis=0, how="any").dropna(
-            axis=1, how="any"
+            axis=1, how="any",
         )
         # Remove constant columns (std == 0)
         constant_metrics = [
@@ -575,14 +582,14 @@ def main(argv: List[str]) -> int:
         dist = 1 - filtered_corr_metrics.abs()
         if (dist.values < 0).any():
             print(
-                "Warning: Negative values found in distance matrix. Dropping problematic metrics."
+                "Warning: Negative values found in distance matrix. Dropping problematic metrics.",
             )
             # Drop metrics causing negatives
             valid = (dist.values >= 0).all(axis=0)
             filtered_corr_metrics = filtered_corr_metrics.loc[:, valid]
 
         cluster_assignments = cluster_metrics_by_correlation(
-            filtered_corr_metrics, threshold=0.5
+            filtered_corr_metrics, threshold=0.5,
         )
         sorted_clusters = sort_clusters_by_best_ap(cluster_assignments, overall)
 
@@ -590,7 +597,7 @@ def main(argv: List[str]) -> int:
     if not sorted_clusters.empty:
         filtered_corr_metrics = corr_metrics.loc[valid_metrics, valid_metrics]
         visualize_sorted_clusters(
-            sorted_clusters, filtered_corr_metrics, overall, outdir
+            sorted_clusters, filtered_corr_metrics, overall, outdir,
         )
 
     overall_out = os.path.join(outdir, "ap_overall.csv")
