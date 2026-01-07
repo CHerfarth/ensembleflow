@@ -1,0 +1,49 @@
+Bootstrap: docker
+From: nvidia/cuda:12.9.1-cudnn-devel-ubuntu22.04
+
+%files
+./envs/md_env.yml /md_env.yml
+
+
+%environment
+export PATH=/opt/miniconda/envs/md_env/bin:$PATH
+export CONDA_PREFIX=/opt/miniconda/envs/md_env
+export LD_LIBRARY_PATH=/opt/miniconda/envs/md_env/lib:$LD_LIBRARY_PATH
+export PYTHONNOUSERSITE=1
+
+
+%post
+echo "[INFO] Updating apt cache"
+apt-get update || true
+apt-get install -y \
+ca-certificates \
+wget \
+git \
+tar \
+bzip2 || true
+
+
+echo "[INFO] Installing Miniconda"
+
+wget https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh -O /tmp/miniconda.sh
+
+bash /tmp/miniconda.sh -b -p /opt/miniconda
+
+rm /tmp/miniconda.sh
+
+export PATH=/opt/miniconda/bin:$PATH
+
+
+echo "[INFO] Creating Conda environment"
+
+conda config --system --set always_yes yes
+
+conda config --system --remove channels defaults || true
+
+conda env create -f md_env.yml -n md_env
+
+
+
+echo "[INFO] Cleaning up"
+
+conda clean -afy
