@@ -222,7 +222,7 @@ def equilibrate(name, input_subdir, output_base_dir):
         logger.info(f"OpenMM is computing on platform: {platform.getName()}")
         logger.info("Equilibrating %s...", pdb_file)
 
-        nvt_equil_time_in_ps = 10.0
+        nvt_equil_time_in_ps = 0.5
 
         # Run NVT (Pass log path so OpenMM reporter writes there too)
         positions, restraint_force = nvt_with_restraints(
@@ -232,7 +232,7 @@ def equilibrate(name, input_subdir, output_base_dir):
             nvt_equil_time_in_ps=nvt_equil_time_in_ps,
         )
 
-        npt_equil_time_in_ps = 10.0
+        npt_equil_time_in_ps = 0.5
 
         # Run NPT (Pass log path so OpenMM reporter writes there too)
         npt_with_restraints(

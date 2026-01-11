@@ -1,8 +1,7 @@
 name: md_env
 channels:
-  - https://conda.rosettacommons.org
   - conda-forge
-  - https://conda.anaconda.org/conda-forge
+  - https://conda.rosettacommons.org
 dependencies:
   - _libgcc_mutex=0.1=conda_forge
   - _openmp_mutex=4.5=2_gnu
@@ -176,6 +175,7 @@ dependencies:
   - python_abi=3.12=8_cp312
   - pytng=0.3.4=py312heed6b8f_0
   - pytz=2025.2=pyhd8ed1ab_0
+  - pyyaml=6.0.3=py312h8a5da7c_0
   - qhull=2020.2=h434a139_5
   - rdkit=2025.09.3=py312h3ecb6ed_0
   - readline=8.2=h8c095d6_2
@@ -187,6 +187,7 @@ dependencies:
   - rocm-core=7.0.2=h54a6638_0
   - ruamel.yaml=0.18.16=py312h4c3975b_0
   - ruamel.yaml.clib=0.2.14=py312h4c3975b_0
+  - ruff=0.14.8=h813ae00_0
   - scikit-learn=1.7.2=py312h4f0b9e3_0
   - scipy=1.16.3=py312h7a1785b_1
   - seaborn=0.13.2=hd8ed1ab_3
@@ -215,8 +216,13 @@ dependencies:
   - xorg-libxdmcp=1.1.5=hb03c661_1
   - xorg-libxext=1.3.6=hb9d3cd8_0
   - xorg-libxrender=0.9.12=hb9d3cd8_0
+  - yaml=0.2.5=h280c20c_3
   - yaml-cpp=0.8.0=h3f2d84a_0
   - zlib=1.3.1=hb9d3cd8_2
   - zlib-ng=2.2.5=hde8ca8f_0
   - zstandard=0.25.0=py312h5253ce2_0
   - zstd=1.5.7=hb8e6e7a_2
+  - pip:
+      - iminuit==2.32.0
+      - tmscoring==0.4.post0
+prefix: /ibex/user/herfarcf/conda-environments/md_env
