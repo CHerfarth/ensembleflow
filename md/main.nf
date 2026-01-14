@@ -1,22 +1,21 @@
 if (!params.input_csv) { error "Missing required parameter: --input_csv" }
 
 include { SYSTEM_SETUP } from './modules/system_setup/main.nf'
-include {equilibrate_systems} from './modules/equilibration/main.nf'
-include {production} from './modules/production/main.nf'
-include {analysis} from './modules/analysis/main.nf'
-
+include { EQUILIBRATE } from './modules/equilibration/main.nf'
+include { RUN_PRODUCTION } from './modules/production/main.nf'
+include { ANALYSE } from './modules/analysis/main.nf'
 
 
 workflow {
     // -------------- Split CSV into smaller chunks, then prepare input complexes --------------
     system_setup = SYSTEM_SETUP()
-    equilibrated = equilibrate_systems(system_setup)
-    produced = production(equilibrated)
-    analyzed = analysis(produced)
+    equilibrated = EQUILIBRATE(system_setup)
+    produced = RUN_PRODUCTION(equilibrated)
+    analyzed = ANALYSE(produced)
 
     // -------------- Publish final outputs --------------
     publish:
-        minimized = system_setup.minimized
+        minimized = system_setup
         equilibrated = equilibrated
         produced = produced
         analyzed = analyzed

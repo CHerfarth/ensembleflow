@@ -1,3 +1,7 @@
+/* * 1. No changes needed here. 
+ * Inline scripts are automatically safe because they are 
+ * written into the .command.sh wrapper which is mounted by default.
+ */
 process split_input_csv {
     input:
         path input_csv 
@@ -42,28 +46,138 @@ PY
     """
 }
 
-
-process system_setup {
-    conda params.conda_env
-    label 'process_medium'
+/*
+ * 2. Prepare PDB inputs for staging.
+ * Reads the CSV, extracts PDB paths, rewrites CSV with local filenames,
+ * and outputs the list of original PDB paths for Nextflow to stage.
+ */
+process prepare_pdb_inputs {
     input:
         path input_csv
+    
+    output:
+        path "rewritten.csv", emit: csv
+        path "pdb_paths.txt", emit: pdb_list
+    
+    script:
+    """
+    python3 - <<'PY'
+import csv
+import os
+
+with open("${input_csv}", newline='', encoding='utf-8-sig') as infile:
+    reader = csv.DictReader(infile)
+    fieldnames = reader.fieldnames
+    rows = list(reader)
+
+# Collect unique PDB paths and create mapping to staged filenames
+# Use {name}_{basename} to avoid collisions
+pdb_paths = []
+for row in rows:
+    original_path = row["pdb_path"]
+    name = row["name"]
+    basename = os.path.basename(original_path)
+    # Create unique staged filename: name_basename
+    staged_name = f"{name}_{basename}"
+    pdb_paths.append((original_path, staged_name))
+    row["pdb_path"] = staged_name
+
+# Write rewritten CSV with local filenames
+with open("rewritten.csv", 'w', newline='') as outfile:
+    writer = csv.DictWriter(outfile, fieldnames=fieldnames)
+    writer.writeheader()
+    writer.writerows(rows)
+
+# Write original PDB paths (one per line) for Nextflow to collect
+with open("pdb_paths.txt", 'w') as f:
+    for original_path, staged_name in pdb_paths:
+        f.write(f"{original_path}\\t{staged_name}\\n")
+
+print(f"PREPARE_PDB_DEBUG: Processed {len(rows)} rows, {len(pdb_paths)} PDB files")
+PY
+    """
+}
+
+/* * 3. REFACTORED PROCESS
+ * Now accepts staged PDB files alongside the rewritten CSV.
+ */
+process system_setup {
+    conda params.conda_env
+    container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
+                 workflow.containerEngine == 'docker' ? params.docker_container :
+                 null }"
+
+    label 'process_medium'
+
+    input:
+        path input_csv
+        path py_script
+        path pdb_files  // Staged PDB files - Nextflow handles binding
+
     output:
         path "complexes/*" 
 
     script:
         """
+        which python
         mkdir -p complexes
-        python3 ${moduleDir}/resources/minimize_energy.py --csv_file ${input_csv} --output_dir complexes 
+        
+        # The CSV now references local staged PDB files.
+        # Nextflow ensures all 'pdb_files' are present in the working directory.
+        python3 ${py_script} --csv_file ${input_csv} --output_dir complexes 
         """
+}
+
+/*
+ * 4. Stage and rename PDB files to match the rewritten CSV.
+ * Takes already-staged PDB files and renames them to match expected names.
+ */
+process stage_pdb_files {
+    input:
+        tuple path(pdb_file), val(staged_name)
+    
+    output:
+        path "${staged_name}"
+    
+    script:
+    """
+    cp "${pdb_file}" "${staged_name}"
+    """
 }
 
 workflow SYSTEM_SETUP {
     main:
         input_csv = file(params.input_csv)
-        split_csvs = split_input_csv(input_csv).flatten()
-        minimized = system_setup(split_csvs)
+        
+        // Split the CSV into chunks
+        split_csvs = split_input_csv(input_csv).flatten().take(1)
+        
+        // Prepare PDB inputs: rewrite CSV with local filenames and extract PDB paths
+        prepared = prepare_pdb_inputs(split_csvs)
+        
+        // Parse the pdb_paths.txt to create channel of (file, staged_name) tuples
+        // Nextflow will stage the original files automatically when they're file() objects
+        pdb_tuples = prepared.pdb_list
+            .splitText()
+            .map { line ->
+                def parts = line.trim().split('\t')
+                if (parts.size() == 2) {
+                    def original_path = parts[0]
+                    def staged_name = parts[1]
+                    tuple(file(original_path), staged_name)
+                }
+            }
+            .filter { it != null }
+        
+        // Stage and rename each PDB file
+        staged_pdbs = stage_pdb_files(pdb_tuples).collect()
+        
+        // Create a file object for the resource script
+        min_energy_script = file("${moduleDir}/resources/minimize_energy.py")
+
+        // Pass the rewritten CSV, script, and staged PDB files to the process
+        system_setup(prepared.csv, min_energy_script, staged_pdbs)
 
     emit:
-        minimized
+        system_setup.out 
 }

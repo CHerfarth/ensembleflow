@@ -1,4 +1,5 @@
 .nextflow*
+*.sif
 work/
 data/
 analysis/
