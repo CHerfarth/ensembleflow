@@ -31,7 +31,7 @@ def production(name, input_dir, output_base_dir):
         checkpoint_path = os.path.join(input_dir, name + ".chk")
         simulation.loadCheckpoint(checkpoint_path)
         logger.info(f"Loaded checkpoint from {checkpoint_path}")
-        production_time_in_ps = 1 
+        production_time_in_ps = 1
         write_frequency_in_ps = 1
         heavy_atoms = [
             atom.index
