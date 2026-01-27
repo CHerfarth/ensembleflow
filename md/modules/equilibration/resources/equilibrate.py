@@ -26,7 +26,7 @@ def nvt_with_restraints(
     equil_cfg = config["equilibration"]
     shared_cfg = config["shared"]
     nvt_equil_time_in_ps = equil_cfg["nvt_time"]
-    
+
     # define the force (same expression)
     restraint_force = openmm.CustomExternalForce(
         "k*periodicdistance(x, y, z, x0, y0, z0)^2",
@@ -49,7 +49,9 @@ def nvt_with_restraints(
 
     # numeric restraint constant (kJ/mol/nm^2)
     restraint_k_value = (
-        equil_cfg["restraint_constant"] * openmm.unit.kilojoule_per_mole / openmm.unit.nanometer**2
+        equil_cfg["restraint_constant"]
+        * openmm.unit.kilojoule_per_mole
+        / openmm.unit.nanometer**2
     )
 
     # positions as Quantity array
@@ -127,7 +129,7 @@ def npt_with_restraints(
     """
     equil_cfg = config["equilibration"]
     npt_equil_time_in_ps = equil_cfg["npt_time"]
-    
+
     # add barostat
     barostat = openmm.MonteCarloBarostat(
         equil_cfg["pressure"] * openmm.unit.bar,

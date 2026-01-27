@@ -29,7 +29,7 @@ def pr_relax(pdb_file, relaxed_pdb_path, config):
     Relaxes a PDB structure using PyRosetta's FastRelax.
     """
     setup_cfg = config["system_setup"]
-    
+
     pose = pr.pose_from_pdb(pdb_file)
     start_pose = pose.clone()
 

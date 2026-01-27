@@ -11,14 +11,14 @@ from openmm.app import ForceField, Simulation
 def load_md_config(config_path):
     """
     Load MD configuration from a YAML file.
-    
+
     Args:
         config_path: Path to the md.yaml configuration file
-        
+
     Returns:
         dict: Configuration dictionary with nested sections
     """
-    with open(config_path, "r") as f:
+    with open(config_path) as f:
         return yaml.safe_load(f)
 
 
@@ -67,7 +67,7 @@ def simulation_startup(
 ):
     """
     Initialize an OpenMM simulation with the given parameters.
-    
+
     Args:
         topology: OpenMM topology object
         positions: Initial positions
@@ -75,8 +75,9 @@ def simulation_startup(
         friction: Langevin friction coefficient in 1/ps (default: 1.0)
         timestep: Integration timestep in picoseconds (default: 0.002)
         nonbonded_cutoff: Nonbonded cutoff in nanometers (default: 1.0)
-        forcefield_files: List of force field XML files (default: amber19/ff19SB + tip3p)
-        
+        forcefield_files: List of force field XML files
+                            (default: amber19/ff19SB + tip3p)
+
     Returns:
         tuple: (simulation, system, integrator)
     """

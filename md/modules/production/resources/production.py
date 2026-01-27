@@ -18,7 +18,7 @@ def production(name, input_dir, output_base_dir, config):
     os.makedirs(output_dir, exist_ok=True)
     output_log_path = os.path.join(output_dir, f"{name}.log")
     file_handler = utils.add_complex_specific_logger(logger, name, output_log_path)
-    
+
     prod_cfg = config["production"]
     shared_cfg = config["shared"]
 
@@ -138,10 +138,10 @@ def main():
         required=True,
     )
     args = parser.parse_args()
-    
+
     # Load MD configuration
     config = utils.load_md_config(args.mdconfig)
-    
+
     # Iterate over all directories in input_dir
     input_dirs = [
         os.path.join(args.input_dir, d)
