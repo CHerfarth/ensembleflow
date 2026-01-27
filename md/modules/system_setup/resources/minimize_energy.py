@@ -24,10 +24,12 @@ logger = logging.getLogger(__name__)
 pr.init()
 
 
-def pr_relax(pdb_file, relaxed_pdb_path):
+def pr_relax(pdb_file, relaxed_pdb_path, config):
     """
     Relaxes a PDB structure using PyRosetta's FastRelax.
     """
+    setup_cfg = config["system_setup"]
+
     pose = pr.pose_from_pdb(pdb_file)
     start_pose = pose.clone()
 
@@ -39,9 +41,9 @@ def pr_relax(pdb_file, relaxed_pdb_path):
     fr = FastRelax()
     fr.set_scorefxn(pr.get_fa_scorefxn())
     fr.set_movemap(mm)
-    fr.max_iter(200)
-    fr.min_type("lbfgs_armijo_nonmonotone")
-    fr.constrain_relax_to_start_coords(True)
+    fr.max_iter(setup_cfg["fastrelax_max_iter"])
+    fr.min_type(setup_cfg["fastrelax_min_type"])
+    fr.constrain_relax_to_start_coords(setup_cfg["fastrelax_constrain_to_start"])
     fr.apply(pose)
 
     # Align to starting pose (chain 1 by index)
@@ -61,7 +63,7 @@ def pr_relax(pdb_file, relaxed_pdb_path):
     pose.dump_pdb(relaxed_pdb_path)
 
 
-def process_pdb_row(row, output_base_dir):
+def process_pdb_row(row, output_base_dir, config):
     """
     Processes a single row from the CSV.
     Sets up a specific log file for this row, runs the pipeline,
@@ -69,6 +71,8 @@ def process_pdb_row(row, output_base_dir):
     """
     name = row["name"]
     pdb_path = row["pdb_path"]
+    setup_cfg = config["system_setup"]
+    shared_cfg = config["shared"]
 
     # Create subdirectory for each complex
     output_dir = os.path.join(output_base_dir, name)
@@ -111,7 +115,7 @@ def process_pdb_row(row, output_base_dir):
         PDBFile.writeFile(fixer.topology, fixer.positions, temp_path)
 
         logger.info("Running PyRosetta FastRelax...")
-        pr_relax(temp_path, relaxed_pdb_path)
+        pr_relax(temp_path, relaxed_pdb_path, config)
 
         relaxed_pdb = PDBFile(relaxed_pdb_path)
 
@@ -130,14 +134,19 @@ def process_pdb_row(row, output_base_dir):
         modeller.addHydrogens(forcefield)
         modeller.addSolvent(
             forcefield,
-            model="tip3p",
-            padding=12 * openmm.unit.angstrom,
-            ionicStrength=0.15 * openmm.unit.molar,
+            model=setup_cfg["water_model"],
+            padding=setup_cfg["solvation_padding"] * openmm.unit.angstrom,
+            ionicStrength=setup_cfg["ionic_strength"] * openmm.unit.molar,
         )
 
         simulation, system, integrator = utils.simulation_startup(
             modeller.topology,
             modeller.positions,
+            temperature=shared_cfg["temperature"],
+            friction=shared_cfg["friction"],
+            timestep=shared_cfg["timestep"],
+            nonbonded_cutoff=shared_cfg["nonbonded_cutoff"],
+            forcefield_files=shared_cfg["forcefield_files"],
         )
 
         logger.info("Minimizing energy...")
@@ -146,7 +155,7 @@ def process_pdb_row(row, output_base_dir):
         ).getPotentialEnergy()
         logger.info(f"Initial energy: {energy_initial}")
 
-        simulation.minimizeEnergy(maxIterations=500)
+        simulation.minimizeEnergy(maxIterations=setup_cfg["minimization_steps"])
 
         energy_final = simulation.context.getState(getEnergy=True).getPotentialEnergy()
         logger.info(f"Minimized energy: {energy_final}")
@@ -194,7 +203,15 @@ def main():
         help="Directory to save preprocessed PDBs and their data",
         required=True,
     )
+    parser.add_argument(
+        "--mdconfig",
+        help="Path to the MD configuration YAML file.",
+        required=True,
+    )
     args = parser.parse_args()
+
+    # Load MD configuration
+    config = utils.load_md_config(args.mdconfig)
 
     if not os.path.exists(args.csv_file):
         logger.error("Input CSV file not found: %s", args.csv_file)
@@ -206,7 +223,7 @@ def main():
     with open(args.csv_file, encoding="utf-8-sig") as f:
         reader = csv.DictReader(f)
         for row in reader:
-            process_pdb_row(row, args.output_dir)
+            process_pdb_row(row, args.output_dir, config)
 
     logger.info("All rows processed.")
 

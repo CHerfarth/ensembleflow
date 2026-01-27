@@ -18,11 +18,15 @@ def nvt_with_restraints(
     simulation,
     system,
     topology,
-    nvt_equil_time_in_ps,
+    config,
 ):
     """
     Performs NVT equilibration with position restraints.
     """
+    equil_cfg = config["equilibration"]
+    shared_cfg = config["shared"]
+    nvt_equil_time_in_ps = equil_cfg["nvt_time"]
+
     # define the force (same expression)
     restraint_force = openmm.CustomExternalForce(
         "k*periodicdistance(x, y, z, x0, y0, z0)^2",
@@ -45,7 +49,9 @@ def nvt_with_restraints(
 
     # numeric restraint constant (kJ/mol/nm^2)
     restraint_k_value = (
-        1000.0 * openmm.unit.kilojoule_per_mole / openmm.unit.nanometer**2
+        equil_cfg["restraint_constant"]
+        * openmm.unit.kilojoule_per_mole
+        / openmm.unit.nanometer**2
     )
 
     # positions as Quantity array
@@ -66,9 +72,9 @@ def nvt_with_restraints(
 
     # Temperatures: use a smooth ramp (more steps)
     temperatures = np.linspace(
-        10.0,
-        298.15,
-        num=8,
+        equil_cfg["temperature_start"],
+        shared_cfg["temperature"],
+        num=equil_cfg["heating_stages"],
     )
 
     # number of steps per stage
@@ -83,7 +89,7 @@ def nvt_with_restraints(
     simulation.reporters.append(
         StateDataReporter(
             sys.stdout,
-            500,
+            equil_cfg["reporter_frequency"],
             step=True,
             potentialEnergy=True,
             temperature=True,
@@ -116,22 +122,25 @@ def npt_with_restraints(
     topology,
     restraint_positions,
     restraint_force,
-    npt_equil_time_in_ps,
+    config,
 ):
     """
     Performs NPT equilibration with releasing position restraints.
     """
+    equil_cfg = config["equilibration"]
+    npt_equil_time_in_ps = equil_cfg["npt_time"]
+
     # add barostat
     barostat = openmm.MonteCarloBarostat(
-        1 * openmm.unit.bar,
-        298.15 * openmm.unit.kelvin,
+        equil_cfg["pressure"] * openmm.unit.bar,
+        equil_cfg["barostat_temperature"] * openmm.unit.kelvin,
     )
     system.addForce(barostat)
 
     # reinitialize context because system changed
     simulation.context.reinitialize(preserveState=True)
 
-    restraint_schedule = [500.0, 250.0, 100.0, 50.0, 10.0, 0.0, 0.0]
+    restraint_schedule = equil_cfg["restraint_schedule"]
 
     # compute steps
     step_size = simulation.integrator.getStepSize().value_in_unit(
@@ -148,7 +157,7 @@ def npt_with_restraints(
     simulation.reporters.append(
         StateDataReporter(
             sys.stdout,
-            500,
+            equil_cfg["reporter_frequency"],
             step=True,
             potentialEnergy=True,
             temperature=True,
@@ -197,11 +206,12 @@ def npt_with_restraints(
     system.removeForce(system.getNumForces() - 1)
 
 
-def equilibrate(name, input_subdir, output_base_dir):
+def equilibrate(name, input_subdir, output_base_dir, config):
     """
     Sets up logging, copies previous logs if they exist, and runs equilibration.
     """
     pdb_file = os.path.join(input_subdir, name + ".pdb")
+    shared_cfg = config["shared"]
 
     # Create specific output directory
     output_dir = os.path.join(output_base_dir, name)
@@ -217,22 +227,23 @@ def equilibrate(name, input_subdir, output_base_dir):
         simulation, system, integrator = utils.simulation_startup(
             pdb.topology,
             pdb.positions,
+            temperature=shared_cfg["temperature"],
+            friction=shared_cfg["friction"],
+            timestep=shared_cfg["timestep"],
+            nonbonded_cutoff=shared_cfg["nonbonded_cutoff"],
+            forcefield_files=shared_cfg["forcefield_files"],
         )
         platform = simulation.context.getPlatform()
         logger.info(f"OpenMM is computing on platform: {platform.getName()}")
         logger.info("Equilibrating %s...", pdb_file)
-
-        nvt_equil_time_in_ps = 0.5
 
         # Run NVT (Pass log path so OpenMM reporter writes there too)
         positions, restraint_force = nvt_with_restraints(
             simulation=simulation,
             system=system,
             topology=pdb.topology,
-            nvt_equil_time_in_ps=nvt_equil_time_in_ps,
+            config=config,
         )
-
-        npt_equil_time_in_ps = 0.5
 
         # Run NPT (Pass log path so OpenMM reporter writes there too)
         npt_with_restraints(
@@ -241,7 +252,7 @@ def equilibrate(name, input_subdir, output_base_dir):
             topology=pdb.topology,
             restraint_positions=positions,
             restraint_force=restraint_force,
-            npt_equil_time_in_ps=npt_equil_time_in_ps,
+            config=config,
         )
 
         logger.info("Saving equilibrated system...")
@@ -282,7 +293,15 @@ def main():
         help="Directory to save equilibrated systems",
         required=True,
     )
+    parser.add_argument(
+        "--mdconfig",
+        help="Path to the MD configuration YAML file.",
+        required=True,
+    )
     args = parser.parse_args()
+
+    # Load MD configuration
+    config = utils.load_md_config(args.mdconfig)
 
     # Iterate over all directories in input_dir
     if not os.path.exists(args.input_dir):
@@ -322,7 +341,7 @@ def main():
                     {input_subdir}: {', '.join(missing_files)}",
             )
             continue
-        equilibrate(name, input_subdir, args.output_dir)
+        equilibrate(name, input_subdir, args.output_dir, config)
 
     logger.info("All equilibrations complete.")
 

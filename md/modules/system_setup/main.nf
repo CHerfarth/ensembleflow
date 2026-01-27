@@ -112,6 +112,7 @@ process system_setup {
     input:
         path input_csv
         path py_script
+        path md_config
         path pdb_files  // Staged PDB files - Nextflow handles binding
 
     output:
@@ -124,7 +125,7 @@ process system_setup {
         
         # The CSV now references local staged PDB files.
         # Nextflow ensures all 'pdb_files' are present in the working directory.
-        python3 ${py_script} --csv_file ${input_csv} --output_dir complexes 
+        python3 ${py_script} --csv_file ${input_csv} --output_dir complexes --mdconfig ${md_config}
         """
 }
 
@@ -174,9 +175,12 @@ workflow SYSTEM_SETUP {
         
         // Create a file object for the resource script
         min_energy_script = file("${moduleDir}/resources/minimize_energy.py")
+        
+        // Create a file object for the MD config
+        md_config = file("${projectDir}/conf/md.yaml")
 
-        // Pass the rewritten CSV, script, and staged PDB files to the process
-        system_setup(prepared.csv, min_energy_script, staged_pdbs)
+        // Pass the rewritten CSV, script, md config, and staged PDB files to the process
+        system_setup(prepared.csv, min_energy_script, md_config, staged_pdbs)
 
     emit:
         system_setup.out 

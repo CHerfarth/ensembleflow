@@ -3,8 +3,23 @@ import os
 import shutil
 
 import openmm
+import yaml
 from openmm import XmlSerializer
 from openmm.app import ForceField, Simulation
+
+
+def load_md_config(config_path):
+    """
+    Load MD configuration from a YAML file.
+
+    Args:
+        config_path: Path to the md.yaml configuration file
+
+    Returns:
+        dict: Configuration dictionary with nested sections
+    """
+    with open(config_path) as f:
+        return yaml.safe_load(f)
 
 
 def serialize_simulation(topology, system, integrator, simulation):
@@ -35,22 +50,48 @@ def deserialize_simulation(serialized_data):
     return simulation
 
 
-def get_forcefield():
-    return ForceField("amber19/protein.ff19SB.xml", "amber19/tip3p.xml")
+def get_forcefield(forcefield_files=None):
+    if forcefield_files is None:
+        forcefield_files = ["amber19/protein.ff19SB.xml", "amber19/tip3p.xml"]
+    return ForceField(*forcefield_files)
 
 
-def simulation_startup(topology, positions):
-    forcefield = get_forcefield()
+def simulation_startup(
+    topology,
+    positions,
+    temperature=298.15,
+    friction=1.0,
+    timestep=0.002,
+    nonbonded_cutoff=1.0,
+    forcefield_files=None,
+):
+    """
+    Initialize an OpenMM simulation with the given parameters.
+
+    Args:
+        topology: OpenMM topology object
+        positions: Initial positions
+        temperature: Temperature in Kelvin (default: 298.15)
+        friction: Langevin friction coefficient in 1/ps (default: 1.0)
+        timestep: Integration timestep in picoseconds (default: 0.002)
+        nonbonded_cutoff: Nonbonded cutoff in nanometers (default: 1.0)
+        forcefield_files: List of force field XML files
+                            (default: amber19/ff19SB + tip3p)
+
+    Returns:
+        tuple: (simulation, system, integrator)
+    """
+    forcefield = get_forcefield(forcefield_files)
     system = forcefield.createSystem(
         topology,
         nonbondedMethod=openmm.app.PME,
-        nonbondedCutoff=1.0 * openmm.unit.nanometer,
+        nonbondedCutoff=nonbonded_cutoff * openmm.unit.nanometer,
         constraints=openmm.app.HBonds,
     )
     integrator = openmm.LangevinIntegrator(
-        298.15 * openmm.unit.kelvin,
-        1.0 / openmm.unit.picosecond,
-        0.002 * openmm.unit.picoseconds,
+        temperature * openmm.unit.kelvin,
+        friction / openmm.unit.picosecond,
+        timestep * openmm.unit.picoseconds,
     )
     simulation = Simulation(topology, system, integrator)
     simulation.context.setPositions(positions)

@@ -10,6 +10,7 @@ process production {
     input:
         path input_dirs 
         path py_script     // <--- NEW: Accept script as input
+        path md_config
 
     output: 
         path "complexes/*" 
@@ -17,7 +18,7 @@ process production {
     script:
         """
         mkdir -p complexes
-        python3 ${py_script} --input_dir . --output_dir complexes
+        python3 ${py_script} --input_dir . --output_dir complexes --mdconfig ${md_config}
         """
 }
 
@@ -28,9 +29,12 @@ workflow RUN_PRODUCTION {
     main:
         // Define the script location relative to the module file
         production_script = file("${moduleDir}/resources/production.py")
+        
+        // Create a file object for the MD config
+        md_config = file("${projectDir}/conf/md.yaml")
 
-        // Pass the channel AND the script file to the process
-        production(equilibrated_complexes, production_script)
+        // Pass the channel, script file, and config to the process
+        production(equilibrated_complexes, production_script, md_config)
     
     emit:
         production.out
