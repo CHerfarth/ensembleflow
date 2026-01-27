@@ -9,7 +9,8 @@ process equilibrate_systems {
     
     input:
         path input_dirs 
-        path py_script    
+        path py_script
+        path md_config
 
     output: 
         path "complexes/*" 
@@ -18,7 +19,7 @@ process equilibrate_systems {
         """
         mkdir -p complexes
         # CHANGED: Run the staged script file directly
-        python3 ${py_script} --input_dir . --output_dir complexes
+        python3 ${py_script} --input_dir . --output_dir complexes --mdconfig ${md_config}
         """
 }
 
@@ -30,9 +31,12 @@ workflow EQUILIBRATE {
     main:
         // Define the script location
         equilibrate_script = file("${moduleDir}/resources/equilibrate.py")
+        
+        // Create a file object for the MD config
+        md_config = file("${projectDir}/conf/md.yaml")
 
-        // Pass the script as the second argument
-        equilibrate_systems(minimized_complexes, equilibrate_script)
+        // Pass the script and config as arguments
+        equilibrate_systems(minimized_complexes, equilibrate_script, md_config)
 
     emit:
         equilibrate_systems.out

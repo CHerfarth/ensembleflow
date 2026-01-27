@@ -38,10 +38,9 @@ def calculate_tm(u):
     tm_score = get_tm(coords_first, coords_last)
     return tm_score
 
-def calculate_interface_rmsd(u, lig_chains, rec_chains):
+def calculate_interface_rmsd(u, lig_chains, rec_chains, interface_cutoff):
     ligand = u.select_atoms(f'chainID {" ".join(lig_chains)}')
     receptor = u.select_atoms(f'chainID {" ".join(rec_chains)}')
-    interface_cutoff = 5.0  # Ångströms
     u.trajectory[0]
     interface_residues = receptor.select_atoms(f'around {interface_cutoff} global group ligand', 
                                             ligand=ligand)
@@ -142,8 +141,7 @@ def calculate_diff_com_distance(u, lig_chains, rec_chains):
     return normalized_difference
 
 
-def calculate_contact_score(u, lig_chains, rec_chains):
-    cutoff = 4.5  # Ångströms
+def calculate_contact_score(u, lig_chains, rec_chains, contact_cutoff):
     ligand = u.select_atoms(f'chainID {" ".join(lig_chains)}')
     receptor = u.select_atoms(f'chainID {" ".join(rec_chains)}')
 
@@ -154,7 +152,7 @@ def calculate_contact_score(u, lig_chains, rec_chains):
         dist_array = contacts.distance_array(ligand.positions, receptor.positions)
         
         # Count contacts within cutoff
-        n_contacts = np.sum(dist_array < cutoff)
+        n_contacts = np.sum(dist_array < contact_cutoff)
         contact_counts.append(n_contacts)
 
     contact_counts = np.array(contact_counts)
@@ -189,11 +187,13 @@ def get_universe(dcd_path, pdb_path, complex_dict):
     return u
 
 
-def analyze(name, input_dir, output_base_dir):
+def analyze(name, input_dir, output_base_dir, config):
     output_dir = os.path.join(output_base_dir, name)
     os.makedirs(output_dir, exist_ok=True)
     output_log_path = os.path.join(output_dir, f"{name}.log")
     file_handler = utils.add_complex_specific_logger(logger, name, output_log_path)
+    
+    analysis_cfg = config["analysis"]
 
     try:
         dcd_path = os.path.join(input_dir, f"{name}.dcd")
@@ -214,11 +214,17 @@ def analyze(name, input_dir, output_base_dir):
         rec_chains = complex_dict.get("receptor_chains", [])
 
         #tm_score = calculate_tm(u)
-        interface_rmsd = calculate_interface_rmsd(u, lig_chains, rec_chains)
+        interface_rmsd = calculate_interface_rmsd(
+            u, lig_chains, rec_chains, 
+            interface_cutoff=analysis_cfg["interface_cutoff"]
+        )
         diff_rg = calculate_diff_radius_of_gyration(u)
         tm_score = calculate_tm_score(u)
         diff_com_distance = calculate_diff_com_distance(u, lig_chains, rec_chains)
-        contact_score = calculate_contact_score(u, lig_chains, rec_chains)
+        contact_score = calculate_contact_score(
+            u, lig_chains, rec_chains,
+            contact_cutoff=analysis_cfg["contact_cutoff"]
+        )
 
         complex_dict.update({
             "tm_score": tm_score,
@@ -256,7 +262,15 @@ def main():
         help="",
         required=True,
     )
+    parser.add_argument(
+        "--mdconfig",
+        help="Path to the MD configuration YAML file.",
+        required=True,
+    )
     args = parser.parse_args()
+
+    # Load MD configuration
+    config = utils.load_md_config(args.mdconfig)
 
     # Iterate over all directories in input_dir
     if not os.path.exists(args.input_dir):
@@ -295,7 +309,7 @@ def main():
                     {input_subdir}: {', '.join(missing_files)}",
             )
             continue
-        analyze(name, input_subdir, args.output_dir)
+        analyze(name, input_subdir, args.output_dir, config)
 
     logger.info("All analyses complete.")
 

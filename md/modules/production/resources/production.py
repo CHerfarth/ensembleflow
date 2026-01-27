@@ -13,11 +13,14 @@ from openmm.app import PDBFile
 logger = logging.getLogger(__name__)
 
 
-def production(name, input_dir, output_base_dir):
+def production(name, input_dir, output_base_dir, config):
     output_dir = os.path.join(output_base_dir, name)
     os.makedirs(output_dir, exist_ok=True)
     output_log_path = os.path.join(output_dir, f"{name}.log")
     file_handler = utils.add_complex_specific_logger(logger, name, output_log_path)
+    
+    prod_cfg = config["production"]
+    shared_cfg = config["shared"]
 
     try:
         logger.info(f"========== Starting Production: {name} ==========")
@@ -27,12 +30,17 @@ def production(name, input_dir, output_base_dir):
         simulation, system, integrator = utils.simulation_startup(
             pdb.topology,
             pdb.positions,
+            temperature=shared_cfg["temperature"],
+            friction=shared_cfg["friction"],
+            timestep=shared_cfg["timestep"],
+            nonbonded_cutoff=shared_cfg["nonbonded_cutoff"],
+            forcefield_files=shared_cfg["forcefield_files"],
         )
         checkpoint_path = os.path.join(input_dir, name + ".chk")
         simulation.loadCheckpoint(checkpoint_path)
         logger.info(f"Loaded checkpoint from {checkpoint_path}")
-        production_time_in_ps = 1
-        write_frequency_in_ps = 1
+        production_time_in_ps = prod_cfg["production_time"]
+        write_frequency_in_ps = prod_cfg["trajectory_write_frequency"]
         heavy_atoms = [
             atom.index
             for atom in pdb.topology.atoms()
@@ -124,7 +132,16 @@ def main():
         help="Directory to save equilibrated systems",
         required=True,
     )
+    parser.add_argument(
+        "--mdconfig",
+        help="Path to the MD configuration YAML file.",
+        required=True,
+    )
     args = parser.parse_args()
+    
+    # Load MD configuration
+    config = utils.load_md_config(args.mdconfig)
+    
     # Iterate over all directories in input_dir
     input_dirs = [
         os.path.join(args.input_dir, d)
@@ -167,7 +184,7 @@ def main():
             )
             logger.info(f"Found files: {', '.join(found_files)}")
             continue
-        production(name, input_subdir, args.output_dir)
+        production(name, input_subdir, args.output_dir, config)
 
     logger.info("Production complete.")
 
