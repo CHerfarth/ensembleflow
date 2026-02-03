@@ -167,7 +167,7 @@ workflow SYSTEM_SETUP {
         input_csv = file(params.input_csv)
         
         // Split the CSV into chunks
-        split_csvs = split_input_csv(input_csv).flatten().take(1)
+        split_csvs = split_input_csv(input_csv).flatten()
         
         // Prepare PDB inputs: rewrite CSV with local filenames and extract PDB paths
         prepared = prepare_pdb_inputs(split_csvs)
