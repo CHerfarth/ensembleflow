@@ -3,6 +3,10 @@
  * written into the .command.sh wrapper which is mounted by default.
  */
 process split_input_csv {
+    conda params.conda_env
+    container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
+                 workflow.containerEngine == 'docker' ? params.docker_container :
+                 null }"
     input:
         path input_csv 
     
@@ -52,6 +56,10 @@ PY
  * and outputs the list of original PDB paths for Nextflow to stage.
  */
 process prepare_pdb_inputs {
+    conda params.conda_env
+    container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
+                 workflow.containerEngine == 'docker' ? params.docker_container :
+                 null }"
     input:
         path input_csv
     
@@ -78,9 +86,6 @@ with open("${input_csv}", newline='', encoding='utf-8-sig') as infile:
 pdb_paths = []
 for row in rows:
     original_path = os.path.join(input_dir, row["pdb_path"])
-    if not os.path.exists(original_path):
-        # If not found in input_dir, treat as global filepath
-        original_path = row["pdb_path"]
     name = row["name"]
     basename = os.path.basename(original_path)
     # Create unique staged filename: name_basename
@@ -95,9 +100,10 @@ with open("rewritten.csv", 'w', newline='') as outfile:
     writer.writerows(rows)
 
 # Write original PDB paths (one per line) for Nextflow to collect
-with open("pdb_paths.txt", 'w') as f:
+with open("pdb_paths.txt", "w") as f:
     for original_path, staged_name in pdb_paths:
-        f.write(f"{original_path}\t{staged_name}\n")
+        line = str(original_path) + "\\t" + str(staged_name) + "\\n"
+        f.write(line)
 
 print(f"PREPARE_PDB_DEBUG: Processed {len(rows)} rows, {len(pdb_paths)} PDB files")
 PY
@@ -140,6 +146,10 @@ process system_setup {
  * Takes already-staged PDB files and renames them to match expected names.
  */
 process stage_pdb_files {
+    conda params.conda_env
+    container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
+                 workflow.containerEngine == 'docker' ? params.docker_container :
+                 null }"
     input:
         tuple path(pdb_file), val(staged_name)
     

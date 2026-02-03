@@ -1,6 +1,10 @@
 if (!params.input_csv) { error "Missing required parameter: --input_csv" }
 if (!params.outdir) { error "Missing required parameter: --outdir" }
 
+if (workflow.containerEngine == 'singularity' && !params.singularity_container) {
+    error "Missing required parameter: --singularity_container when using the Singularity profile"
+}
+
 include { SYSTEM_SETUP } from './modules/system_setup/main.nf'
 include { EQUILIBRATE } from './modules/equilibration/main.nf'
 include { RUN_PRODUCTION } from './modules/production/main.nf'

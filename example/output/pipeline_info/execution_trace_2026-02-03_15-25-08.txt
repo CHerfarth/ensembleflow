@@ -1,0 +1,3 @@
+task_id	hash	native_id	name	status	exit	submit	duration	realtime	%cpu	peak_rss	peak_vmem	rchar	wchar
+1	08/288a50	341569	SYSTEM_SETUP:split_input_csv	COMPLETED	0	2026-02-03 15:25:09.620	85ms	28ms	110.0%	0	0	510.4 KB	2 KB
+2	e0/e4446a	341678	SYSTEM_SETUP:prepare_pdb_inputs (1)	FAILED	1	2026-02-03 15:25:09.760	75ms	30ms	-	-	-	-	-
