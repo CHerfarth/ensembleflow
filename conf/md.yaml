@@ -18,7 +18,7 @@ system_setup:
   ionic_strength: 0.15         # Molar
 
   # Energy minimization
-  minimization_steps: 100
+  minimization_steps: 500
 
   # PyRosetta FastRelax
   fastrelax_max_iter: 200
@@ -27,13 +27,13 @@ system_setup:
 
 equilibration:
   # NVT equilibration
-  nvt_time: 0.5                # picoseconds
+  nvt_time: 10                # picoseconds
   temperature_start: 10.0      # Kelvin (starting temperature for heating)
   heating_stages: 8            # number of temperature ramp stages
   restraint_constant: 1000.0   # kJ/mol/nm^2
 
   # NPT equilibration
-  npt_time: 0.5                # picoseconds (per restraint stage)
+  npt_time: 10                # picoseconds (per restraint stage)
   pressure: 1.0                # bar
   barostat_temperature: 298.15 # Kelvin
   restraint_schedule:          # kJ/mol/nm^2 - decreasing restraints
@@ -49,7 +49,7 @@ equilibration:
   reporter_frequency: 500      # steps
 
 production:
-  production_time: 1.0         # picoseconds
+  production_time: 50.0         # picoseconds
   trajectory_write_frequency: 1.0  # picoseconds
 
 analysis:
