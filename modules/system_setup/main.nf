@@ -65,6 +65,9 @@ process prepare_pdb_inputs {
 import csv
 import os
 
+# Directory to search for PDB files
+input_dir = "${params.indir}"
+
 with open("${input_csv}", newline='', encoding='utf-8-sig') as infile:
     reader = csv.DictReader(infile)
     fieldnames = reader.fieldnames
@@ -74,7 +77,10 @@ with open("${input_csv}", newline='', encoding='utf-8-sig') as infile:
 # Use {name}_{basename} to avoid collisions
 pdb_paths = []
 for row in rows:
-    original_path = row["pdb_path"]
+    original_path = os.path.join(input_dir, row["pdb_path"])
+    if not os.path.exists(original_path):
+        # If not found in input_dir, treat as global filepath
+        original_path = row["pdb_path"]
     name = row["name"]
     basename = os.path.basename(original_path)
     # Create unique staged filename: name_basename
@@ -91,7 +97,7 @@ with open("rewritten.csv", 'w', newline='') as outfile:
 # Write original PDB paths (one per line) for Nextflow to collect
 with open("pdb_paths.txt", 'w') as f:
     for original_path, staged_name in pdb_paths:
-        f.write(f"{original_path}\\t{staged_name}\\n")
+        f.write(f"{original_path}\t{staged_name}\n")
 
 print(f"PREPARE_PDB_DEBUG: Processed {len(rows)} rows, {len(pdb_paths)} PDB files")
 PY

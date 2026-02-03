@@ -1,0 +1,6 @@
+target_id,binder,name,ligand_chains,receptor_chains,pdb_path
+pMHC_NY1,False,2bnr_04_4000_145_0_11,A,"[""B"", ""C"", ""D""]",2bnr_04_4000_145_0_11.pdb
+pMHC_SILSY1,False,AKAP9_binder_17,A,"[""B"",""C"",""D""]",AKAP9_binder_17.pdb
+VirB8,False,EHEE_rd4_0110_min_rise1_21_000000015_0001,A,"[""B""]",EHEE_rd4_0110_min_rise1_21_000000015_0001.pdb
+FGFR2,False,HEEHE_3366_000000012_0001,A,"[""B""]",HEEHE_3366_000000012_0001.pdb
+IL7Ra,False,IL7Ra_binder_AF2_10,A,"[""B""]",IL7Ra_binder_AF2_10.pdb
