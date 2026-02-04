@@ -168,8 +168,8 @@ nextflow run just_analyse.nf \
 - Adds solvent and performs energy minimization
 
 ### Equilibration
-- **NVT phase**: Heats from 10K → 298.15K with position restraints (0.5 ps)
-- **NPT phase**: 7 stages with gradual restraint release (3.5 ps total)
+- **NVT phase**: Heats from 10K → 298.15K with position restraints 
+- **NPT phase**: In stages with gradual restraint release 
 - GPU-accelerated for performance
 - Saves checkpoint for production continuation
 
@@ -181,7 +181,7 @@ nextflow run just_analyse.nf \
 - GPU-accelerated for performance
 
 ### Analysis
-- Computes TM-score (manual Kabsch alignment)
+- Computes TM-score 
 - Calculates interface RMSD (5 Å cutoff)
 - Measures radius of gyration changes
 - Tracks center-of-mass distance
