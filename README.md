@@ -57,7 +57,6 @@ See `example/input/input.csv` for a complete example with all required fields.
 For each complex, the pipeline creates a subdirectory in `--outdir` containing:
 
 - `{complex_name}.log` — Cumulative log from all pipeline stages
-- `{complex_name}.pdb` — Final structure
 - `{complex_name}.dcd` — MD trajectory (heavy atoms only)
 - `{complex_name}.csv` — Time-series metrics (energy, temperature, volume)
 - `{complex_name}.pkl` — Metadata dictionary (CSV row + analysis results)
