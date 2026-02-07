@@ -4,7 +4,6 @@ output/
 *.sif
 work/
 data/
-analysis/
 *.out
 visualization/
 results*
