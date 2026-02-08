@@ -53,7 +53,7 @@ See `example/input/input.csv` for a complete example with all required fields.
 
 ## Output Structure
 
-For each complex, the pipeline creates a subdirectory in `--outdir` containing:
+For each complex, the pipeline creates a subdirectory in `results` (or what you set `-output_dir` to) containing:
 
 - `{complex_name}.log` — Cumulative log from all pipeline stages
 - `{complex_name}.dcd` — MD trajectory (heavy atoms only)
