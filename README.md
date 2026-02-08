@@ -38,7 +38,7 @@ Each complex is processed in parallel, with results and logs written to individu
 Your input CSV must include:
 
 **Required columns:**
-- `pdb_path` — Path to PDB file (relative to `--indir` or absolute)
+- `pdb_path` — Path to PDB file (relative to `--input_dir` or absolute)
 - `pdb_name` — Unique identifier for each complex
 
 **Optional columns (required for analysis):**
@@ -88,7 +88,7 @@ Best for testing or small datasets:
 nextflow run main.nf \
   -profile conda \
   --input_csv example/input/input.csv \
-  --indir example/input/pdbs/ \
+  --input_dir example/input/pdbs/ \
 ```
 
 **Note:** First run will be slow while Conda builds the environment.
@@ -109,7 +109,7 @@ nextflow run main.nf \
   -profile singularity \
   --singularity_container envs/env.sif \
   --input_csv example/input/input.csv \
-  --indir example/input/pdbs/ \
+  --input_dir example/input/pdbs/ \
 ```
 
 ### Cluster Execution
@@ -124,8 +124,7 @@ nextflow run main.nf \
   -c conf/kaust.config \
   --singularity_container /path/to/container.sif \
   --input_csv data/complexes.csv \
-  --indir data/pdbs/ \
-  --outdir results/
+  --input_dir data/pdbs/ \
 ```
 
 ### Reanalyzing Existing Results
@@ -143,11 +142,9 @@ nextflow run just_analyse.nf \
 | Parameter | Required | Default | Description |
 |-----------|----------|---------|-------------|
 | `--input_csv` | Yes | - | Path to input CSV file |
-| `--outdir` | Yes | - | Output directory for results |
-| `--indir` | No | `example/input` | Directory containing PDB files |
+| `--input_dir` | No | `example/input` | Directory containing PDB files |
 | `--md_config_file` | No | `conf/md.yaml` | MD simulation configuration |
 | `--singularity_container` | Conditional* | - | Path to Singularity SIF file |
-| `--analysis_indir` | Yes** | - | Input directory for analysis-only workflow |
 
 *Required when using `-profile singularity`  
 **Only for `just_analyse.nf` workflow
