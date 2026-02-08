@@ -9,8 +9,7 @@ A Nextflow pipeline for automated molecular dynamics (MD) simulations of protein
 nextflow run main.nf \
   -profile conda \
   --input_csv example/input/input.csv \
-  --indir example/input/pdbs/ \
-  --outdir example/output/
+  --input_dir example/input/pdbs/ \
 ```
 
 ## Pipeline Overview
@@ -58,7 +57,6 @@ For each complex, the pipeline creates a subdirectory in `--outdir` containing:
 
 - `{complex_name}.log` — Cumulative log from all pipeline stages
 - `{complex_name}.dcd` — MD trajectory (heavy atoms only)
-- `{complex_name}.csv` — Time-series metrics (energy, temperature, volume)
 - `{complex_name}.pkl` — Metadata dictionary (CSV row + analysis results)
 - `{complex_name}.chk` — OpenMM checkpoint file
 
@@ -91,7 +89,6 @@ nextflow run main.nf \
   -profile conda \
   --input_csv example/input/input.csv \
   --indir example/input/pdbs/ \
-  --outdir example/output/
 ```
 
 **Note:** First run will be slow while Conda builds the environment.
@@ -113,7 +110,6 @@ nextflow run main.nf \
   --singularity_container envs/env.sif \
   --input_csv example/input/input.csv \
   --indir example/input/pdbs/ \
-  --outdir example/output/
 ```
 
 ### Cluster Execution
@@ -139,8 +135,7 @@ To rerun only the analysis stage on existing production outputs:
 ```bash
 nextflow run just_analyse.nf \
   -profile conda \
-  --analysis_indir results/produced/complexes/ \
-  --outdir results/reanalysis/
+  --input_dir results/produced/complexes/ \
 ```
 
 ## Parameters

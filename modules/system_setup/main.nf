@@ -74,7 +74,7 @@ import csv
 import os
 
 # Directory to search for PDB files
-input_dir = "${params.indir}"
+input_dir = "${params.input_dir}"
 
 with open("${input_csv}", newline='', encoding='utf-8-sig') as infile:
     reader = csv.DictReader(infile)

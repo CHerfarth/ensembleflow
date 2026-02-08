@@ -42,7 +42,8 @@ def calculate_interface_rmsd(u, lig_chains, rec_chains, interface_cutoff):
     receptor = u.select_atoms(f"chainID {' '.join(rec_chains)}")
     u.trajectory[0]
     interface_residues = receptor.select_atoms(
-        f"around {interface_cutoff} global group ligand", ligand=ligand,
+        f"around {interface_cutoff} global group ligand",
+        ligand=ligand,
     )
 
     print(f"Number of interface residues: {interface_residues.n_residues}")
@@ -188,7 +189,9 @@ def get_universe(dcd_path, pdb_path, complex_dict):
     u.load_new(dcd_path)
 
     logger.info(
-        "Loaded Universe with %d atoms and %d frames", len(u.atoms), len(u.trajectory),
+        "Loaded Universe with %d atoms and %d frames",
+        len(u.atoms),
+        len(u.trajectory),
     )
     return u
 
@@ -231,13 +234,19 @@ def analyze(name, input_dir, output_base_dir, config):
 
         # tm_score = calculate_tm(u)
         interface_rmsd = calculate_interface_rmsd(
-            u, lig_chains, rec_chains, interface_cutoff=analysis_cfg["interface_cutoff"],
+            u,
+            lig_chains,
+            rec_chains,
+            interface_cutoff=analysis_cfg["interface_cutoff"],
         )
         diff_rg = calculate_diff_radius_of_gyration(u)
         tm_score = calculate_tm_score(u)
         diff_com_distance = calculate_diff_com_distance(u, lig_chains, rec_chains)
         contact_score = calculate_contact_score(
-            u, lig_chains, rec_chains, contact_cutoff=analysis_cfg["contact_cutoff"],
+            u,
+            lig_chains,
+            rec_chains,
+            contact_cutoff=analysis_cfg["contact_cutoff"],
         )
 
         complex_dict.update(

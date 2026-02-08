@@ -1,5 +1,5 @@
 if (!params.input_csv) { error "Missing required parameter: --input_csv" }
-if (!params.outdir) { error "Missing required parameter: --outdir" }
+if (!params.input_dir) { error "Missing required parameter: --input_dir" }
 
 if (workflow.containerEngine == 'singularity' && !params.singularity_container) {
     error "Missing required parameter: --singularity_container when using the Singularity profile"
