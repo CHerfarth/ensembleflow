@@ -48,7 +48,7 @@ def simulation_startup(topology, positions):
         constraints=openmm.app.HBonds,
     )
     integrator = openmm.LangevinIntegrator(
-        298.15 * openmm.unit.kelvin,
+        573.15 * openmm.unit.kelvin,
         1.0 / openmm.unit.picosecond,
         0.002 * openmm.unit.picoseconds,
     )

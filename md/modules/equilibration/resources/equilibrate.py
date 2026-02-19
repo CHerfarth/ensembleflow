@@ -67,7 +67,7 @@ def nvt_with_restraints(
     # Temperatures: use a smooth ramp (more steps)
     temperatures = np.linspace(
         10.0,
-        298.15,
+        573.15,
         num=8,
     )
 
