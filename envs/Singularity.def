@@ -2,13 +2,13 @@ Bootstrap: docker
 From: nvidia/cuda:12.9.1-cudnn-devel-ubuntu22.04
 
 %files
-./envs/md_env.yml /md_env.yml
+./envs/env.yml /env.yml
 
 
 %environment
-export PATH=/opt/miniconda/envs/md_env/bin:$PATH
-export CONDA_PREFIX=/opt/miniconda/envs/md_env
-export LD_LIBRARY_PATH=/opt/miniconda/envs/md_env/lib:$LD_LIBRARY_PATH
+export PATH=/opt/miniconda/envs/env/bin:$PATH
+export CONDA_PREFIX=/opt/miniconda/envs/env
+export LD_LIBRARY_PATH=/opt/miniconda/envs/env/lib:$LD_LIBRARY_PATH
 export PYTHONNOUSERSITE=1
 
 
@@ -40,7 +40,7 @@ conda config --system --set always_yes yes
 
 conda config --system --remove channels defaults || true
 
-conda env create -f md_env.yml -n md_env
+conda env create -f env.yml -n env
 
 
 
