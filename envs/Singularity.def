@@ -2,7 +2,7 @@ Bootstrap: docker
 From: nvidia/cuda:12.9.1-cudnn-devel-ubuntu22.04
 
 %files
-./envs/env.yml /env.yml
+./env.yml /env.yml
 
 
 %environment
