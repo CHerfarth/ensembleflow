@@ -8,7 +8,7 @@ import pickle
 import sys
 import traceback
 
-import MDAnalysis as mda
+import MDAnalysis
 import numpy as np
 from MDAnalysis.analysis import contacts, rms
 from mdflow import utils
@@ -33,8 +33,7 @@ def calculate_tm(u):
     coords_last = selection.positions
 
     # Calculate TM-score
-    tm_score = get_tm(coords_first, coords_last)
-    return tm_score
+    return get_tm(coords_first, coords_last)
 
 
 def calculate_interface_rmsd(u, lig_chains, rec_chains, interface_cutoff):
@@ -55,8 +54,7 @@ def calculate_interface_rmsd(u, lig_chains, rec_chains, interface_cutoff):
 
     u.trajectory[-1]
     pos_last = interface_residues.positions.copy()
-    interface_rmsd = rms.rmsd(pos_last, pos_first, superposition=True)
-    return interface_rmsd
+    return rms.rmsd(pos_last, pos_first, superposition=True)
 
 
 def calculate_diff_radius_of_gyration(u):
@@ -67,8 +65,7 @@ def calculate_diff_radius_of_gyration(u):
     u.trajectory[-1]
     rg_last = selection.radius_of_gyration()
 
-    rg_difference = rg_last - rg_first
-    return rg_difference
+    return rg_last - rg_first
 
 
 def calculate_tm_score(universe, selection="name CA"):
@@ -112,14 +109,13 @@ def calculate_tm_score(universe, selection="name CA"):
     d0 = 1.24 * (L - 15) ** (1 / 3) - 1.8  # Length-dependent distance scale
 
     # TM-score formula
-    tm_score = np.sum(1 / (1 + (distances / d0) ** 2)) / L
-
-    return tm_score
+    return np.sum(1 / (1 + (distances / d0) ** 2)) / L
 
 
 def calculate_diff_com_distance(u, lig_chains, rec_chains):
     logger.info(
-        "Calculating COM distance difference between ligand chains %s and receptor chains %s",
+        """Calculating COM distance difference between
+            ligand chains %s and receptor chains %s""",
         lig_chains,
         rec_chains,
     )
@@ -144,8 +140,7 @@ def calculate_diff_com_distance(u, lig_chains, rec_chains):
 
     # Calculate normalized difference
     distance_difference = distance_last - distance_first
-    normalized_difference = distance_difference / distance_average
-    return normalized_difference
+    return distance_difference / distance_average
 
 
 def calculate_contact_score(u, lig_chains, rec_chains, contact_cutoff):
@@ -173,19 +168,18 @@ def calculate_contact_score(u, lig_chains, rec_chains, contact_cutoff):
 
     # Calculate normalized difference
     contacts_difference = contacts_last - contacts_first
-    normalized_difference = contacts_difference / contacts_average
-    return normalized_difference
+    return contacts_difference / contacts_average
 
 
 def get_universe(dcd_path, pdb_path, complex_dict):
     # Load the full universe first
-    u_full = mda.Universe(pdb_path)
+    u_full = MDAnalysis.Universe(pdb_path)
 
     # Apply the same selection used when writing the DCD
     heavy_atoms = u_full.select_atoms("not type H and not resname HOH WAT")
 
     # Create a new universe with only heavy atoms using Merge
-    u = mda.Merge(heavy_atoms)
+    u = MDAnalysis.Merge(heavy_atoms)
     u.load_new(dcd_path)
 
     logger.info(
