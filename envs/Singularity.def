@@ -13,15 +13,21 @@ export PYTHONNOUSERSITE=1
 
 
 %post
+# Disable sandboxing to prevent the /tmp permission error
+export DEBIAN_FRONTEND=noninteractive
+echo 'APT::Sandbox::User "root";' > /etc/apt/apt.conf.d/99sandbox
+
 echo "[INFO] Updating apt cache"
-apt-get update || true
-apt-get install -y \
+apt-get update
+
+echo "[INFO] Installing dependencies"
+# Note: Removed the "|| true" so the build actually stops if this fails
+apt-get install -y --no-install-recommends \
 ca-certificates \
 wget \
 git \
 tar \
-bzip2 || true
-
+bzip2
 
 echo "[INFO] Installing Miniconda"
 
