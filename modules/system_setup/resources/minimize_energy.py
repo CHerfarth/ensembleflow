@@ -4,6 +4,7 @@ import csv
 import logging
 import os
 import pickle
+import shutil
 import sys
 import tempfile
 import traceback
@@ -23,6 +24,8 @@ logger = logging.getLogger(__name__)
 # Initialize PyRosetta once globally
 pr.init()
 
+TEMP_NAME = "temp"
+
 
 def pr_relax(pdb_file, relaxed_pdb_path, config):
     """
@@ -31,7 +34,7 @@ def pr_relax(pdb_file, relaxed_pdb_path, config):
     setup_cfg = config["system_setup"]
 
     pose = pr.pose_from_pdb(pdb_file)
-    start_pose = pose.clone()
+    """start_pose = pose.clone()
 
     mm = MoveMap()
     mm.set_chi(True)
@@ -58,7 +61,7 @@ def pr_relax(pdb_file, relaxed_pdb_path, config):
         if pose.residue(resid).is_protein():
             b = start_pose.pdb_info().bfactor(resid, 1)
             for atom_id in range(1, pose.residue(resid).natoms() + 1):
-                pose.pdb_info().bfactor(resid, atom_id, b)
+                pose.pdb_info().bfactor(resid, atom_id, b)"""
 
     pose.dump_pdb(relaxed_pdb_path)
 
@@ -74,14 +77,12 @@ def process_pdb_row(row, output_base_dir, config):
     setup_cfg = config["system_setup"]
     shared_cfg = config["shared"]
 
-    # Create subdirectory for each complex
-    output_dir = os.path.join(output_base_dir, name)
-    os.makedirs(output_dir, exist_ok=True)
+    temp_dir = os.path.join(output_base_dir, name + "_temp")
+    os.makedirs(temp_dir, exist_ok=True)
 
-    file_handler = utils.add_complex_specific_logger(
-        logger,
-        name,
-        os.path.join(output_dir, f"{name}.log"),
+    file_handler = utils.add_system_specific_logger(
+        logger=logger,
+        system_dir=temp_dir,
     )
 
     try:
@@ -89,7 +90,7 @@ def process_pdb_row(row, output_base_dir, config):
         #   AND console (via root handler)
         logger.info(f"========== Starting Processing: {name} ==========")
         logger.info(f"Input PDB: {pdb_path}")
-        logger.info(f"Output Directory: {output_dir}")
+        logger.info(f"Output Directory: {temp_dir}")
 
         # --- Load PDB and fix it ---
         fixer = pdbfixer.PDBFixer(filename=pdb_path)
@@ -155,7 +156,7 @@ def process_pdb_row(row, output_base_dir, config):
         ).getPotentialEnergy()
         logger.info(f"Initial energy: {energy_initial}")
 
-        simulation.minimizeEnergy(maxIterations=setup_cfg["minimization_steps"])
+        # simulation.minimizeEnergy(maxIterations=setup_cfg["minimization_steps"])
 
         energy_final = simulation.context.getState(getEnergy=True).getPotentialEnergy()
         logger.info(f"Minimized energy: {energy_final}")
@@ -163,19 +164,17 @@ def process_pdb_row(row, output_base_dir, config):
         # --- Save Final PDB ---
         logger.info("Saving final PDB...")
         positions = simulation.context.getState(positions=True).getPositions()
-        output_pdb_path = os.path.join(output_dir, f"{name}.pdb")
+        output_pdb_path = os.path.join(temp_dir, f"energy_minimized_structure.pdb")
         with open(output_pdb_path, "w") as f:
             PDBFile.writeFile(simulation.topology, positions, f)
 
         # --- Store data written in input CSV ---
-        complex_data = {}
+        system_data = {}
         for key in row:
-            complex_data[key] = row[key]
+            system_data[key] = row[key]
 
         # --- Save all data to pickle ---
-        data_file = os.path.join(output_dir, f"{name}.pkl")
-        with open(data_file, "wb") as f:
-            pickle.dump(complex_data, f)
+        utils.dump_system_data(system_dir=temp_dir, system_data=system_data)
 
         logger.info(f"========== Completed: {name} ==========")
 
@@ -186,6 +185,20 @@ def process_pdb_row(row, output_base_dir, config):
     finally:
         file_handler.close()
         logger.removeHandler(file_handler)
+        return temp_dir
+
+
+def create_system_copies(output_dir, temp_system_dir, config):
+    num_trajs = config["system_setup"]["trajs_per_systems"]
+    system_data = utils.get_system_data(system_dir=temp_system_dir)
+    base_name = system_data["name"]
+
+    for i in range(num_trajs):
+        name = base_name + f"_traj_{i}"
+        traj_dir = os.path.join(output_dir, name)
+        shutil.copytree(temp_system_dir, traj_dir, dirs_exist_ok=True)
+
+    shutil.rmtree(temp_system_dir)
 
 
 def main():
@@ -216,14 +229,14 @@ def main():
     if not os.path.exists(args.csv_file):
         logger.error("Input CSV file not found: %s", args.csv_file)
 
-    # Create output directory if it doesn't exist
     os.makedirs(args.output_dir, exist_ok=True)
 
     # Process the CSV
     with open(args.csv_file, encoding="utf-8-sig") as f:
         reader = csv.DictReader(f)
         for row in reader:
-            process_pdb_row(row, args.output_dir, config)
+            temp_system_dir = process_pdb_row(row, args.output_dir, config)
+            create_system_copies(args.output_dir, temp_system_dir, config)
 
     logger.info("All rows processed.")
 

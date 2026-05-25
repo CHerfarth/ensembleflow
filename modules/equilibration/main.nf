@@ -13,19 +13,18 @@ process equilibrate_systems {
         path md_config
 
     output: 
-        path "complexes/*" 
+        path "systems/*" 
 
     script:
         """
-        mkdir -p complexes
-        # CHANGED: Run the staged script file directly
-        python3 ${py_script} --input_dir . --output_dir complexes --mdconfig ${md_config}
+        mkdir -p systems
+        python3 ${py_script} --input_dir . --output_dir systems --mdconfig ${md_config}
         """
 }
 
 workflow EQUILIBRATE {
     take:
-        minimized_complexes // Channel of directories
+        minimized_systems // Channel of directories
     
 
     main:

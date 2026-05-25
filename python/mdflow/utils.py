@@ -1,11 +1,12 @@
 import logging
 import os
 import shutil
-
+import pickle
 import openmm
 import yaml
 from openmm import XmlSerializer
 from openmm.app import ForceField, Simulation
+from mdflow.filenames import SYSTEM_DATA, LOG
 
 
 def load_md_config(config_path):
@@ -98,7 +99,8 @@ def simulation_startup(
     return simulation, system, integrator
 
 
-def add_complex_specific_logger(logger, name, log_file_path):
+def add_system_specific_logger(logger, system_dir):
+    log_file_path = os.path.join(system_dir, LOG)
     file_handler = logging.FileHandler(log_file_path, mode="a")
     file_formatter = logging.Formatter("%(asctime)s - %(levelname)s - %(message)s")
     file_handler.setFormatter(file_formatter)
@@ -117,3 +119,15 @@ def copy_complex_files(_name, input_dir, output_dir, **_file_filters):
         dest_path = os.path.join(output_dir, entry)
         assert os.path.isfile(src_path)
         shutil.copy2(src_path, dest_path)
+
+
+def get_system_data(system_dir):
+    with open(os.path.join(system_dir, SYSTEM_DATA), "rb") as f:
+        system_data = pickle.load(f)
+    return system_data
+
+
+def dump_system_data(system_dir, system_data):
+    data_file = os.path.join(system_dir, SYSTEM_DATA)
+    with open(data_file, "wb") as f:
+        pickle.dump(system_data, f)
