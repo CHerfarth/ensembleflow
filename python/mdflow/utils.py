@@ -154,6 +154,10 @@ def checkpoint_present(system_dir):
     pdb_file = os.path.join(system_dir, CHECKPOINT)
     return os.path.isfile(pdb_file)
 
+def trajectory_present(system_dir):
+    traj_file = os.path.join(system_dir, TRAJECTORY)
+    return os.path.isfile(traj_file)
+
 def get_energy_minimized_pdb_filepath(system_dir):
     return os.path.join(system_dir, ENERGY_MINIMIZED_PDB)
 

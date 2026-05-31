@@ -24,7 +24,7 @@ process production {
 
 workflow RUN_PRODUCTION {
     take:
-        equilibrated_complexes // Channel of id, size, system dir
+        equilibrated_systems // Channel of id, size, system dir
 
     main:
         // Define the script location relative to the module file
@@ -34,7 +34,7 @@ workflow RUN_PRODUCTION {
         md_config = file("${projectDir}/conf/md.yaml")
 
         // Pass the channel, script file, and config to the process
-        production(equilibrated_complexes, production_script, md_config)
+        production(equilibrated_systems, production_script, md_config)
     
     emit:
         production.out

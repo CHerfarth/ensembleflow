@@ -4,7 +4,6 @@
 import argparse
 import logging
 import os
-import pickle
 import sys
 import traceback
 
@@ -171,7 +170,7 @@ def calculate_contact_score(u, lig_chains, rec_chains, contact_cutoff):
     return contacts_difference / contacts_average
 
 
-def get_universe(dcd_path, pdb_path, complex_dict):
+def get_universe(dcd_path, pdb_path):
     # Load the full universe first
     u_full = MDAnalysis.Universe(pdb_path)
 
@@ -190,43 +189,24 @@ def get_universe(dcd_path, pdb_path, complex_dict):
     return u
 
 
-def analyze(name, input_dir, output_base_dir, config):
-    output_dir = os.path.join(output_base_dir, name)
-    os.makedirs(output_dir, exist_ok=True)
-    output_log_path = os.path.join(output_dir, f"{name}.log")
-    file_handler = utils.add_complex_specific_logger(logger, name, output_log_path)
-
+def analyze(system_dir, config):
     analysis_cfg = config["analysis"]
 
+    file_handler = utils.add_system_specific_logger(logger, system_dir)
+
     try:
-        dcd_path = os.path.join(input_dir, f"{name}.dcd")
-        pkl_path = os.path.join(input_dir, f"{name}.pkl")
-        pdb_path = os.path.join(input_dir, f"{name}.pdb")
+        logger.info("========== Starting Analysis ==========")
 
-        if (
-            not os.path.exists(dcd_path)
-            or not os.path.exists(pdb_path)
-            or not os.path.exists(pkl_path)
-        ):
-            logger.warning(
-                "Skipping %s: missing DCD, PDB, or PKL file %s, %s, %s",
-                name,
-                dcd_path,
-                pdb_path,
-                pkl_path,
-            )
-            return
+        dcd_path = utils.get_trajectory_filepath(system_dir)
+        pdb_path = utils.get_energy_minimized_pdb_filepath(system_dir)
+        system_data = utils.get_system_data(system_dir)
 
-        with open(pkl_path, "rb") as handle:
-            complex_dict = pickle.load(handle)
+        u = get_universe(dcd_path, pdb_path)
 
-        u = get_universe(dcd_path, pdb_path, complex_dict)
+        logger.info("Running analysis...")
+        lig_chains = system_data.get("ligand_chains", [])
+        rec_chains = system_data.get("receptor_chains", [])
 
-        logger.info("Running analysis for %s", name)
-        lig_chains = complex_dict.get("ligand_chains", [])
-        rec_chains = complex_dict.get("receptor_chains", [])
-
-        # tm_score = calculate_tm(u)
         interface_rmsd = calculate_interface_rmsd(
             u,
             lig_chains,
@@ -243,7 +223,7 @@ def analyze(name, input_dir, output_base_dir, config):
             contact_cutoff=analysis_cfg["contact_cutoff"],
         )
 
-        complex_dict.update(
+        system_data.update(
             {
                 "tm_score": tm_score,
                 "interface_rmsd": interface_rmsd,
@@ -253,12 +233,11 @@ def analyze(name, input_dir, output_base_dir, config):
             },
         )
 
-        output_pkl = os.path.join(output_dir, f"{name}.pkl")
-        with open(output_pkl, "wb") as handle:
-            pickle.dump(complex_dict, handle)
+        utils.dump_system_data(system_dir, system_data)
 
-        logger.info("Analysis complete for %s", name)
+        logger.info("========== Analysis Complete ==========")
     except Exception as exc:
+        name = utils.get_system_data(system_dir)["name"]
         logger.error("Failed analysis for %s: %s", name, exc)
         logger.error(traceback.format_exc())
     finally:
@@ -272,13 +251,13 @@ def main():
     )
 
     parser.add_argument(
-        "--input_dir",
-        help="",
+        "--system_dir",
+        help="Directory containing all necessary system files",
         required=True,
     )
     parser.add_argument(
         "--output_dir",
-        help="",
+        help="Output directory",
         required=True,
     )
     parser.add_argument(
@@ -291,46 +270,28 @@ def main():
     # Load MD configuration
     config = utils.load_md_config(args.mdconfig)
 
-    # Iterate over all directories in input_dir
-    if not os.path.exists(args.input_dir):
-        raise FileNotFoundError(f"Input directory not found: {args.input_dir}")
+    if not os.path.exists(args.system_dir):
+        raise FileNotFoundError(f"Input directory not found: {args.system_dir}")
 
-    input_dirs = [
-        os.path.join(args.input_dir, d)
-        for d in os.listdir(args.input_dir)
-        if os.path.isdir(os.path.join(args.input_dir, d))
-    ]
+    utils.copy_system_files(
+        args.system_dir,
+        args.output_dir,
+    )
 
-    if not input_dirs:
-        logger.warning(f"No subdirectories found in {args.input_dir}")
-
-    for input_subdir in input_dirs:
-        name = os.path.basename(input_subdir)
-        if not os.path.exists(os.path.join(input_subdir, f"{name}.log")):
-            logger.warning(
-                f"Skipping {name}: Missing log file in {input_subdir}",
-            )
-            continue
-        utils.copy_complex_files(
-            name,
-            input_subdir,
-            os.path.join(args.output_dir, name),
+    if (
+        not utils.log_file_present(args.system_dir)
+        or not utils.system_data_present(args.system_dir)
+        or not utils.energy_minimized_pdb_present(args.system_dir)
+        or not utils.trajectory_present(args.system_dir)
+    ):
+        logger.warning(
+            "Skipping, since missing required files!",
         )
-        required_files = [f"{name}.dcd", f"{name}.pdb", f"{name}.pkl", f"{name}.log"]
-        missing_files = [
-            f
-            for f in required_files
-            if not os.path.exists(os.path.join(input_subdir, f))
-        ]
-        if missing_files:
-            logger.warning(
-                f"Skipping {name}: Missing required files in \
-                    {input_subdir}: {', '.join(missing_files)}",
-            )
-            continue
-        analyze(name, input_subdir, args.output_dir, config)
+        return
 
-    logger.info("All analyses complete.")
+    analyze(args.output_dir, config)
+
+    logger.info("Analysis complete.")
 
 
 if __name__ == "__main__":
