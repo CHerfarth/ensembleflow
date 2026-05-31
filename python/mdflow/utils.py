@@ -6,7 +6,7 @@ import openmm
 import yaml
 from openmm import XmlSerializer
 from openmm.app import ForceField, Simulation
-from mdflow.filenames import SYSTEM_DATA, LOG, ENERGY_MINIMIZED_PDB, CHECKPOINT, EQUILIBRATED_PDB
+from mdflow.filenames import SYSTEM_DATA, LOG, ENERGY_MINIMIZED_PDB, CHECKPOINT, EQUILIBRATED_PDB, TRAJECTORY, TRAJECTORY_STATS
 
 
 def load_md_config(config_path):
@@ -142,13 +142,16 @@ def log_file_present(system_dir):
     log_file = os.path.join(system_dir, LOG)
     return os.path.isfile(log_file)
 
-
 def energy_minimized_pdb_present(system_dir):
     pdb_file = os.path.join(system_dir, ENERGY_MINIMIZED_PDB)
     return os.path.isfile(pdb_file)
 
 def equilibrated_pdb_present(system_dir):
     pdb_file = os.path.join(system_dir, EQUILIBRATED_PDB)
+    return os.path.isfile(pdb_file)
+
+def checkpoint_present(system_dir):
+    pdb_file = os.path.join(system_dir, CHECKPOINT)
     return os.path.isfile(pdb_file)
 
 def get_energy_minimized_pdb_filepath(system_dir):
@@ -159,3 +162,9 @@ def get_equilibrated_pdb_filepath(system_dir):
 
 def get_checkpoint_filepath(system_dir):
     return os.path.join(system_dir, CHECKPOINT)
+
+def get_trajectory_filepath(system_dir):
+    return os.path.join(system_dir, TRAJECTORY)
+
+def get_trajectory_stats_filepath(system_dir):
+    return os.path.join(system_dir)

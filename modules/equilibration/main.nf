@@ -13,12 +13,12 @@ process equilibrate_systems {
         path md_config
 
     output: 
-        tuple val(id), val(size), path("out/") 
+        tuple val(id), val(size), path("equilibration_out/") 
 
     script:
         """
-        mkdir -p out
-        python3 ${py_script} --system_dir ${system_dir} --output_dir out --mdconfig ${md_config}
+        mkdir -p equilibration_out
+        python3 ${py_script} --system_dir ${system_dir} --output_dir equilibration_out --mdconfig ${md_config}
         """
 }
 

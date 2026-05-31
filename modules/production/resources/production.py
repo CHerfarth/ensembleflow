@@ -13,20 +13,20 @@ from openmm.app import PDBFile
 logger = logging.getLogger(__name__)
 
 
-def production(name, input_dir, output_base_dir, config):
-    output_dir = os.path.join(output_base_dir, name)
-    os.makedirs(output_dir, exist_ok=True)
-    output_log_path = os.path.join(output_dir, f"{name}.log")
-    file_handler = utils.add_complex_specific_logger(logger, name, output_log_path)
-
+def production(system_dir, config):
+    """
+    """
     prod_cfg = config["production"]
     shared_cfg = config["shared"]
 
-    try:
-        logger.info(f"========== Starting Production: {name} ==========")
+    file_handler = utils.add_system_specific_logger(logger, system_dir)
 
-        pdb_file = os.path.join(input_dir, name + ".pdb")
+    try:
+        logger.info("========== Starting Production ==========")
+
+        pdb_file = utils.get_energy_minimized_pdb_filepath(system_dir)
         pdb = PDBFile(pdb_file)
+
         simulation, system, integrator = utils.simulation_startup(
             pdb.topology,
             pdb.positions,
@@ -36,9 +36,11 @@ def production(name, input_dir, output_base_dir, config):
             nonbonded_cutoff=shared_cfg["nonbonded_cutoff"],
             forcefield_files=shared_cfg["forcefield_files"],
         )
-        checkpoint_path = os.path.join(input_dir, name + ".chk")
-        simulation.loadCheckpoint(checkpoint_path)
-        logger.info(f"Loaded checkpoint from {checkpoint_path}")
+
+        checkpoint_filepath = utils.get_checkpoint_filepath(system_dir) 
+        simulation.loadCheckpoint(checkpoint_filepath)
+        logger.info(f"Loaded checkpoint from {checkpoint_filepath}")
+
         production_time_in_ps = prod_cfg["production_time"]
         write_frequency_in_ps = prod_cfg["trajectory_write_frequency"]
         heavy_atoms = [
@@ -59,11 +61,14 @@ def production(name, input_dir, output_base_dir, config):
             / simulation.integrator.getStepSize(),
         )
 
-        logger.info(f"Starting production MD for: {name}")
+        logger.info("Starting production MD")
+
         simulation.reporters.clear()
         simulation.context.reinitialize(preserveState=True)
-        dcd_path = os.path.join(output_dir, name + ".dcd")
-        log_path = os.path.join(output_dir, name + ".csv")
+
+        dcd_filepath = utils.get_trajectory_filepath(system_dir)
+        stats_filepath = utils.get_trajectory_stats_filepath(system_dir)
+
         simulation.reporters.append(
             openmm.app.StateDataReporter(
                 stdout,
@@ -80,7 +85,7 @@ def production(name, input_dir, output_base_dir, config):
         )
         simulation.reporters.append(
             openmm.app.StateDataReporter(
-                log_path,
+                stats_filepath,
                 steps_per_write,
                 step=True,
                 potentialEnergy=True,
@@ -96,7 +101,7 @@ def production(name, input_dir, output_base_dir, config):
         )
         simulation.reporters.append(
             openmm.app.DCDReporter(
-                dcd_path,
+                dcd_filepath,
                 steps_per_write,
                 atomSubset=heavy_atoms,
             ),
@@ -104,12 +109,11 @@ def production(name, input_dir, output_base_dir, config):
         simulation.currentStep = 0
         simulation.step(total_steps)
 
-        checkpoint_file = os.path.join(output_dir, name + ".chk")
-        simulation.saveCheckpoint(checkpoint_file)
+        simulation.saveCheckpoint(checkpoint_filepath)
 
-        logger.info(f"Completed MD for: {name}")
-        logger.info(f"========== Production Complete: {name} ==========")
+        logger.info("========== Production Complete ==========")
     except Exception as e:
+        name = utils.get_system_data(system_dir)["name"]
         logger.error(f"Failed production for {name}: {e}")
         logger.error(traceback.format_exc())
     finally:
@@ -123,13 +127,13 @@ def main():
     )
 
     parser.add_argument(
-        "--input_dir",
-        help="Directory containing energy minimized PDB files to equilibrate",
+        "--system_dir",
+        help="Directory containing all necessary system files",
         required=True,
     )
     parser.add_argument(
         "--output_dir",
-        help="Directory to save equilibrated systems",
+        help="Output directory",
         required=True,
     )
     parser.add_argument(
@@ -142,49 +146,26 @@ def main():
     # Load MD configuration
     config = utils.load_md_config(args.mdconfig)
 
-    # Iterate over all directories in input_dir
-    input_dirs = [
-        os.path.join(args.input_dir, d)
-        for d in os.listdir(args.input_dir)
-        if os.path.isdir(os.path.join(args.input_dir, d))
-    ]
-    if not input_dirs:
-        raise FileNotFoundError(f"No directories found in {args.input_dir}")
+    if not os.path.exists(args.system_dir):
+        raise FileNotFoundError(f"Input directory not found: {args.system_dir}")
 
-    for input_subdir in input_dirs:
-        name = os.path.basename(input_subdir)
-        if not os.path.exists(os.path.join(input_subdir, f"{name}.log")):
-            logger.warning(
-                f"Skipping {name}: Missing log file in {input_subdir}",
-            )
-            continue
-        utils.copy_complex_files(
-            name,
-            input_subdir,
-            os.path.join(args.output_dir, name),
+    utils.copy_system_files(
+        args.system_dir,
+        args.output_dir,
+    )
+
+    if (
+        not utils.log_file_present(args.system_dir)
+        or not utils.system_data_present(args.system_dir)
+        or not utils.energy_minimized_pdb_present(args.system_dir)
+        or not utils.checkpoint_present(args.system_dir)
+    ):
+        logger.warning(
+            "Skipping, since missing required files!",
         )
-        required_files = [
-            f"{name}.pdb",
-            f"{name}.pkl",
-            f"{name}.chk",
-            f"{name}.log",
-        ]
-        missing_files = [
-            f
-            for f in required_files
-            if not os.path.exists(os.path.join(input_subdir, f))
-        ]
-        found_files = [
-            f for f in required_files if os.path.exists(os.path.join(input_subdir, f))
-        ]
-        if missing_files:
-            logger.warning(
-                f"Skipping {name}: Missing required files in \
-                    {input_subdir}: {', '.join(missing_files)}",
-            )
-            logger.info(f"Found files: {', '.join(found_files)}")
-            continue
-        production(name, input_subdir, args.output_dir, config)
+        return
+
+    production(args.output_dir, config)
 
     logger.info("Production complete.")
 

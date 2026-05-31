@@ -217,8 +217,8 @@ def equilibrate(system_dir, config):
     try:
         logger.info("========== Starting Equilibration ==========")
 
-        pdb_file = utils.get_energy_minimized_pdb_filepath(system_dir)
-        pdb = PDBFile(pdb_file)
+        pdb_filepath = utils.get_energy_minimized_pdb_filepath(system_dir)
+        pdb = PDBFile(pdb_filepath)
 
         simulation, system, integrator = utils.simulation_startup(
             pdb.topology,
@@ -231,7 +231,7 @@ def equilibrate(system_dir, config):
         )
         platform = simulation.context.getPlatform()
         logger.info(f"OpenMM is computing on platform: {platform.getName()}")
-        logger.info("Equilibrating %s...", pdb_file)
+        logger.info("Equilibrating %s...", pdb_filepath)
 
         # Run NVT (Pass log path so OpenMM reporter writes there too)
         positions, restraint_force = nvt_with_restraints(
@@ -317,9 +317,10 @@ def main():
             "Skipping, since missing required files!",
         )
         return
-    equilibrate(args.system_dir, args.output_dir, config)
 
-    logger.info("All equilibrations complete.")
+    equilibrate(args.output_dir, config)
+
+    logger.info("Equilibration complete.")
 
 
 if __name__ == "__main__":
