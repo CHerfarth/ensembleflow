@@ -13,3 +13,4 @@ testing*
 *.pyc
 null/
 *~
+tmp*

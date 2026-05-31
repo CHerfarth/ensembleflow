@@ -206,22 +206,18 @@ def npt_with_restraints(
     system.removeForce(system.getNumForces() - 1)
 
 
-def equilibrate(name, input_subdir, output_base_dir, config):
+def equilibrate(system_dir, config):
     """
     Sets up logging, copies previous logs if they exist, and runs equilibration.
     """
-    pdb_file = os.path.join(input_subdir, name + ".pdb")
     shared_cfg = config["shared"]
 
-    # Create specific output directory
-    output_dir = os.path.join(output_base_dir, name)
-    os.makedirs(output_dir, exist_ok=True)
-
-    output_log_path = os.path.join(output_dir, f"{name}.log")
-    file_handler = utils.add_complex_specific_logger(logger, name, output_log_path)
+    file_handler = utils.add_system_specific_logger(logger, system_dir)
 
     try:
-        logger.info(f"========== Starting Equilibration: {name} ==========")
+        logger.info("========== Starting Equilibration ==========")
+
+        pdb_file = utils.get_energy_minimized_pdb_filepath(system_dir)
         pdb = PDBFile(pdb_file)
 
         simulation, system, integrator = utils.simulation_startup(
@@ -256,24 +252,25 @@ def equilibrate(name, input_subdir, output_base_dir, config):
         )
 
         logger.info("Saving equilibrated system...")
-        checkpoint_file = os.path.join(output_dir, name + ".chk")
-        simulation.saveCheckpoint(checkpoint_file)
+        checkpoint_filepath = utils.get_checkpoint_filepath(system_dir)
+        simulation.saveCheckpoint(checkpoint_filepath)
 
-        with open(os.path.join(output_dir, name + ".pdb"), "w") as f:
+        equilibrated_pdb_filepath = utils.get_equilibrated_pdb_filepath(system_dir)
+        with open(equilibrated_pdb_filepath, "w") as f:
             PDBFile.writeFile(
                 simulation.topology,
                 simulation.context.getState(getPositions=True).getPositions(),
                 f,
             )
 
-        logger.info(f"========== Equilibration Complete: {name} ==========")
+        logger.info("========== Equilibration Complete ==========")
 
     except Exception as e:
+        name = utils.get_system_data(system_dir)["name"]
         logger.error(f"Failed processing {name}: {e}")
         logger.error(traceback.format_exc())
 
     finally:
-        # Crucial: Clean up handler so we don't write to this file for the next row
         file_handler.close()
         logger.removeHandler(file_handler)
 
@@ -284,13 +281,13 @@ def main():
     )
 
     parser.add_argument(
-        "--input_dir",
-        help="Directory containing energy minimized PDB files to equilibrate",
+        "--system_dir",
+        help="Directory containing all necessary system files",
         required=True,
     )
     parser.add_argument(
         "--output_dir",
-        help="Directory to save equilibrated systems",
+        help="Output directory",
         required=True,
     )
     parser.add_argument(
@@ -303,45 +300,24 @@ def main():
     # Load MD configuration
     config = utils.load_md_config(args.mdconfig)
 
-    # Iterate over all directories in input_dir
-    if not os.path.exists(args.input_dir):
-        raise FileNotFoundError(f"Input directory not found: {args.input_dir}")
+    if not os.path.exists(args.system_dir):
+        raise FileNotFoundError(f"Input directory not found: {args.system_dir}")
 
-    input_dirs = [
-        os.path.join(args.input_dir, d)
-        for d in os.listdir(args.input_dir)
-        if os.path.isdir(os.path.join(args.input_dir, d))
-    ]
+    utils.copy_system_files(
+        args.system_dir,
+        args.output_dir,
+    )
 
-    if not input_dirs:
-        logger.warning(f"No subdirectories found in {args.input_dir}")
-
-    # --- MAIN LOOP ---
-    for input_subdir in input_dirs:
-        name = os.path.basename(input_subdir)
-        if not os.path.exists(os.path.join(input_subdir, f"{name}.log")):
-            logger.warning(
-                f"Skipping {name}: Missing log file in {input_subdir}",
-            )
-            continue
-        utils.copy_complex_files(
-            name,
-            input_subdir,
-            os.path.join(args.output_dir, name),
+    if (
+        not utils.log_file_present(args.system_dir)
+        or not utils.system_data_present(args.system_dir)
+        or not utils.energy_minimized_pdb_present(args.system_dir)
+    ):
+        logger.warning(
+            "Skipping, since missing required files!",
         )
-        required_files = [f"{name}.pdb", f"{name}.pkl", f"{name}.log"]
-        missing_files = [
-            f
-            for f in required_files
-            if not os.path.exists(os.path.join(input_subdir, f))
-        ]
-        if missing_files:
-            logger.warning(
-                f"Skipping {name}: Missing required files in \
-                    {input_subdir}: {', '.join(missing_files)}",
-            )
-            continue
-        equilibrate(name, input_subdir, args.output_dir, config)
+        return
+    equilibrate(args.system_dir, args.output_dir, config)
 
     logger.info("All equilibrations complete.")
 

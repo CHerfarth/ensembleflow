@@ -1,5 +1,5 @@
 include { SYSTEM_SETUP } from './modules/system_setup/main.nf'
-//include { EQUILIBRATE } from './modules/equilibration/main.nf'
+include { EQUILIBRATE } from './modules/equilibration/main.nf'
 //include { RUN_PRODUCTION } from './modules/production/main.nf'
 //include { ANALYSE } from './modules/analysis/main.nf'
 
@@ -13,13 +13,13 @@ workflow {
         }
 
         system_setup = SYSTEM_SETUP()
-        //equilibrated = EQUILIBRATE(system_setup)
+        equilibrated = EQUILIBRATE(system_setup)
         //produced = RUN_PRODUCTION(equilibrated)
         //analyzed = ANALYSE(produced)
 
     publish:
         minimized = system_setup
-        //equilibrated = equilibrated
+        equilibrated = equilibrated
         //produced = produced
         //analyzed = analyzed
 }
@@ -27,9 +27,9 @@ workflow {
 output {
     minimized {
     }
-    /*equilibrated {
+    equilibrated {
     }
-    produced {
+    /*produced {
     }
     analyzed {
     }*/

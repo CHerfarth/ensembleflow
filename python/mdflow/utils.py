@@ -6,7 +6,7 @@ import openmm
 import yaml
 from openmm import XmlSerializer
 from openmm.app import ForceField, Simulation
-from mdflow.filenames import SYSTEM_DATA, LOG
+from mdflow.filenames import SYSTEM_DATA, LOG, ENERGY_MINIMIZED_PDB, CHECKPOINT, EQUILIBRATED_PDB
 
 
 def load_md_config(config_path):
@@ -108,7 +108,7 @@ def add_system_specific_logger(logger, system_dir):
     return file_handler
 
 
-def copy_complex_files(_name, input_dir, output_dir, **_file_filters):
+def copy_system_files(input_dir, output_dir):
     if not os.path.isdir(input_dir):
         raise FileNotFoundError(f"Input directory not found: {input_dir}")
 
@@ -131,3 +131,31 @@ def dump_system_data(system_dir, system_data):
     data_file = os.path.join(system_dir, SYSTEM_DATA)
     with open(data_file, "wb") as f:
         pickle.dump(system_data, f)
+
+
+def system_data_present(system_dir):
+    data_file = os.path.join(system_dir, SYSTEM_DATA)
+    return os.path.isfile(data_file)
+
+
+def log_file_present(system_dir):
+    log_file = os.path.join(system_dir, LOG)
+    return os.path.isfile(log_file)
+
+
+def energy_minimized_pdb_present(system_dir):
+    pdb_file = os.path.join(system_dir, ENERGY_MINIMIZED_PDB)
+    return os.path.isfile(pdb_file)
+
+def equilibrated_pdb_present(system_dir):
+    pdb_file = os.path.join(system_dir, EQUILIBRATED_PDB)
+    return os.path.isfile(pdb_file)
+
+def get_energy_minimized_pdb_filepath(system_dir):
+    return os.path.join(system_dir, ENERGY_MINIMIZED_PDB)
+
+def get_equilibrated_pdb_filepath(system_dir):
+    return os.path.join(system_dir, EQUILIBRATED_PDB)
+
+def get_checkpoint_filepath(system_dir):
+    return os.path.join(system_dir, CHECKPOINT)
