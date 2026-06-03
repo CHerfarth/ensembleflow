@@ -164,7 +164,7 @@ def process_pdb_row(row, output_base_dir, config):
         # --- Save Final PDB ---
         logger.info("Saving final PDB...")
         positions = simulation.context.getState(positions=True).getPositions()
-        output_pdb_path = os.path.join(temp_dir, f"energy_minimized_structure.pdb")
+        output_pdb_path = utils.get_energy_minimized_pdb_filepath(temp_dir)
         with open(output_pdb_path, "w") as f:
             PDBFile.writeFile(simulation.topology, positions, f)
 

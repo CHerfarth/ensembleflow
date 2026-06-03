@@ -276,9 +276,7 @@ def equilibrate(system_dir, config):
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description="Process a CSV file to mutate and merge chains in PDB files.",
-    )
+    parser = argparse.ArgumentParser()
 
     parser.add_argument(
         "--system_dir",

@@ -171,4 +171,4 @@ def get_trajectory_filepath(system_dir):
     return os.path.join(system_dir, TRAJECTORY)
 
 def get_trajectory_stats_filepath(system_dir):
-    return os.path.join(system_dir)
+    return os.path.join(system_dir, TRAJECTORY_STATS)
