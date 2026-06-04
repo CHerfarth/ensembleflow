@@ -7,6 +7,7 @@ import os
 import sys
 import traceback
 
+import json #debugging 
 import MDAnalysis
 import numpy as np
 from MDAnalysis.analysis import contacts, rms
@@ -14,6 +15,43 @@ from mdflow import utils
 from tmscoring import get_tm
 
 logger = logging.getLogger(__name__)
+
+
+
+def _normalize_chain_list(value, field_name): #THIS IS A FUNCTION I ADDED- DEBUGGING 
+    """
+    Ensure chain fields are returned as a list of chainID strings.
+
+    Handles cases where PKL stored:
+      - "A"
+      - '["B"]'
+      - ["B", "C"]
+    """
+    if value is None:
+        return []
+
+    if isinstance(value, list):
+        return [str(x).strip() for x in value if str(x).strip()]
+
+    if isinstance(value, str):
+        s = value.strip()
+        if not s:
+            return []
+        if s.startswith("[") and s.endswith("]"):
+            try:
+                parsed = json.loads(s)
+            except json.JSONDecodeError:
+                # fallback: treat as a single chainID (better than exploding)
+                logger.warning("Could not JSON-parse %s=%r; treating as single chain", field_name, value)
+                return [s]
+            if isinstance(parsed, list):
+                return [str(x).strip() for x in parsed if str(x).strip()]
+            return [str(parsed).strip()] if str(parsed).strip() else []
+        return [s]
+
+    # unknown type
+    return [str(value).strip()] if str(value).strip() else []
+
 
 
 def _safe_filesize(path):
@@ -204,9 +242,11 @@ def analyze(system_dir, config):
         u = get_universe(dcd_path, pdb_path)
 
         logger.info("Running analysis...")
-        lig_chains = system_data.get("ligand_chains", [])
-        rec_chains = system_data.get("receptor_chains", [])
-
+        lig_chains = _normalize_chain_list(system_data.get("ligand_chains", []))
+        rec_chains = _normalize_chain_list(system_data.get("receptor_chains", []))
+        logger.info("Ligand chains: %s | Receptor chains: %s", lig_chains, rec_chains)
+        
+        
         interface_rmsd = calculate_interface_rmsd(
             u,
             lig_chains,

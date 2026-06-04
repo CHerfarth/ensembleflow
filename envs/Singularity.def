@@ -2,7 +2,9 @@ Bootstrap: docker
 From: nvidia/cuda:12.9.1-cudnn-devel-ubuntu22.04
 
 %files
+
 ./env.yml /env.yml
+
 
 
 %environment
@@ -13,9 +15,11 @@ export PYTHONNOUSERSITE=1
 
 
 %post
+
 # Disable sandboxing to prevent the /tmp permission error
 export DEBIAN_FRONTEND=noninteractive
 echo 'APT::Sandbox::User "root";' > /etc/apt/apt.conf.d/99sandbox
+
 
 echo "[INFO] Updating apt cache"
 apt-get update

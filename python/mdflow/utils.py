@@ -1,3 +1,4 @@
+
 import logging
 import os
 import shutil
@@ -111,12 +112,12 @@ def add_system_specific_logger(logger, system_dir):
 def copy_system_files(input_dir, output_dir):
     if not os.path.isdir(input_dir):
         raise FileNotFoundError(f"Input directory not found: {input_dir}")
-
     os.makedirs(output_dir, exist_ok=True)
-
     for entry in os.listdir(input_dir):
         src_path = os.path.join(input_dir, entry)
         dest_path = os.path.join(output_dir, entry)
+        if os.path.isdir(src_path):
+            continue  # skip subdirectories #CHANGE AT 04.05.2026 FOR DEBUGGING
         assert os.path.isfile(src_path)
         shutil.copy2(src_path, dest_path)
 
