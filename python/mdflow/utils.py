@@ -1,4 +1,4 @@
-
+import numpy as np
 import logging
 import os
 import shutil
@@ -120,6 +120,33 @@ def copy_system_files(input_dir, output_dir):
             continue  # skip subdirectories #CHANGE AT 04.05.2026 FOR DEBUGGING
         assert os.path.isfile(src_path)
         shutil.copy2(src_path, dest_path)
+
+def log_coordinate_stats(positions, label, logger): 
+    coords = np.array([[v.x, v.y, v.z] for v in positions.value_in_unit(openmm.unit.nanometer)])
+    centroid = coords.mean(axis=0)
+    logger.info(f"[COORDS] {label}")
+    logger.info(f"  centroid (nm): {centroid}")
+    logger.info(f"  min (nm): {coords.min(axis=0)}")
+    logger.info(f"  max (nm): {coords.max(axis=0)}")
+    logger.info(f"  range (nm): {coords.max(axis=0) - coords.min(axis=0)}")
+
+def log_coordinate_stats_prot(positions, topology, label, logger):
+    coords = np.array([
+        [v.x, v.y, v.z]
+        for v in positions.value_in_unit(openmm.unit.nanometer)
+    ])
+    protein_indices = [
+        atom.index for atom in topology.atoms()
+        if atom.residue.name not in ("HOH", "WAT", "NA", "CL")
+        and atom.element is not None
+    ]
+    protein_coords = coords[protein_indices]
+    centroid = protein_coords.mean(axis=0)
+    box = topology.getPeriodicBoxVectors()
+    logger.info(f"[COORDS] {label}")
+    logger.info(f"  protein centroid (nm): {np.round(centroid, 3)}")
+    logger.info(f"  protein coord range (nm): {np.round(protein_coords.min(axis=0), 3)} to {np.round(protein_coords.max(axis=0), 3)}")
+    logger.info(f"  box vectors (nm): {box}")
 
 
 def get_system_data(system_dir):

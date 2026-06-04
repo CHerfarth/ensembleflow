@@ -14,11 +14,11 @@ shared:
 system_setup:
   # Solvation parameters
   water_model: "tip3p"
-  solvation_padding: 20.0      # Angstroms (was 15)CHANGE (02.05.2026)
+  solvation_padding: 20.0      # Angstroms 
   ionic_strength: 0.15         # Molar
 
   # Energy minimization
-  minimization_steps: 1000   #was 500- for better starting geometry
+  minimization_steps: 1000   
 
   # PyRosetta FastRelax
   fastrelax_max_iter: 200
@@ -30,13 +30,13 @@ system_setup:
 
 equilibration:
   # NVT equilibration
-  nvt_time: 200                # picoseconds (per temperature stage) (was 10)
+  nvt_time: 200                # picoseconds (per temperature stage)
   temperature_start: 10.0      # Kelvin (starting temperature for heating)
   heating_stages: 8            # number of temperature ramp stages
   restraint_constant: 1000.0   # kJ/mol/nm^2
 
   # NPT equilibration
-  npt_time: 500                 # picoseconds (per restraint stage) (was 10)
+  npt_time: 500                 # picoseconds (per restraint stage) 
   pressure: 1.0                # bar
   barostat_temperature: 298.15 # Kelvin
   restraint_schedule:          # kJ/mol/nm^2 - decreasing restraints
@@ -51,8 +51,8 @@ equilibration:
   reporter_frequency: 500      # steps
 
 production:
-  production_time: 20000        # picoseconds (was 50), now increased to 10ns
-  trajectory_write_frequency: 20  # picoseconds -> 1000 frames in total (was 1)
+  production_time: 20000        # picoseconds 
+  trajectory_write_frequency: 20  # picoseconds -> 1000 frames in total 
 
 analysis:
   interface_cutoff: 5.0        # Angstroms (for interface residue selection)

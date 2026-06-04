@@ -36,7 +36,7 @@ def pr_relax(pdb_file, relaxed_pdb_path, config):
     setup_cfg = config["system_setup"]
 
     pose = pr.pose_from_pdb(pdb_file)
-    """start_pose = pose.clone()
+    start_pose = pose.clone()
 
     mm = MoveMap()
     mm.set_chi(True)
@@ -61,48 +61,9 @@ def pr_relax(pdb_file, relaxed_pdb_path, config):
         if pose.residue(resid).is_protein():
             b = start_pose.pdb_info().bfactor(resid, 1)
             for atom_id in range(1, pose.residue(resid).natoms() + 1):
-                pose.pdb_info().bfactor(resid, atom_id, b)"""
+                pose.pdb_info().bfactor(resid, atom_id, b)
 
     pose.dump_pdb(relaxed_pdb_path)
-
-
-def write_checkpoint(topology, positions, path, label, logger):
-    """Helper to write a checkpoint PDB and log it."""
-    with open(path, "w") as f:
-        PDBFile.writeFile(topology, positions, f)
-    logger.info(f"[CHECKPOINT] {label} -> {path}")
-
-###newly added 
-def log_coordinate_stats(positions, label, logger): #adding this function to log coordinate stats at each checkpoint, i suspect the coordinate shifts are happening during solvation and minimization, so this will help us track that
-    coords = np.array([[v.x, v.y, v.z] for v in positions.value_in_unit(openmm.unit.nanometer)])
-    centroid = coords.mean(axis=0)
-    logger.info(f"[COORDS] {label}")
-    logger.info(f"  centroid (nm): {centroid}")
-    logger.info(f"  min (nm): {coords.min(axis=0)}")
-    logger.info(f"  max (nm): {coords.max(axis=0)}")
-    logger.info(f"  range (nm): {coords.max(axis=0) - coords.min(axis=0)}")
-
-
-def log_coordinate_stats_prot(positions, topology, label, logger):
-    import numpy as np
-    coords = np.array([
-        [v.x, v.y, v.z]
-        for v in positions.value_in_unit(openmm.unit.nanometer)
-    ])
-    # only protein atoms for centroid
-    protein_indices = [
-        atom.index for atom in topology.atoms()
-        if atom.residue.name not in ("HOH", "WAT", "NA", "CL")
-        and atom.element is not None
-    ]
-    protein_coords = coords[protein_indices]
-    centroid = protein_coords.mean(axis=0)
-    box = topology.getPeriodicBoxVectors()
-
-    logger.info(f"[COORDS] {label}")
-    logger.info(f"  protein centroid (nm): {np.round(centroid, 3)}")
-    logger.info(f"  protein coord range (nm): {np.round(protein_coords.min(axis=0), 3)} to {np.round(protein_coords.max(axis=0), 3)}")
-    logger.info(f"  box vectors (nm): {box}")
 
 
 def process_pdb_row(row, output_base_dir, config):
@@ -205,7 +166,7 @@ def process_pdb_row(row, output_base_dir, config):
             logger,
         )
       
-        log_coordinate_stats(modeller.positions, "post-hydrogens", logger)
+        utils.log_coordinate_stats(modeller.positions, "post-hydrogens", logger)
 
         logger.info("Adding solvent (OpenMM)...")
         modeller.addSolvent(
@@ -222,8 +183,8 @@ def process_pdb_row(row, output_base_dir, config):
             "After addSolvent",
             logger,
         )
-        log_coordinate_stats(modeller.positions, "post-solvation", logger)
-        log_coordinate_stats_prot(modeller.positions,
+        utils.log_coordinate_stats(modeller.positions, "post-solvation", logger)
+        utils.log_coordinate_stats_prot(modeller.positions,
                                    modeller.topology,
                                    "post-solvation- protein centroid", 
                                    logger,
@@ -240,16 +201,14 @@ def process_pdb_row(row, output_base_dir, config):
             forcefield_files=shared_cfg["forcefield_files"],
         )
          
-        #added this to ensure its on CUDA (changes int he main.nf file)
         platform = simulation.context.getPlatform()
         logger.info(f"OpenMM platform: {platform.getName()}")
-        # should now say CUDA, not CPU
 
         logger.info("Minimizing energy...")
         energy_initial = simulation.context.getState(getEnergy=True).getPotentialEnergy()
         logger.info(f"Initial energy: {energy_initial}")
 
-        # simulation.minimizeEnergy(maxIterations=setup_cfg["minimization_steps"])
+        simulation.minimizeEnergy(maxIterations=setup_cfg["minimization_steps"])
 
         energy_final = simulation.context.getState(getEnergy=True).getPotentialEnergy()
         logger.info(f"Minimized energy: {energy_final}")
@@ -263,24 +222,9 @@ def process_pdb_row(row, output_base_dir, config):
             "After minimization",
             logger,
         )
-        log_coordinate_stats(positions, "post-minimization", logger)
+
+        utils.log_coordinate_stats(positions, "post-minimization", logger)
         
-
-
-
-        # # i added this .......#commented out since its the same thing as 5_m
-        # write_checkpoint(
-        #     simulation.topology,
-        #     positions,
-        #     os.path.join(dir_4_minimized, f"6_m_{name}_final_copy.pdb"),
-        #     "Final pdb save structure (copy)",
-        #     logger,
-        # ) #this is just a copy to keep the directory structure consistent, the final PDB is saved below at the top level of output_dir
-        # #.......
-
-
-
-
         # --- final PDB at top level ---
         logger.info("Saving final PDB...")
         positions = simulation.context.getState(positions=True).getPositions()
@@ -293,6 +237,14 @@ def process_pdb_row(row, output_base_dir, config):
         for key in row:
             system_data[key] = row[key]
 
+        if "ligand_chains" in system_data:
+            system_data["ligand_chains"] = _parse_chain_field(
+                system_data["ligand_chains"], "ligand_chains"
+            )
+        if "receptor_chains" in system_data:
+            system_data["receptor_chains"] = _parse_chain_field(
+                system_data["receptor_chains"], "receptor_chains"
+            )
         # --- Save all data to pickle ---
         utils.dump_system_data(system_dir=temp_dir, system_data=system_data)
 
@@ -300,81 +252,9 @@ def process_pdb_row(row, output_base_dir, config):
         with open(output_pdb_path, "w") as f:
             PDBFile.writeFile(simulation.topology, positions, f)
 
-        #TRYING WO BOX ENF AND SAVE CHECKPOINT
-        # save checkpoint after minimization
-        simulation.saveCheckpoint(os.path.join(output_dir, f"{name}.chk"))
+        checkpoint_filepath = utils.get_checkpoint_filepath(temp_dir)
+        simulation.saveCheckpoint(checkpoint_filepath)
         logger.info("Saved minimization checkpoint")
-
-        # # #CHANGES FOR THE FIX I DID ######## (THE ABOVE IS REPLACED (UNCOMMENT IT AND COMMENT BELOW TO UNDO))
-        # # --- Final PDB at top level (centered + chains clustered) ---
-        # logger.info("Saving final PDB...")
-        # box_vectors = simulation.context.getState().getPeriodicBoxVectors()
-        # box_len = box_vectors[0][0].value_in_unit(openmm.unit.nanometer)
-
-        # pos_nm = np.array([[p.x, p.y, p.z] for p in positions])
-
-        # # get per-chain heavy atom indices (protein only)
-        # chain_atoms = {}
-        # for atom in simulation.topology.atoms():
-        #     if atom.residue.name not in ("HOH", "WAT", "NA", "CL") \
-        #     and atom.element is not None \
-        #     and atom.element.symbol != "H":
-        #         cid = atom.residue.chain.id
-        #         if cid not in chain_atoms:
-        #             chain_atoms[cid] = []
-        #         chain_atoms[cid].append(atom.index)
-
-        # chains = list(chain_atoms.keys())
-        # logger.info(f"Protein chains found: {chains}")
-
-        # # Step 1: bring all chains to nearest periodic image of chain A
-        # ref_indices = chain_atoms[chains[0]]
-        # com_ref = pos_nm[ref_indices].mean(axis=0)
-        # for cid in chains[1:]:
-        #     indices = chain_atoms[cid]
-        #     com = pos_nm[indices].mean(axis=0)
-        #     diff = com - com_ref
-        #     diff -= np.round(diff / box_len) * box_len  # minimum image convention
-        #     shift = (com_ref + diff) - com
-        #     pos_nm[indices] += shift
-        #     logger.info(f"Chain {cid}: shifted by {shift} nm to cluster with chain {chains[0]}")
-
-        # # Step 2: center entire complex in box
-        # all_protein_indices = [i for idx in chain_atoms.values() for i in idx]
-        # protein_center = pos_nm[all_protein_indices].mean(axis=0)
-        # box_center = np.array([box_len / 2, box_len / 2, box_len / 2])
-        # shift_all = box_center - protein_center
-        # pos_nm += shift_all
-        # logger.info(f"Centered complex: shifted all atoms by {shift_all} nm")
-
-        # # Step 3: verify chain positions
-        # for cid, indices in chain_atoms.items():
-        #     com = pos_nm[indices].mean(axis=0)
-        #     logger.info(f"Chain {cid} center after centering: {com} nm")
-
-        # # Step 4: write corrected positions
-        # positions_shifted = [openmm.Vec3(*pos_nm[i]) for i in range(len(pos_nm))] * openmm.unit.nanometer
-        # output_pdb_path = os.path.join(output_dir, f"{name}.pdb")
-        # with open(output_pdb_path, "w") as f:
-        #     PDBFile.writeFile(simulation.topology, positions_shifted, f)
-
-        # # ########### END of the change ######
-
-        # --- Store CSV data ---
-        complex_data = {key: row[key] for key in row}
-
-        if "ligand_chains" in complex_data:
-            complex_data["ligand_chains"] = _parse_chain_field(
-                complex_data["ligand_chains"], "ligand_chains"
-            )
-        if "receptor_chains" in complex_data:
-            complex_data["receptor_chains"] = _parse_chain_field(
-                complex_data["receptor_chains"], "receptor_chains"
-            )
-
-        data_file = os.path.join(output_dir, f"{name}.pkl")
-        with open(data_file, "wb") as f:
-            pickle.dump(complex_data, f)
 
         logger.info(f"========== Completed: {name} ==========")
 
