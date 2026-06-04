@@ -79,12 +79,19 @@ def process_pdb_row(row, output_base_dir, config):
     os.makedirs(temp_dir, exist_ok=True)
     # --- directory structure ---
     output_dir = os.path.join(output_base_dir, name)
-    dir_0_raw        = os.path.join(output_dir, "0_raw")
-    dir_1_pdbfixer   = os.path.join(output_dir, "1_pdbfixer")
-    dir_2_fastrelax  = os.path.join(output_dir, "2_fastrelax")
-    dir_3_solvation  = os.path.join(output_dir, "3_solvation")
-    dir_4_minimized  = os.path.join(output_dir, "4_minimization")
-    for d in [output_dir, dir_0_raw, dir_1_pdbfixer, dir_2_fastrelax, dir_3_solvation, dir_4_minimized]:
+    dir_0_raw = os.path.join(output_dir, "0_raw")
+    dir_1_pdbfixer = os.path.join(output_dir, "1_pdbfixer")
+    dir_2_fastrelax = os.path.join(output_dir, "2_fastrelax")
+    dir_3_solvation = os.path.join(output_dir, "3_solvation")
+    dir_4_minimized = os.path.join(output_dir, "4_minimization")
+    for d in [
+        output_dir,
+        dir_0_raw,
+        dir_1_pdbfixer,
+        dir_2_fastrelax,
+        dir_3_solvation,
+        dir_4_minimized,
+    ]:
         os.makedirs(d, exist_ok=True)
 
     file_handler = utils.add_system_specific_logger(
@@ -99,6 +106,7 @@ def process_pdb_row(row, output_base_dir, config):
 
         # --- 0_raw: copy input PDB ---
         import shutil
+
         shutil.copy(pdb_path, os.path.join(dir_0_raw, f"{name}_input.pdb"))
         logger.info(f"[0_raw] Copied input PDB")
 
@@ -122,7 +130,9 @@ def process_pdb_row(row, output_base_dir, config):
         # --- 2_fastrelax: PyRosetta relaxation ---
         with (
             tempfile.NamedTemporaryFile(delete=False, suffix=".pdb") as temp_pdb,
-            tempfile.NamedTemporaryFile(delete=False, suffix=".pdb") as relaxed_pdb_file,
+            tempfile.NamedTemporaryFile(
+                delete=False, suffix=".pdb"
+            ) as relaxed_pdb_file,
         ):
             temp_path = temp_pdb.name
             relaxed_pdb_path = relaxed_pdb_file.name
@@ -153,8 +163,6 @@ def process_pdb_row(row, output_base_dir, config):
         modeller = Modeller(relaxed_pdb.topology, relaxed_pdb.positions)
         forcefield = utils.get_forcefield()
 
-
-
         logger.info("Adding hydrogens (OpenMM)...")
         modeller.addHydrogens(forcefield)
 
@@ -165,7 +173,7 @@ def process_pdb_row(row, output_base_dir, config):
             "After addHydrogens",
             logger,
         )
-      
+
         utils.log_coordinate_stats(modeller.positions, "post-hydrogens", logger)
 
         logger.info("Adding solvent (OpenMM)...")
@@ -184,11 +192,12 @@ def process_pdb_row(row, output_base_dir, config):
             logger,
         )
         utils.log_coordinate_stats(modeller.positions, "post-solvation", logger)
-        utils.log_coordinate_stats_prot(modeller.positions,
-                                   modeller.topology,
-                                   "post-solvation- protein centroid", 
-                                   logger,
-                                   ) 
+        utils.log_coordinate_stats_prot(
+            modeller.positions,
+            modeller.topology,
+            "post-solvation- protein centroid",
+            logger,
+        )
 
         # --- 4_minimization: energy minimization ---
         simulation, system, integrator = utils.simulation_startup(
@@ -200,12 +209,14 @@ def process_pdb_row(row, output_base_dir, config):
             nonbonded_cutoff=shared_cfg["nonbonded_cutoff"],
             forcefield_files=shared_cfg["forcefield_files"],
         )
-         
+
         platform = simulation.context.getPlatform()
         logger.info(f"OpenMM platform: {platform.getName()}")
 
         logger.info("Minimizing energy...")
-        energy_initial = simulation.context.getState(getEnergy=True).getPotentialEnergy()
+        energy_initial = simulation.context.getState(
+            getEnergy=True
+        ).getPotentialEnergy()
         logger.info(f"Initial energy: {energy_initial}")
 
         simulation.minimizeEnergy(maxIterations=setup_cfg["minimization_steps"])
@@ -224,7 +235,7 @@ def process_pdb_row(row, output_base_dir, config):
         )
 
         utils.log_coordinate_stats(positions, "post-minimization", logger)
-        
+
         # --- final PDB at top level ---
         logger.info("Saving final PDB...")
         positions = simulation.context.getState(positions=True).getPositions()
@@ -298,7 +309,9 @@ def _parse_chain_field(value, field_name):
         try:
             parsed = json.loads(s)
         except json.JSONDecodeError as e:
-            raise ValueError(f"Failed to parse {field_name} as JSON list: {value}") from e
+            raise ValueError(
+                f"Failed to parse {field_name} as JSON list: {value}"
+            ) from e
         if isinstance(parsed, list):
             return [str(x).strip() for x in parsed if str(x).strip()]
         return [str(parsed).strip()] if str(parsed).strip() else []
@@ -310,8 +323,14 @@ def main():
         description="Process a CSV file to mutate and merge chains in PDB files.",
     )
     parser.add_argument("--csv_file", help="Path to the input CSV file.", required=True)
-    parser.add_argument("--output_dir", help="Directory to save preprocessed PDBs and their data", required=True)
-    parser.add_argument("--mdconfig", help="Path to the MD configuration YAML file.", required=True)
+    parser.add_argument(
+        "--output_dir",
+        help="Directory to save preprocessed PDBs and their data",
+        required=True,
+    )
+    parser.add_argument(
+        "--mdconfig", help="Path to the MD configuration YAML file.", required=True
+    )
     args = parser.parse_args()
 
     config = utils.load_md_config(args.mdconfig)

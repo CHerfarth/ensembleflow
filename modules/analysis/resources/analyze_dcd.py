@@ -7,7 +7,7 @@ import os
 import sys
 import traceback
 
-import json #debugging 
+import json  # debugging
 import MDAnalysis
 import numpy as np
 from MDAnalysis.analysis import contacts, rms
@@ -17,8 +17,7 @@ from tmscoring import get_tm
 logger = logging.getLogger(__name__)
 
 
-
-def _normalize_chain_list(value, field_name): #THIS IS A FUNCTION I ADDED- DEBUGGING 
+def _normalize_chain_list(value, field_name):  # THIS IS A FUNCTION I ADDED- DEBUGGING
     """
     Ensure chain fields are returned as a list of chainID strings.
 
@@ -42,7 +41,11 @@ def _normalize_chain_list(value, field_name): #THIS IS A FUNCTION I ADDED- DEBUG
                 parsed = json.loads(s)
             except json.JSONDecodeError:
                 # fallback: treat as a single chainID (better than exploding)
-                logger.warning("Could not JSON-parse %s=%r; treating as single chain", field_name, value)
+                logger.warning(
+                    "Could not JSON-parse %s=%r; treating as single chain",
+                    field_name,
+                    value,
+                )
                 return [s]
             if isinstance(parsed, list):
                 return [str(x).strip() for x in parsed if str(x).strip()]
@@ -51,7 +54,6 @@ def _normalize_chain_list(value, field_name): #THIS IS A FUNCTION I ADDED- DEBUG
 
     # unknown type
     return [str(value).strip()] if str(value).strip() else []
-
 
 
 def _safe_filesize(path):
@@ -245,8 +247,7 @@ def analyze(system_dir, config):
         lig_chains = _normalize_chain_list(system_data.get("ligand_chains", []))
         rec_chains = _normalize_chain_list(system_data.get("receptor_chains", []))
         logger.info("Ligand chains: %s | Receptor chains: %s", lig_chains, rec_chains)
-        
-        
+
         interface_rmsd = calculate_interface_rmsd(
             u,
             lig_chains,

@@ -11,6 +11,7 @@ TRAJECTORY_STATS = "stats.csv"
 CHECKPOINT = "checkpoint.chk"
 PDB = "pdb.pdb"
 
+
 class PDBType(Enum):
     ORIGINAL = "original"
     FIXED = "after_pdb_fixer"

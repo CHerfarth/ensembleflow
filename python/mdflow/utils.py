@@ -7,7 +7,15 @@ import openmm
 import yaml
 from openmm import XmlSerializer
 from openmm.app import ForceField, Simulation
-from mdflow.filenames import SYSTEM_DATA, LOG, ENERGY_MINIMIZED_PDB, CHECKPOINT, EQUILIBRATED_PDB, TRAJECTORY, TRAJECTORY_STATS
+from mdflow.filenames import (
+    SYSTEM_DATA,
+    LOG,
+    ENERGY_MINIMIZED_PDB,
+    CHECKPOINT,
+    EQUILIBRATED_PDB,
+    TRAJECTORY,
+    TRAJECTORY_STATS,
+)
 
 
 def load_md_config(config_path):
@@ -121,8 +129,11 @@ def copy_system_files(input_dir, output_dir):
         assert os.path.isfile(src_path)
         shutil.copy2(src_path, dest_path)
 
-def log_coordinate_stats(positions, label, logger): 
-    coords = np.array([[v.x, v.y, v.z] for v in positions.value_in_unit(openmm.unit.nanometer)])
+
+def log_coordinate_stats(positions, label, logger):
+    coords = np.array(
+        [[v.x, v.y, v.z] for v in positions.value_in_unit(openmm.unit.nanometer)]
+    )
     centroid = coords.mean(axis=0)
     logger.info(f"[COORDS] {label}")
     logger.info(f"  centroid (nm): {centroid}")
@@ -130,13 +141,14 @@ def log_coordinate_stats(positions, label, logger):
     logger.info(f"  max (nm): {coords.max(axis=0)}")
     logger.info(f"  range (nm): {coords.max(axis=0) - coords.min(axis=0)}")
 
+
 def log_coordinate_stats_prot(positions, topology, label, logger):
-    coords = np.array([
-        [v.x, v.y, v.z]
-        for v in positions.value_in_unit(openmm.unit.nanometer)
-    ])
+    coords = np.array(
+        [[v.x, v.y, v.z] for v in positions.value_in_unit(openmm.unit.nanometer)]
+    )
     protein_indices = [
-        atom.index for atom in topology.atoms()
+        atom.index
+        for atom in topology.atoms()
         if atom.residue.name not in ("HOH", "WAT", "NA", "CL")
         and atom.element is not None
     ]
@@ -145,7 +157,9 @@ def log_coordinate_stats_prot(positions, topology, label, logger):
     box = topology.getPeriodicBoxVectors()
     logger.info(f"[COORDS] {label}")
     logger.info(f"  protein centroid (nm): {np.round(centroid, 3)}")
-    logger.info(f"  protein coord range (nm): {np.round(protein_coords.min(axis=0), 3)} to {np.round(protein_coords.max(axis=0), 3)}")
+    logger.info(
+        f"  protein coord range (nm): {np.round(protein_coords.min(axis=0), 3)} to {np.round(protein_coords.max(axis=0), 3)}"
+    )
     logger.info(f"  box vectors (nm): {box}")
 
 
@@ -170,33 +184,42 @@ def log_file_present(system_dir):
     log_file = os.path.join(system_dir, LOG)
     return os.path.isfile(log_file)
 
+
 def energy_minimized_pdb_present(system_dir):
     pdb_file = os.path.join(system_dir, ENERGY_MINIMIZED_PDB)
     return os.path.isfile(pdb_file)
+
 
 def equilibrated_pdb_present(system_dir):
     pdb_file = os.path.join(system_dir, EQUILIBRATED_PDB)
     return os.path.isfile(pdb_file)
 
+
 def checkpoint_present(system_dir):
     pdb_file = os.path.join(system_dir, CHECKPOINT)
     return os.path.isfile(pdb_file)
+
 
 def trajectory_present(system_dir):
     traj_file = os.path.join(system_dir, TRAJECTORY)
     return os.path.isfile(traj_file)
 
+
 def get_energy_minimized_pdb_filepath(system_dir):
     return os.path.join(system_dir, ENERGY_MINIMIZED_PDB)
+
 
 def get_equilibrated_pdb_filepath(system_dir):
     return os.path.join(system_dir, EQUILIBRATED_PDB)
 
+
 def get_checkpoint_filepath(system_dir):
     return os.path.join(system_dir, CHECKPOINT)
 
+
 def get_trajectory_filepath(system_dir):
     return os.path.join(system_dir, TRAJECTORY)
+
 
 def get_trajectory_stats_filepath(system_dir):
     return os.path.join(system_dir, TRAJECTORY_STATS)

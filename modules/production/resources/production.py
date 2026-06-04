@@ -10,12 +10,12 @@ import openmm
 from mdflow import utils
 from openmm.app import PDBFile
 from openmm.app import Modeller
+
 logger = logging.getLogger(__name__)
 
 
 def production(system_dir, config):
-    """
-    """
+    """ """
     prod_cfg = config["production"]
     shared_cfg = config["shared"]
 
@@ -37,7 +37,7 @@ def production(system_dir, config):
             forcefield_files=shared_cfg["forcefield_files"],
         )
 
-        checkpoint_filepath = utils.get_checkpoint_filepath(system_dir) 
+        checkpoint_filepath = utils.get_checkpoint_filepath(system_dir)
         simulation.loadCheckpoint(checkpoint_filepath)
         logger.info(f"Loaded checkpoint from {checkpoint_filepath}")
 
@@ -85,7 +85,7 @@ def production(system_dir, config):
                 separator="\t",
             ),
         )
-        simulation.reporters.append( #same as above but with more data and written to a CSV file
+        simulation.reporters.append(  # same as above but with more data and written to a CSV file
             openmm.app.StateDataReporter(
                 stats_filepath,
                 steps_per_write,
@@ -116,7 +116,7 @@ def production(system_dir, config):
         simulation.saveCheckpoint(checkpoint_filepath)
 
         logger.info("========== Production Complete ==========")
-        '''# save final frame as PDB
+        """# save final frame as PDB
         final_positions = simulation.context.getState(getPositions=True).getPositions()
         with open(os.path.join(output_dir, "8_p_" + name + ".pdb"), "w") as f:
             PDBFile.writeFile(simulation.topology, final_positions, f)
@@ -133,7 +133,7 @@ def production(system_dir, config):
         modeller.delete(to_delete)
         with open(os.path.join(output_dir, "8_p_dry_" + name + ".pdb"), "w") as f:
             PDBFile.writeFile(modeller.topology, modeller.positions, f)
-        logger.info("Saved dry final frame PDB")        '''
+        logger.info("Saved dry final frame PDB")        """
 
         logger.info(f"Completed MD for: {name}")
         logger.info(f"========== Production Complete: {name} ==========")

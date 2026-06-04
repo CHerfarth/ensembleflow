@@ -21,13 +21,13 @@ def write_checkpoint(topology, positions, path, label, logger):
 
 
 def log_coordinate_stats(positions, topology, label, logger):
-    coords = np.array([
-        [v.x, v.y, v.z]
-        for v in positions.value_in_unit(openmm.unit.nanometer)
-    ])
+    coords = np.array(
+        [[v.x, v.y, v.z] for v in positions.value_in_unit(openmm.unit.nanometer)]
+    )
     # only protein atoms for centroid
     protein_indices = [
-        atom.index for atom in topology.atoms()
+        atom.index
+        for atom in topology.atoms()
         if atom.residue.name not in ("HOH", "WAT", "NA", "CL")
         and atom.element is not None
     ]
@@ -37,8 +37,11 @@ def log_coordinate_stats(positions, topology, label, logger):
 
     logger.info(f"[COORDS] {label}")
     logger.info(f"  protein centroid (nm): {np.round(centroid, 3)}")
-    logger.info(f"  protein coord range (nm): {np.round(protein_coords.min(axis=0), 3)} to {np.round(protein_coords.max(axis=0), 3)}")
+    logger.info(
+        f"  protein coord range (nm): {np.round(protein_coords.min(axis=0), 3)} to {np.round(protein_coords.max(axis=0), 3)}"
+    )
     logger.info(f"  box vectors (nm): {box}")
+
 
 def nvt_with_restraints(simulation, system, topology, config, nvt_dcd_path=None):
     """
@@ -90,7 +93,9 @@ def nvt_with_restraints(simulation, system, topology, config, nvt_dcd_path=None)
         num=equil_cfg["heating_stages"],
     )
 
-    step_size = simulation.integrator.getStepSize().value_in_unit(openmm.unit.picoseconds)
+    step_size = simulation.integrator.getStepSize().value_in_unit(
+        openmm.unit.picoseconds
+    )
     total_steps = max(int(nvt_equil_time_in_ps / step_size), 1)
 
     simulation.reporters.append(
@@ -119,9 +124,6 @@ def nvt_with_restraints(simulation, system, topology, config, nvt_dcd_path=None)
             )
         )
         logger.info(f"NVT trajectory will be written to: {nvt_dcd_path}")
-    
-
-
 
     first = True
     for temp in temperatures:
@@ -132,12 +134,23 @@ def nvt_with_restraints(simulation, system, topology, config, nvt_dcd_path=None)
             first = False
         simulation.step(total_steps)
 
-    return positions, restraint_force, heavy_atoms #changed it to return heavy_atoms too so that we can pass it to the npt without redefining it there
+    return (
+        positions,
+        restraint_force,
+        heavy_atoms,
+    )  # changed it to return heavy_atoms too so that we can pass it to the npt without redefining it there
 
 
-    
-
-def npt_with_restraints(simulation, system, topology, restraint_positions, restraint_force, config, heavy_atoms, npt_dcd_path=None):
+def npt_with_restraints(
+    simulation,
+    system,
+    topology,
+    restraint_positions,
+    restraint_force,
+    config,
+    heavy_atoms,
+    npt_dcd_path=None,
+):
     """
     Performs NPT equilibration with releasing position restraints.
     """
@@ -153,7 +166,9 @@ def npt_with_restraints(simulation, system, topology, restraint_positions, restr
 
     restraint_schedule = equil_cfg["restraint_schedule"]
 
-    step_size = simulation.integrator.getStepSize().value_in_unit(openmm.unit.picoseconds)
+    step_size = simulation.integrator.getStepSize().value_in_unit(
+        openmm.unit.picoseconds
+    )
     total_steps = max(int(npt_equil_time_in_ps / step_size), 1)
 
     simulation.reporters.clear()
@@ -174,7 +189,7 @@ def npt_with_restraints(simulation, system, topology, restraint_positions, restr
         ),
     )
 
-    #heavy_atoms = heavy_atoms #changed: defined it in nvt and passed it as an argument instead of redefining it here
+    # heavy_atoms = heavy_atoms #changed: defined it in nvt and passed it as an argument instead of redefining it here
 
     # --- NPT DCD trajectory ---
     if npt_dcd_path:
@@ -187,8 +202,6 @@ def npt_with_restraints(simulation, system, topology, restraint_positions, restr
             )
         )
         logger.info(f"NPT trajectory will be written to: {npt_dcd_path}")
- 
-
 
     for k_value in restraint_schedule:
         logger.info("  Running with restraint k = %s kJ/(mol*nm^2)", k_value)
@@ -202,7 +215,9 @@ def npt_with_restraints(simulation, system, topology, restraint_positions, restr
                 int(particle_index),
                 [
                     k_value * openmm.unit.kilojoule_per_mole / openmm.unit.nanometer**2,
-                    x, y, z,
+                    x,
+                    y,
+                    z,
                 ],
             )
         restraint_force.updateParametersInContext(simulation.context)
@@ -218,16 +233,17 @@ def equilibrate(system_dir, config):
     shared_cfg = config["shared"]
 
     file_handler = utils.add_system_specific_logger(logger, system_dir)
-    pdb_file = os.path.join(input_subdir, name + ".pdb") #supposed to be the file out of the minimization 
+    pdb_file = os.path.join(
+        input_subdir, name + ".pdb"
+    )  # supposed to be the file out of the minimization
     shared_cfg = config["shared"]
 
-
-    '''# --- Directory structure ---
+    """# --- Directory structure ---
     output_dir  = os.path.join(output_base_dir, name)
     dir_1_nvt   = os.path.join(output_dir, "1_nvt")
     dir_2_npt   = os.path.join(output_dir, "2_npt")
     for d in [output_dir, dir_1_nvt, dir_2_npt]:
-        os.makedirs(d, exist_ok=True)'''
+        os.makedirs(d, exist_ok=True)"""
 
     try:
         logger.info("========== Starting Equilibration ==========")
@@ -242,10 +258,10 @@ def equilibrate(system_dir, config):
             "Input PDB (pre-equilibration)",
             logger,
         )
-        #topology atom positions etc will come from the PDB file 
+        # topology atom positions etc will come from the PDB file
         simulation, system, integrator = utils.simulation_startup(
-            pdb.topology, #used for system forces 
-            pdb.positions, #initial positions that will be overwritten 
+            pdb.topology,  # used for system forces
+            pdb.positions,  # initial positions that will be overwritten
             temperature=shared_cfg["temperature"],
             friction=shared_cfg["friction"],
             timestep=shared_cfg["timestep"],
@@ -260,9 +276,8 @@ def equilibrate(system_dir, config):
         else:
             logger.warning("No checkpoint found, starting from PDB positions")
 
-        #i added to check/ensure pbc 
+        # i added to check/ensure pbc
         print(f"Does the system use PBC? : {system.usesPeriodicBoundaryConditions()}")
-
 
         platform = simulation.context.getPlatform()
         logger.info(f"OpenMM is computing on platform: {platform.getName()}")
@@ -278,7 +293,7 @@ def equilibrate(system_dir, config):
         )
 
         nvt_positions = simulation.context.getState(getPositions=True).getPositions()
- 
+
         # --- CHECKPOINT 2: log coords after NVT ---
         log_coordinate_stats(
             nvt_positions,
@@ -286,7 +301,7 @@ def equilibrate(system_dir, config):
             "After NVT equilibration",
             logger,
         )
- 
+
         write_checkpoint(
             simulation.topology,
             nvt_positions,
@@ -305,10 +320,10 @@ def equilibrate(system_dir, config):
             config=config,
             heavy_atoms=heavy_atoms,
             npt_dcd_path=os.path.join(dir_2_npt, f"7_e_{name}_npt.dcd"),
-        )   
+        )
 
         npt_positions = simulation.context.getState(getPositions=True).getPositions()
- 
+
         # --- CHECKPOINT 3: log coords after NPT ---
         log_coordinate_stats(
             npt_positions,
@@ -316,7 +331,7 @@ def equilibrate(system_dir, config):
             "After NPT equilibration",
             logger,
         )
- 
+
         write_checkpoint(
             simulation.topology,
             npt_positions,
