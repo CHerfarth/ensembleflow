@@ -1,12 +1,12 @@
+import csv
 import os
 import shutil
-import csv
 
 
 def make_replicas(pdb_names, input_copy_csv, n_replicas):
     output_csv = "../input.csv"
 
-    with open(input_copy_csv, "r") as f:
+    with open(input_copy_csv) as f:
         reader = csv.reader(f)
         rows = list(reader)
 

@@ -22,7 +22,7 @@ def write_checkpoint(topology, positions, path, label, logger):
 
 def log_coordinate_stats(positions, topology, label, logger):
     coords = np.array(
-        [[v.x, v.y, v.z] for v in positions.value_in_unit(openmm.unit.nanometer)]
+        [[v.x, v.y, v.z] for v in positions.value_in_unit(openmm.unit.nanometer)],
     )
     # only protein atoms for centroid
     protein_indices = [
@@ -38,7 +38,7 @@ def log_coordinate_stats(positions, topology, label, logger):
     logger.info(f"[COORDS] {label}")
     logger.info(f"  protein centroid (nm): {np.round(centroid, 3)}")
     logger.info(
-        f"  protein coord range (nm): {np.round(protein_coords.min(axis=0), 3)} to {np.round(protein_coords.max(axis=0), 3)}"
+        f"  protein coord range (nm): {np.round(protein_coords.min(axis=0), 3)} to {np.round(protein_coords.max(axis=0), 3)}",
     )
     logger.info(f"  box vectors (nm): {box}")
 
@@ -94,7 +94,7 @@ def nvt_with_restraints(simulation, system, topology, config, nvt_dcd_path=None)
     )
 
     step_size = simulation.integrator.getStepSize().value_in_unit(
-        openmm.unit.picoseconds
+        openmm.unit.picoseconds,
     )
     total_steps = max(int(nvt_equil_time_in_ps / step_size), 1)
 
@@ -121,7 +121,7 @@ def nvt_with_restraints(simulation, system, topology, config, nvt_dcd_path=None)
                 equil_cfg["reporter_frequency"],
                 enforcePeriodicBox=False,
                 # atomSubset=heavy_atoms,
-            )
+            ),
         )
         logger.info(f"NVT trajectory will be written to: {nvt_dcd_path}")
 
@@ -167,7 +167,7 @@ def npt_with_restraints(
     restraint_schedule = equil_cfg["restraint_schedule"]
 
     step_size = simulation.integrator.getStepSize().value_in_unit(
-        openmm.unit.picoseconds
+        openmm.unit.picoseconds,
     )
     total_steps = max(int(npt_equil_time_in_ps / step_size), 1)
 
@@ -199,7 +199,7 @@ def npt_with_restraints(
                 equil_cfg["reporter_frequency"],
                 enforcePeriodicBox=False,
                 # atomSubset=heavy_atoms,
-            )
+            ),
         )
         logger.info(f"NPT trajectory will be written to: {npt_dcd_path}")
 
@@ -234,7 +234,7 @@ def equilibrate(system_dir, config):
 
     file_handler = utils.add_system_specific_logger(logger, system_dir)
     pdb_file = os.path.join(
-        input_subdir, name + ".pdb"
+        input_subdir, name + ".pdb",
     )  # supposed to be the file out of the minimization
     shared_cfg = config["shared"]
 

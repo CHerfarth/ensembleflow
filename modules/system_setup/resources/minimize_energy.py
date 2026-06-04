@@ -1,17 +1,14 @@
 #!/usr/bin/env python3
 import argparse
 import csv
+import json
 import logging
 import os
-import pickle
 import shutil
 import sys
 import tempfile
 import traceback
-import json
 
-
-import numpy as np
 import openmm
 import pdbfixer
 import pyrosetta as pr
@@ -20,7 +17,6 @@ from openmm.app import Modeller, PDBFile
 from pyrosetta.rosetta.core.kinematics import MoveMap
 from pyrosetta.rosetta.protocols.relax import FastRelax
 from pyrosetta.rosetta.protocols.simple_moves import AlignChainMover
-
 
 logger = logging.getLogger(__name__)
 
@@ -108,7 +104,7 @@ def process_pdb_row(row, output_base_dir, config):
         import shutil
 
         shutil.copy(pdb_path, os.path.join(dir_0_raw, f"{name}_input.pdb"))
-        logger.info(f"[0_raw] Copied input PDB")
+        logger.info("[0_raw] Copied input PDB")
 
         # --- 1_pdbfixer: fix missing residues/atoms ---
         fixer = pdbfixer.PDBFixer(filename=pdb_path)
@@ -131,7 +127,7 @@ def process_pdb_row(row, output_base_dir, config):
         with (
             tempfile.NamedTemporaryFile(delete=False, suffix=".pdb") as temp_pdb,
             tempfile.NamedTemporaryFile(
-                delete=False, suffix=".pdb"
+                delete=False, suffix=".pdb",
             ) as relaxed_pdb_file,
         ):
             temp_path = temp_pdb.name
@@ -215,7 +211,7 @@ def process_pdb_row(row, output_base_dir, config):
 
         logger.info("Minimizing energy...")
         energy_initial = simulation.context.getState(
-            getEnergy=True
+            getEnergy=True,
         ).getPotentialEnergy()
         logger.info(f"Initial energy: {energy_initial}")
 
@@ -250,11 +246,11 @@ def process_pdb_row(row, output_base_dir, config):
 
         if "ligand_chains" in system_data:
             system_data["ligand_chains"] = _parse_chain_field(
-                system_data["ligand_chains"], "ligand_chains"
+                system_data["ligand_chains"], "ligand_chains",
             )
         if "receptor_chains" in system_data:
             system_data["receptor_chains"] = _parse_chain_field(
-                system_data["receptor_chains"], "receptor_chains"
+                system_data["receptor_chains"], "receptor_chains",
             )
         # --- Save all data to pickle ---
         utils.dump_system_data(system_dir=temp_dir, system_data=system_data)
@@ -310,7 +306,7 @@ def _parse_chain_field(value, field_name):
             parsed = json.loads(s)
         except json.JSONDecodeError as e:
             raise ValueError(
-                f"Failed to parse {field_name} as JSON list: {value}"
+                f"Failed to parse {field_name} as JSON list: {value}",
             ) from e
         if isinstance(parsed, list):
             return [str(x).strip() for x in parsed if str(x).strip()]
@@ -329,7 +325,7 @@ def main():
         required=True,
     )
     parser.add_argument(
-        "--mdconfig", help="Path to the MD configuration YAML file.", required=True
+        "--mdconfig", help="Path to the MD configuration YAML file.", required=True,
     )
     args = parser.parse_args()
 

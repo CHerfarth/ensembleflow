@@ -2,12 +2,12 @@
 """Dummy analysis module for production trajectories."""
 
 import argparse
+import json  # debugging
 import logging
 import os
 import sys
 import traceback
 
-import json  # debugging
 import MDAnalysis
 import numpy as np
 from MDAnalysis.analysis import contacts, rms

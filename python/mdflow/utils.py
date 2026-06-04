@@ -1,21 +1,22 @@
-import numpy as np
 import logging
 import os
-import shutil
 import pickle
+import shutil
+
+import numpy as np
 import openmm
 import yaml
-from openmm import XmlSerializer
-from openmm.app import ForceField, Simulation
 from mdflow.filenames import (
-    SYSTEM_DATA,
-    LOG,
-    ENERGY_MINIMIZED_PDB,
     CHECKPOINT,
+    ENERGY_MINIMIZED_PDB,
     EQUILIBRATED_PDB,
+    LOG,
+    SYSTEM_DATA,
     TRAJECTORY,
     TRAJECTORY_STATS,
 )
+from openmm import XmlSerializer
+from openmm.app import ForceField, Simulation
 
 
 def load_md_config(config_path):
@@ -132,7 +133,7 @@ def copy_system_files(input_dir, output_dir):
 
 def log_coordinate_stats(positions, label, logger):
     coords = np.array(
-        [[v.x, v.y, v.z] for v in positions.value_in_unit(openmm.unit.nanometer)]
+        [[v.x, v.y, v.z] for v in positions.value_in_unit(openmm.unit.nanometer)],
     )
     centroid = coords.mean(axis=0)
     logger.info(f"[COORDS] {label}")
@@ -144,7 +145,7 @@ def log_coordinate_stats(positions, label, logger):
 
 def log_coordinate_stats_prot(positions, topology, label, logger):
     coords = np.array(
-        [[v.x, v.y, v.z] for v in positions.value_in_unit(openmm.unit.nanometer)]
+        [[v.x, v.y, v.z] for v in positions.value_in_unit(openmm.unit.nanometer)],
     )
     protein_indices = [
         atom.index
@@ -158,7 +159,7 @@ def log_coordinate_stats_prot(positions, topology, label, logger):
     logger.info(f"[COORDS] {label}")
     logger.info(f"  protein centroid (nm): {np.round(centroid, 3)}")
     logger.info(
-        f"  protein coord range (nm): {np.round(protein_coords.min(axis=0), 3)} to {np.round(protein_coords.max(axis=0), 3)}"
+        f"  protein coord range (nm): {np.round(protein_coords.min(axis=0), 3)} to {np.round(protein_coords.max(axis=0), 3)}",
     )
     logger.info(f"  box vectors (nm): {box}")
 

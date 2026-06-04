@@ -9,7 +9,6 @@ from sys import stdout
 import openmm
 from mdflow import utils
 from openmm.app import PDBFile
-from openmm.app import Modeller
 
 logger = logging.getLogger(__name__)
 
