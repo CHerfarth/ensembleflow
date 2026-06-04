@@ -1,21 +1,6 @@
 target_id,binder,name,ligand_chains,receptor_chains,pdb_path
-FGFR2,True,1_rif_normal_EHEE_11194_000000016_0001_0001,A,"[""B""]",1_rif_normal_EHEE_11194_000000016_0001_0001.pdb
-FGFR2,True,2_rif_normal_EHEE_11194_000000016_0001_0001,A,"[""B""]",2_rif_normal_EHEE_11194_000000016_0001_0001.pdb
-FGFR2,True,3_rif_normal_EHEE_11194_000000016_0001_0001,A,"[""B""]",3_rif_normal_EHEE_11194_000000016_0001_0001.pdb
-FGFR2,True,4_rif_normal_EHEE_11194_000000016_0001_0001,A,"[""B""]",4_rif_normal_EHEE_11194_000000016_0001_0001.pdb
-FGFR2,True,5_rif_normal_EHEE_11194_000000016_0001_0001,A,"[""B""]",5_rif_normal_EHEE_11194_000000016_0001_0001.pdb
-FGFR2,True,6_rif_normal_EHEE_11194_000000016_0001_0001,A,"[""B""]",6_rif_normal_EHEE_11194_000000016_0001_0001.pdb
-FGFR2,True,7_rif_normal_EHEE_11194_000000016_0001_0001,A,"[""B""]",7_rif_normal_EHEE_11194_000000016_0001_0001.pdb
-FGFR2,True,8_rif_normal_EHEE_11194_000000016_0001_0001,A,"[""B""]",8_rif_normal_EHEE_11194_000000016_0001_0001.pdb
-FGFR2,True,9_rif_normal_EHEE_11194_000000016_0001_0001,A,"[""B""]",9_rif_normal_EHEE_11194_000000016_0001_0001.pdb
-FGFR2,True,10_rif_normal_EHEE_11194_000000016_0001_0001,A,"[""B""]",10_rif_normal_EHEE_11194_000000016_0001_0001.pdb
-pMHC_NY1,False,1_2bnr_04_4000_145_0_11,A,"[""B"", ""C"", ""D""]",1_2bnr_04_4000_145_0_11.pdb
-pMHC_NY1,False,2_2bnr_04_4000_145_0_11,A,"[""B"", ""C"", ""D""]",2_2bnr_04_4000_145_0_11.pdb
-pMHC_NY1,False,3_2bnr_04_4000_145_0_11,A,"[""B"", ""C"", ""D""]",3_2bnr_04_4000_145_0_11.pdb
-pMHC_NY1,False,4_2bnr_04_4000_145_0_11,A,"[""B"", ""C"", ""D""]",4_2bnr_04_4000_145_0_11.pdb
-pMHC_NY1,False,5_2bnr_04_4000_145_0_11,A,"[""B"", ""C"", ""D""]",5_2bnr_04_4000_145_0_11.pdb
-pMHC_NY1,False,6_2bnr_04_4000_145_0_11,A,"[""B"", ""C"", ""D""]",6_2bnr_04_4000_145_0_11.pdb
-pMHC_NY1,False,7_2bnr_04_4000_145_0_11,A,"[""B"", ""C"", ""D""]",7_2bnr_04_4000_145_0_11.pdb
-pMHC_NY1,False,8_2bnr_04_4000_145_0_11,A,"[""B"", ""C"", ""D""]",8_2bnr_04_4000_145_0_11.pdb
-pMHC_NY1,False,9_2bnr_04_4000_145_0_11,A,"[""B"", ""C"", ""D""]",9_2bnr_04_4000_145_0_11.pdb
-pMHC_NY1,False,10_2bnr_04_4000_145_0_11,A,"[""B"", ""C"", ""D""]",10_2bnr_04_4000_145_0_11.pdb
+pMHC_NY1,False,2bnr_04_4000_145_0_11,A,"[""B"", ""C"", ""D""]",2bnr_04_4000_145_0_11.pdb
+pMHC_SILSY1,False,AKAP9_binder_17,A,"[""B"",""C"",""D""]",AKAP9_binder_17.pdb
+VirB8,False,EHEE_rd4_0110_min_rise1_21_000000015_0001,A,"[""B""]",EHEE_rd4_0110_min_rise1_21_000000015_0001.pdb
+FGFR2,False,HEEHE_3366_000000012_0001,A,"[""B""]",HEEHE_3366_000000012_0001.pdb
+IL7Ra,False,IL7Ra_binder_AF2_10,A,"[""B""]",IL7Ra_binder_AF2_10.pdb
