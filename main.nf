@@ -1,29 +1,38 @@
+if (!params.input_csv) { error "Missing required parameter: --input_csv" }
+if (!params.input_dir) { error "Missing required parameter: --input_dir" }
+
+if (workflow.containerEngine == 'singularity' && !params.singularity_container) {
+    error "Missing required parameter: --singularity_container when using the Singularity profile"
+}
+
 include { SYSTEM_SETUP } from './modules/system_setup/main.nf'
 include { EQUILIBRATE } from './modules/equilibration/main.nf'
 include { RUN_PRODUCTION } from './modules/production/main.nf'
 include { ANALYSE } from './modules/analysis/main.nf'
-include { COLLECT_AND_EMIT } from './modules/group_and_emit_output/main.nf'
 
 
 workflow {
-    main:
-        if (!params.input_csv) { error "Missing required parameter: --input_csv" }
-        if (!params.input_dir) { error "Missing required parameter: --input_dir" }
-        if (workflow.containerEngine == 'singularity' && !params.singularity_container) {
-            error "Missing required parameter: --singularity_container when using the Singularity profile"
-        }
+    // -------------- Split CSV into smaller chunks, then prepare input complexes --------------
+    system_setup = SYSTEM_SETUP()
+    equilibrated = EQUILIBRATE(system_setup)
+    produced = RUN_PRODUCTION(equilibrated)
+    analyzed = ANALYSE(produced)
 
-        system_setup = SYSTEM_SETUP()
-        equilibrated = EQUILIBRATE(system_setup)
-        produced = RUN_PRODUCTION(equilibrated)
-        analyzed = ANALYSE(produced)
-        done = COLLECT_AND_EMIT(analyzed)
-
+    // -------------- Publish final outputs --------------
     publish:
-        done = done 
+        minimized = system_setup
+        equilibrated = equilibrated
+        produced = produced
+        analyzed = analyzed
 }
 
 output {
-    done {
+    minimized {
+    }
+    equilibrated {
+    }
+    produced {
+    }
+    analyzed {
     }
 }
