@@ -7,13 +7,12 @@ import sys
 
 from mdflow import utils
 from mdflow.filenames import (
-    CHECKPOINT,
-    ENERGY_MINIMIZED_PDB,
-    EQUILIBRATED_PDB,
     LOG,
     SYSTEM_DATA,
-    TRAJECTORY,
     TRAJECTORY_STATS,
+    PDBType,
+    TrajectoryType,
+    CheckpointType,
 )
 
 
@@ -23,15 +22,31 @@ def get_name(system_dir):
 
 def build_routing_table(traj_number):
     """Map known source filenames to their (subdir, output_name)."""
-    return {
-        ENERGY_MINIMIZED_PDB: ("pdbs", f"minimized_{traj_number}.pdb"),
-        EQUILIBRATED_PDB: ("pdbs", f"equilibrated_{traj_number}.pdb"),
-        TRAJECTORY: ("trajectories", f"traj_{traj_number}.dcd"),
-        TRAJECTORY_STATS: ("stats", f"stats_{traj_number}.csv"),
-        CHECKPOINT: ("checkpoints", f"checkpoint_{traj_number}.chk"),
-        LOG: ("logs", f"log_{traj_number}.log"),
-        SYSTEM_DATA: ("system_data", f"system_data_{traj_number}.pkl"),
-    }
+    routing = {}
+
+    for pdb_type in PDBType:
+        routing[pdb_type.filename()] = (
+            os.path.join("pdbs", pdb_type.value),
+            f"{pdb_type.value}_{traj_number}.pdb",
+        )
+
+    for traj_type in TrajectoryType:
+        routing[traj_type.filename()] = (
+            os.path.join("trajectories", traj_type.value),
+            f"{traj_type.value}_{traj_number}.dcd",
+        )
+
+    for checkpoint_type in CheckpointType:
+        routing[checkpoint_type.filename()] = (
+            os.path.join("checkpoints", checkpoint_type.value),
+            f"{checkpoint_type.value}_{traj_number}.chk",
+        )
+
+    routing[TRAJECTORY_STATS] = ("stats", f"stats_{traj_number}.csv")
+    routing[LOG] = ("logs", f"log_{traj_number}.log")
+    routing[SYSTEM_DATA] = ("system_data", f"system_data_{traj_number}.pkl")
+
+    return routing
 
 
 def copy_file(src_path, system_root, subdir, out_name):
