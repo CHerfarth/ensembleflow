@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 
 pr.init()
 
+
 def pr_relax(pdb_file, relaxed_pdb_path, config):
     """
     Relaxes a PDB structure using PyRosetta's FastRelax.

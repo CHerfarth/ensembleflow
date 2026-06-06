@@ -10,9 +10,9 @@ from mdflow.filenames import (
     LOG,
     SYSTEM_DATA,
     TRAJECTORY_STATS,
+    CheckpointType,
     PDBType,
     TrajectoryType,
-    CheckpointType,
 )
 
 
