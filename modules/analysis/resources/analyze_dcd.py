@@ -12,12 +12,13 @@ import MDAnalysis
 import numpy as np
 from MDAnalysis.analysis import contacts, rms
 from mdflow import utils
+from mdflow.filenames import PDBType, TrajectoryType
 from tmscoring import get_tm
 
 logger = logging.getLogger(__name__)
 
 
-def _normalize_chain_list(value, field_name):  # THIS IS A FUNCTION I ADDED- DEBUGGING
+def _normalize_chain_list(value, field_name):
     """
     Ensure chain fields are returned as a list of chainID strings.
 
@@ -52,7 +53,6 @@ def _normalize_chain_list(value, field_name):  # THIS IS A FUNCTION I ADDED- DEB
             return [str(parsed).strip()] if str(parsed).strip() else []
         return [s]
 
-    # unknown type
     return [str(value).strip()] if str(value).strip() else []
 
 
@@ -237,11 +237,11 @@ def analyze(system_dir, config):
     try:
         logger.info("========== Starting Analysis ==========")
 
-        dcd_path = utils.get_trajectory_filepath(system_dir)
-        pdb_path = utils.get_energy_minimized_pdb_filepath(system_dir)
+        traj_path = utils.get_trajectory_filepath(system_dir, TrajectoryType.PRODUCTION)
+        pdb_path = utils.get_pdb_filepath(system_dir, PDBType.AFTER_NPT)
         system_data = utils.get_system_data(system_dir)
 
-        u = get_universe(dcd_path, pdb_path)
+        u = get_universe(traj_path, pdb_path)
 
         logger.info("Running analysis...")
         lig_chains = _normalize_chain_list(system_data.get("ligand_chains", []))
@@ -322,8 +322,10 @@ def main():
     if (
         not utils.log_file_present(args.system_dir)
         or not utils.system_data_present(args.system_dir)
-        or not utils.energy_minimized_pdb_present(args.system_dir)
-        or not utils.trajectory_present(args.system_dir)
+        or not utils.pdb_present(args.system_dir, pdb_type=PDBType.AFTER_NPT)
+        or not utils.trajectory_presen(
+            args.system_dir, trajectory_type=TrajectoryType.PRODUCTION,
+        )
     ):
         logger.warning(
             "Skipping, since missing required files!",

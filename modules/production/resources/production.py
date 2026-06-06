@@ -8,7 +8,7 @@ from sys import stdout
 
 import openmm
 from mdflow import utils
-from openmm.app import PDBFile
+from mdflow.filenames import CheckpointType, PDBType, TrajectoryType
 
 logger = logging.getLogger(__name__)
 
@@ -23,8 +23,7 @@ def production(system_dir, config):
     try:
         logger.info("========== Starting Production ==========")
 
-        pdb_file = utils.get_energy_minimized_pdb_filepath(system_dir)
-        pdb = PDBFile(pdb_file)
+        pdb = utils.get_from_pdbfile(system_dir, PDBType.AFTER_EQUILIBRATION)
 
         simulation, system, integrator = utils.simulation_startup(
             pdb.topology,
@@ -36,7 +35,9 @@ def production(system_dir, config):
             forcefield_files=shared_cfg["forcefield_files"],
         )
 
-        checkpoint_filepath = utils.get_checkpoint_filepath(system_dir)
+        checkpoint_filepath = utils.get_checkpoint_filepath(
+            system_dir, CheckpointType.AFTER_EQUILIBRATION,
+        )
         simulation.loadCheckpoint(checkpoint_filepath)
         logger.info(f"Loaded checkpoint from {checkpoint_filepath}")
 
@@ -67,7 +68,9 @@ def production(system_dir, config):
         simulation.reporters.clear()
         simulation.context.reinitialize(preserveState=True)
 
-        dcd_filepath = utils.get_trajectory_filepath(system_dir)
+        traj_filepath = utils.get_trajectory_filepath(
+            system_dir, TrajectoryType.PRODUCTION,
+        )
         stats_filepath = utils.get_trajectory_stats_filepath(system_dir)
 
         simulation.reporters.append(
@@ -84,7 +87,7 @@ def production(system_dir, config):
                 separator="\t",
             ),
         )
-        simulation.reporters.append(  # same as above but with more data and written to a CSV file
+        simulation.reporters.append(
             openmm.app.StateDataReporter(
                 stats_filepath,
                 steps_per_write,
@@ -102,7 +105,7 @@ def production(system_dir, config):
         )
         simulation.reporters.append(
             openmm.app.DCDReporter(
-                dcd_filepath,
+                traj_filepath,
                 steps_per_write,
                 atomSubset=heavy_atoms,
                 enforcePeriodicBox=False,
@@ -112,30 +115,12 @@ def production(system_dir, config):
         simulation.currentStep = 0
         simulation.step(total_steps)
 
+        checkpoint_filepath = utils.get_checkpoint_filepath(
+            system_dir, CheckpointType.AFTER_PRODUCTION,
+        )
         simulation.saveCheckpoint(checkpoint_filepath)
 
         logger.info("========== Production Complete ==========")
-        """# save final frame as PDB
-        final_positions = simulation.context.getState(getPositions=True).getPositions()
-        with open(os.path.join(output_dir, "8_p_" + name + ".pdb"), "w") as f:
-            PDBFile.writeFile(simulation.topology, final_positions, f)
-        logger.info("Saved final frame PDB")        
-
-        simulation.saveCheckpoint(os.path.join(output_dir, name + ".chk"))
-
-
-        #THIS IS OPTIONAL, U CAN REMOVE IT TO SAVE COMPUTE AND DISK SPACE, BUT IT CAN BE USEFUL TO HAVE A DRY PDB FOR ANALYSIS AND VISUALIZATION
-        # save dry (heavy atoms only) PDB 
-        heavy_atom_set = set(heavy_atoms)
-        to_delete = [atom for atom in simulation.topology.atoms() if atom.index not in heavy_atom_set]
-        modeller = Modeller(simulation.topology, final_positions)
-        modeller.delete(to_delete)
-        with open(os.path.join(output_dir, "8_p_dry_" + name + ".pdb"), "w") as f:
-            PDBFile.writeFile(modeller.topology, modeller.positions, f)
-        logger.info("Saved dry final frame PDB")        """
-
-        logger.info(f"Completed MD for: {name}")
-        logger.info(f"========== Production Complete: {name} ==========")
 
     except Exception as e:
         name = utils.get_system_data(system_dir)["name"]
@@ -182,8 +167,10 @@ def main():
     if (
         not utils.log_file_present(args.system_dir)
         or not utils.system_data_present(args.system_dir)
-        or not utils.energy_minimized_pdb_present(args.system_dir)
-        or not utils.checkpoint_present(args.system_dir)
+        or not utils.pdb_present(args.system_dir, pdb_type=PDBType.AFTER_NPT)
+        or not utils.checkpoint_present(
+            args.system_dir, checkpoint_type=CheckpointType.AFTER_EQUILIBRATION,
+        )
     ):
         logger.warning(
             "Skipping, since missing required files!",

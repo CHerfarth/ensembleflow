@@ -12,7 +12,7 @@ import openmm
 import pdbfixer
 import pyrosetta as pr
 from mdflow import utils
-from mdflow.filenames import PDBType
+from mdflow.filenames import CheckpointType, PDBType
 from openmm.app import Modeller, PDBFile
 
 logger = logging.getLogger(__name__)
@@ -222,7 +222,9 @@ def process_pdb_row(row, output_base_dir, config):
             )
         utils.dump_system_data(system_dir=temp_dir, system_data=system_data)
 
-        checkpoint_filepath = utils.get_checkpoint_filepath(temp_dir)
+        checkpoint_filepath = utils.get_checkpoint_filepath(
+            temp_dir, CheckpointType.AFTER_ENERGY_MINIMIZATION,
+        )
         simulation.saveCheckpoint(checkpoint_filepath)
         logger.info("Saved minimization checkpoint")
 

@@ -8,13 +8,12 @@ import numpy as np
 import openmm
 import yaml
 from mdflow.filenames import (
-    CHECKPOINT,
     LOG,
-    PDB,
     SYSTEM_DATA,
-    TRAJECTORY,
     TRAJECTORY_STATS,
+    CheckpointType,
     PDBType,
+    TrajectoryType,
 )
 from openmm import XmlSerializer
 from openmm.app import ForceField, PDBFile, Simulation
@@ -187,22 +186,31 @@ def log_file_present(system_dir):
     return os.path.isfile(log_file)
 
 
-def checkpoint_present(system_dir):
-    pdb_file = os.path.join(system_dir, CHECKPOINT)
+def pdb_present(system_dir, pdb_type: PDBType):
+    pdb_file = os.path.join(system_dir, pdb_type.filename())
     return os.path.isfile(pdb_file)
 
 
-def trajectory_present(system_dir):
-    traj_file = os.path.join(system_dir, TRAJECTORY)
+def checkpoint_present(system_dir, checkpoint_type: CheckpointType):
+    chk_file = os.path.join(system_dir, checkpoint_type.filename())
+    return os.path.isfile(chk_file)
+
+
+def trajectory_present(system_dir, trajectory_type: TrajectoryType):
+    traj_file = os.path.join(system_dir, trajectory_type.filename())
     return os.path.isfile(traj_file)
 
 
-def get_checkpoint_filepath(system_dir):
-    return os.path.join(system_dir, CHECKPOINT)
+def get_pdb_filepath(system_dir, pdb_type: PDBType):
+    return os.path.join(system_dir, pdb_type.filename())
 
 
-def get_trajectory_filepath(system_dir):
-    return os.path.join(system_dir, TRAJECTORY)
+def get_checkpoint_filepath(system_dir, checkpoint_type: CheckpointType):
+    return os.path.join(system_dir, checkpoint_type.filename())
+
+
+def get_trajectory_filepath(system_dir, trajectory_type: TrajectoryType):
+    return os.path.join(system_dir, trajectory_type.filename())
 
 
 def get_trajectory_stats_filepath(system_dir):
@@ -210,10 +218,14 @@ def get_trajectory_stats_filepath(system_dir):
 
 
 def write_to_pdb_file(system_dir, pdb_type: PDBType, topology, positions):
-    filename = pdb_type.value + "_" + PDB
-    path = os.path.join(system_dir, filename)
+    path = os.path.join(system_dir, pdb_type.filename())
     with open(path, "w") as f:
         PDBFile.writeFile(topology, positions, f)
+
+
+def get_from_pdbfile(system_dir, pdb_type: PDBType) -> PDBFile:
+    path = os.path.join(system_dir, pdb_type.filename())
+    return PDBFile(path)
 
 
 def parse_chain_field(value, field_name):
