@@ -39,7 +39,8 @@ def log_coordinate_stats(positions, topology, label, logger):
     logger.info(f"[COORDS] {label}")
     logger.info(f"  protein centroid (nm): {np.round(centroid, 3)}")
     logger.info(
-        f"  protein coord range (nm): {np.round(protein_coords.min(axis=0), 3)} to {np.round(protein_coords.max(axis=0), 3)}",
+        f"  protein coord range (nm): {np.round(protein_coords.min(axis=0), 3)} "
+        f"to {np.round(protein_coords.max(axis=0), 3)}",
     )
     logger.info(f"  box vectors (nm): {box}")
 

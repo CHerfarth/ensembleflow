@@ -18,8 +18,7 @@ from mdflow.filenames import (
 
 
 def get_name(system_dir):
-    name = utils.get_system_data(system_dir)["name"]
-    return name
+    return utils.get_system_data(system_dir)["name"]
 
 
 def build_routing_table(traj_number):

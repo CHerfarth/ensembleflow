@@ -159,15 +159,15 @@ def log_coordinate_stats_prot(positions, topology, label, logger):
     logger.info(f"[COORDS] {label}")
     logger.info(f"  protein centroid (nm): {np.round(centroid, 3)}")
     logger.info(
-        f"  protein coord range (nm): {np.round(protein_coords.min(axis=0), 3)} to {np.round(protein_coords.max(axis=0), 3)}",
+        f"  protein coord range (nm): {np.round(protein_coords.min(axis=0), 3)} "
+        f"to {np.round(protein_coords.max(axis=0), 3)}",
     )
     logger.info(f"  box vectors (nm): {box}")
 
 
 def get_system_data(system_dir):
     with open(os.path.join(system_dir, SYSTEM_DATA), "rb") as f:
-        system_data = pickle.load(f)
-    return system_data
+        return pickle.load(f)
 
 
 def dump_system_data(system_dir, system_data):
