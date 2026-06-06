@@ -11,12 +11,12 @@ import traceback
 import openmm
 import pdbfixer
 import pyrosetta as pr
-from pyrosetta.rosetta.core.kinematics import MoveMap
-from pyrosetta.rosetta.protocols.relax import FastRelax
-from pyrosetta.rosetta.protocols.simple_moves import AlignChainMover
 from mdflow import utils
 from mdflow.filenames import CheckpointType, PDBType
 from openmm.app import Modeller, PDBFile
+from pyrosetta.rosetta.core.kinematics import MoveMap
+from pyrosetta.rosetta.protocols.relax import FastRelax
+from pyrosetta.rosetta.protocols.simple_moves import AlignChainMover
 
 logger = logging.getLogger(__name__)
 

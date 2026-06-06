@@ -323,7 +323,7 @@ def main():
         not utils.log_file_present(args.system_dir)
         or not utils.system_data_present(args.system_dir)
         or not utils.pdb_present(args.system_dir, pdb_type=PDBType.AFTER_NPT)
-        or not utils.trajectory_presen(
+        or not utils.trajectory_present(
             args.system_dir,
             trajectory_type=TrajectoryType.PRODUCTION,
         )

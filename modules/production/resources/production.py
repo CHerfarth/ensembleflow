@@ -23,7 +23,7 @@ def production(system_dir, config):
     try:
         logger.info("========== Starting Production ==========")
 
-        pdb = utils.get_from_pdbfile(system_dir, PDBType.AFTER_EQUILIBRATION)
+        pdb = utils.get_from_pdbfile(system_dir, PDBType.AFTER_NPT)
 
         simulation, system, integrator = utils.simulation_startup(
             pdb.topology,
