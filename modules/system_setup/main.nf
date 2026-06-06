@@ -112,8 +112,7 @@ process system_setup {
                  workflow.containerEngine == 'docker' ? params.docker_container :
                  null }"
 
-    /* label 'process_medium' commented out to make sure the chk is built w CUDA*/
-    label 'process_long'
+    label 'process_medium'
     label 'process_gpu'
 
     input:

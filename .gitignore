@@ -14,3 +14,4 @@ testing*
 null/
 *~
 tmp*
+local.config

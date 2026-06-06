@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 import pickle
@@ -8,15 +9,15 @@ import openmm
 import yaml
 from mdflow.filenames import (
     CHECKPOINT,
-    ENERGY_MINIMIZED_PDB,
-    EQUILIBRATED_PDB,
     LOG,
+    PDB,
     SYSTEM_DATA,
     TRAJECTORY,
     TRAJECTORY_STATS,
+    PDBType,
 )
 from openmm import XmlSerializer
-from openmm.app import ForceField, Simulation
+from openmm.app import ForceField, PDBFile, Simulation
 
 
 def load_md_config(config_path):
@@ -186,16 +187,6 @@ def log_file_present(system_dir):
     return os.path.isfile(log_file)
 
 
-def energy_minimized_pdb_present(system_dir):
-    pdb_file = os.path.join(system_dir, ENERGY_MINIMIZED_PDB)
-    return os.path.isfile(pdb_file)
-
-
-def equilibrated_pdb_present(system_dir):
-    pdb_file = os.path.join(system_dir, EQUILIBRATED_PDB)
-    return os.path.isfile(pdb_file)
-
-
 def checkpoint_present(system_dir):
     pdb_file = os.path.join(system_dir, CHECKPOINT)
     return os.path.isfile(pdb_file)
@@ -204,14 +195,6 @@ def checkpoint_present(system_dir):
 def trajectory_present(system_dir):
     traj_file = os.path.join(system_dir, TRAJECTORY)
     return os.path.isfile(traj_file)
-
-
-def get_energy_minimized_pdb_filepath(system_dir):
-    return os.path.join(system_dir, ENERGY_MINIMIZED_PDB)
-
-
-def get_equilibrated_pdb_filepath(system_dir):
-    return os.path.join(system_dir, EQUILIBRATED_PDB)
 
 
 def get_checkpoint_filepath(system_dir):
@@ -224,3 +207,36 @@ def get_trajectory_filepath(system_dir):
 
 def get_trajectory_stats_filepath(system_dir):
     return os.path.join(system_dir, TRAJECTORY_STATS)
+
+
+def write_to_pdb_file(system_dir, pdb_type: PDBType, topology, positions):
+    filename = pdb_type.value + "_" + PDB
+    path = os.path.join(system_dir, filename)
+    with open(path, "w") as f:
+        PDBFile.writeFile(topology, positions, f)
+
+
+def parse_chain_field(value, field_name):
+    """
+    Normalize ligand_chains / receptor_chains from CSV into a Python list of strings.
+    """
+    if value is None:
+        return []
+    if isinstance(value, list):
+        return [str(x).strip() for x in value if str(x).strip()]
+    if not isinstance(value, str):
+        return [str(value).strip()] if str(value).strip() else []
+    s = value.strip()
+    if not s:
+        return []
+    if s.startswith("[") and s.endswith("]"):
+        try:
+            parsed = json.loads(s)
+        except json.JSONDecodeError as e:
+            raise ValueError(
+                f"Failed to parse {field_name} as JSON list: {value}",
+            ) from e
+        if isinstance(parsed, list):
+            return [str(x).strip() for x in parsed if str(x).strip()]
+        return [str(parsed).strip()] if str(parsed).strip() else []
+    return [s]

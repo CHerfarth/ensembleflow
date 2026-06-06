@@ -234,7 +234,8 @@ def equilibrate(system_dir, config):
 
     file_handler = utils.add_system_specific_logger(logger, system_dir)
     pdb_file = os.path.join(
-        input_subdir, name + ".pdb",
+        input_subdir,
+        name + ".pdb",
     )  # supposed to be the file out of the minimization
     shared_cfg = config["shared"]
 

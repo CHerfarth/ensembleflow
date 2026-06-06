@@ -1,9 +1,0 @@
-target_id,binder,name,ligand_chains,receptor_chains,pdb_path
-Mdm2,True,p53_AF2_82,A,"[""B""]",p53_AF2_82.pdb
-IL7Ra,False,IL7Ra_binder_AF2_10,A,"[""B""]",IL7Ra_binder_AF2_10.pdb
-IL7Ra,True,IL7Ra_binder_AF2_61,A,"[""B""]",IL7Ra_binder_AF2_61.pdb
-FGFR2,True,Motif1069_HHH_eva_0468_0001_1304_0001,A,"[""B""]",Motif1069_HHH_eva_0468_0001_1304_0001.pdb
-FGFR2,True,rif_normal_EHEE_11194_000000016_0001_0001,A,"[""B""]",rif_normal_EHEE_11194_000000016_0001_0001.pdb
-pMHC_NY1,False,2bnr_04_4000_145_0_11,A,"[""B"", ""C"", ""D""]",2bnr_04_4000_145_0_11.pdb
-VirB8,False,EHEE_rd4_0110_min_rise1_21_000000015_0001,A,"[""B""]",EHEE_rd4_0110_min_rise1_21_000000015_0001.pdb
-FGFR2,False,HEEHE_3366_000000012_0001,A,"[""B""]",HEEHE_3366_000000012_0001.pdb
