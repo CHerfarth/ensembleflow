@@ -11,6 +11,9 @@ import traceback
 import openmm
 import pdbfixer
 import pyrosetta as pr
+from pyrosetta.rosetta.core.kinematics import MoveMap
+from pyrosetta.rosetta.protocols.relax import FastRelax
+from pyrosetta.rosetta.protocols.simple_moves import AlignChainMover
 from mdflow import utils
 from mdflow.filenames import CheckpointType, PDBType
 from openmm.app import Modeller, PDBFile
@@ -19,15 +22,13 @@ logger = logging.getLogger(__name__)
 
 pr.init()
 
-TEMP_NAME = "temp"
-
-
 def pr_relax(pdb_file, relaxed_pdb_path, config):
     """
     Relaxes a PDB structure using PyRosetta's FastRelax.
     """
     pose = pr.pose_from_pdb(pdb_file)
     start_pose = pose.clone()
+    setup_cfg = config["system_setup"]
 
     mm = MoveMap()
     mm.set_chi(True)
