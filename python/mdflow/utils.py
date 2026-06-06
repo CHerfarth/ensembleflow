@@ -1,22 +1,12 @@
-import json
+
 import logging
 import os
-import pickle
 import shutil
 
-import numpy as np
 import openmm
 import yaml
-from mdflow.filenames import (
-    LOG,
-    SYSTEM_DATA,
-    TRAJECTORY_STATS,
-    CheckpointType,
-    PDBType,
-    TrajectoryType,
-)
 from openmm import XmlSerializer
-from openmm.app import ForceField, PDBFile, Simulation
+from openmm.app import ForceField, Simulation
 
 
 def load_md_config(config_path):
@@ -109,8 +99,7 @@ def simulation_startup(
     return simulation, system, integrator
 
 
-def add_system_specific_logger(logger, system_dir):
-    log_file_path = os.path.join(system_dir, LOG)
+def add_complex_specific_logger(logger, name, log_file_path):
     file_handler = logging.FileHandler(log_file_path, mode="a")
     file_formatter = logging.Formatter("%(asctime)s - %(levelname)s - %(message)s")
     file_handler.setFormatter(file_formatter)
@@ -118,7 +107,7 @@ def add_system_specific_logger(logger, system_dir):
     return file_handler
 
 
-def copy_system_files(input_dir, output_dir):
+def copy_complex_files(_name, input_dir, output_dir, **_file_filters):
     if not os.path.isdir(input_dir):
         raise FileNotFoundError(f"Input directory not found: {input_dir}")
     os.makedirs(output_dir, exist_ok=True)
@@ -129,126 +118,3 @@ def copy_system_files(input_dir, output_dir):
             continue  # skip subdirectories #CHANGE AT 04.05.2026 FOR DEBUGGING
         assert os.path.isfile(src_path)
         shutil.copy2(src_path, dest_path)
-
-
-def log_coordinate_stats(positions, label, logger):
-    coords = np.array(
-        [[v.x, v.y, v.z] for v in positions.value_in_unit(openmm.unit.nanometer)],
-    )
-    centroid = coords.mean(axis=0)
-    logger.info(f"[COORDS] {label}")
-    logger.info(f"  centroid (nm): {centroid}")
-    logger.info(f"  min (nm): {coords.min(axis=0)}")
-    logger.info(f"  max (nm): {coords.max(axis=0)}")
-    logger.info(f"  range (nm): {coords.max(axis=0) - coords.min(axis=0)}")
-
-
-def log_coordinate_stats_prot(positions, topology, label, logger):
-    coords = np.array(
-        [[v.x, v.y, v.z] for v in positions.value_in_unit(openmm.unit.nanometer)],
-    )
-    protein_indices = [
-        atom.index
-        for atom in topology.atoms()
-        if atom.residue.name not in ("HOH", "WAT", "NA", "CL")
-        and atom.element is not None
-    ]
-    protein_coords = coords[protein_indices]
-    centroid = protein_coords.mean(axis=0)
-    box = topology.getPeriodicBoxVectors()
-    logger.info(f"[COORDS] {label}")
-    logger.info(f"  protein centroid (nm): {np.round(centroid, 3)}")
-    logger.info(
-        f"  protein coord range (nm): {np.round(protein_coords.min(axis=0), 3)} "
-        f"to {np.round(protein_coords.max(axis=0), 3)}",
-    )
-    logger.info(f"  box vectors (nm): {box}")
-
-
-def get_system_data(system_dir):
-    with open(os.path.join(system_dir, SYSTEM_DATA), "rb") as f:
-        return pickle.load(f)
-
-
-def dump_system_data(system_dir, system_data):
-    data_file = os.path.join(system_dir, SYSTEM_DATA)
-    with open(data_file, "wb") as f:
-        pickle.dump(system_data, f)
-
-
-def system_data_present(system_dir):
-    data_file = os.path.join(system_dir, SYSTEM_DATA)
-    return os.path.isfile(data_file)
-
-
-def log_file_present(system_dir):
-    log_file = os.path.join(system_dir, LOG)
-    return os.path.isfile(log_file)
-
-
-def pdb_present(system_dir, pdb_type: PDBType):
-    pdb_file = os.path.join(system_dir, pdb_type.filename())
-    return os.path.isfile(pdb_file)
-
-
-def checkpoint_present(system_dir, checkpoint_type: CheckpointType):
-    chk_file = os.path.join(system_dir, checkpoint_type.filename())
-    return os.path.isfile(chk_file)
-
-
-def trajectory_present(system_dir, trajectory_type: TrajectoryType):
-    traj_file = os.path.join(system_dir, trajectory_type.filename())
-    return os.path.isfile(traj_file)
-
-
-def get_pdb_filepath(system_dir, pdb_type: PDBType):
-    return os.path.join(system_dir, pdb_type.filename())
-
-
-def get_checkpoint_filepath(system_dir, checkpoint_type: CheckpointType):
-    return os.path.join(system_dir, checkpoint_type.filename())
-
-
-def get_trajectory_filepath(system_dir, trajectory_type: TrajectoryType):
-    return os.path.join(system_dir, trajectory_type.filename())
-
-
-def get_trajectory_stats_filepath(system_dir):
-    return os.path.join(system_dir, TRAJECTORY_STATS)
-
-
-def write_to_pdb_file(system_dir, pdb_type: PDBType, topology, positions):
-    path = os.path.join(system_dir, pdb_type.filename())
-    with open(path, "w") as f:
-        PDBFile.writeFile(topology, positions, f)
-
-
-def get_from_pdbfile(system_dir, pdb_type: PDBType) -> PDBFile:
-    path = os.path.join(system_dir, pdb_type.filename())
-    return PDBFile(path)
-
-
-def parse_chain_field(value, field_name):
-    """
-    Normalize ligand_chains / receptor_chains from CSV into a Python list of strings.
-    """
-    if value is None:
-        return []
-    if isinstance(value, list):
-        return [str(x).strip() for x in value if str(x).strip()]
-    if not isinstance(value, str):
-        return [str(value).strip()] if str(value).strip() else []
-    s = value.strip()
-    if not s:
-        return []
-    if s.startswith("[") and s.endswith("]"):
-        try:
-            parsed = json.loads(s)
-        except json.JSONDecodeError as e:
-            raise ValueError(
-                f"Failed to parse {field_name} as JSON list: {value}",
-            ) from e
-        if isinstance(parsed, list):
-            return [str(x).strip() for x in parsed if str(x).strip()]
-        return [str(parsed).strip()] if str(parsed).strip() else []
-    return [s]

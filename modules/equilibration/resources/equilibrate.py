@@ -8,7 +8,6 @@ import traceback
 import numpy as np
 import openmm
 from mdflow import utils
-from mdflow.filenames import CheckpointType, PDBType, TrajectoryType
 from openmm.app import PDBFile, StateDataReporter
 
 logger = logging.getLogger(__name__)
@@ -22,13 +21,13 @@ def write_checkpoint(topology, positions, path, label, logger):
 
 
 def log_coordinate_stats(positions, topology, label, logger):
-    coords = np.array(
-        [[v.x, v.y, v.z] for v in positions.value_in_unit(openmm.unit.nanometer)],
-    )
+    coords = np.array([
+        [v.x, v.y, v.z]
+        for v in positions.value_in_unit(openmm.unit.nanometer)
+    ])
     # only protein atoms for centroid
     protein_indices = [
-        atom.index
-        for atom in topology.atoms()
+        atom.index for atom in topology.atoms()
         if atom.residue.name not in ("HOH", "WAT", "NA", "CL")
         and atom.element is not None
     ]
@@ -38,14 +37,10 @@ def log_coordinate_stats(positions, topology, label, logger):
 
     logger.info(f"[COORDS] {label}")
     logger.info(f"  protein centroid (nm): {np.round(centroid, 3)}")
-    logger.info(
-        f"  protein coord range (nm): {np.round(protein_coords.min(axis=0), 3)} "
-        f"to {np.round(protein_coords.max(axis=0), 3)}",
-    )
+    logger.info(f"  protein coord range (nm): {np.round(protein_coords.min(axis=0), 3)} to {np.round(protein_coords.max(axis=0), 3)}")
     logger.info(f"  box vectors (nm): {box}")
 
-
-def nvt_with_restraints(simulation, system, topology, config, dcd_path=None):
+def nvt_with_restraints(simulation, system, topology, config, nvt_dcd_path=None):
     """
     Performs NVT equilibration with position restraints.
     """
@@ -95,9 +90,7 @@ def nvt_with_restraints(simulation, system, topology, config, dcd_path=None):
         num=equil_cfg["heating_stages"],
     )
 
-    step_size = simulation.integrator.getStepSize().value_in_unit(
-        openmm.unit.picoseconds,
-    )
+    step_size = simulation.integrator.getStepSize().value_in_unit(openmm.unit.picoseconds)
     total_steps = max(int(nvt_equil_time_in_ps / step_size), 1)
 
     simulation.reporters.append(
@@ -116,16 +109,19 @@ def nvt_with_restraints(simulation, system, topology, config, dcd_path=None):
     )
 
     # --- NVT DCD trajectory ---
-    if dcd_path:
+    if nvt_dcd_path:
         simulation.reporters.append(
             openmm.app.DCDReporter(
-                dcd_path,
+                nvt_dcd_path,
                 equil_cfg["reporter_frequency"],
                 enforcePeriodicBox=False,
                 # atomSubset=heavy_atoms,
-            ),
+            )
         )
-        logger.info(f"NVT trajectory will be written to: {dcd_path}")
+        logger.info(f"NVT trajectory will be written to: {nvt_dcd_path}")
+    
+
+
 
     first = True
     for temp in temperatures:
@@ -136,23 +132,12 @@ def nvt_with_restraints(simulation, system, topology, config, dcd_path=None):
             first = False
         simulation.step(total_steps)
 
-    return (
-        positions,
-        restraint_force,
-        heavy_atoms,
-    )
+    return positions, restraint_force, heavy_atoms #changed it to return heavy_atoms too so that we can pass it to the npt without redefining it there
 
 
-def npt_with_restraints(
-    simulation,
-    system,
-    topology,
-    restraint_positions,
-    restraint_force,
-    config,
-    heavy_atoms,
-    dcd_path=None,
-):
+    
+
+def npt_with_restraints(simulation, system, topology, restraint_positions, restraint_force, config, heavy_atoms, npt_dcd_path=None):
     """
     Performs NPT equilibration with releasing position restraints.
     """
@@ -168,9 +153,7 @@ def npt_with_restraints(
 
     restraint_schedule = equil_cfg["restraint_schedule"]
 
-    step_size = simulation.integrator.getStepSize().value_in_unit(
-        openmm.unit.picoseconds,
-    )
+    step_size = simulation.integrator.getStepSize().value_in_unit(openmm.unit.picoseconds)
     total_steps = max(int(npt_equil_time_in_ps / step_size), 1)
 
     simulation.reporters.clear()
@@ -191,16 +174,21 @@ def npt_with_restraints(
         ),
     )
 
-    if dcd_path:
+    #heavy_atoms = heavy_atoms #changed: defined it in nvt and passed it as an argument instead of redefining it here
+
+    # --- NPT DCD trajectory ---
+    if npt_dcd_path:
         simulation.reporters.append(
             openmm.app.DCDReporter(
-                dcd_path,
+                npt_dcd_path,
                 equil_cfg["reporter_frequency"],
                 enforcePeriodicBox=False,
                 # atomSubset=heavy_atoms,
-            ),
+            )
         )
-        logger.info(f"NPT trajectory will be written to: {dcd_path}")
+        logger.info(f"NPT trajectory will be written to: {npt_dcd_path}")
+ 
+
 
     for k_value in restraint_schedule:
         logger.info("  Running with restraint k = %s kJ/(mol*nm^2)", k_value)
@@ -214,9 +202,7 @@ def npt_with_restraints(
                 int(particle_index),
                 [
                     k_value * openmm.unit.kilojoule_per_mole / openmm.unit.nanometer**2,
-                    x,
-                    y,
-                    z,
+                    x, y, z,
                 ],
             )
         restraint_force.updateParametersInContext(simulation.context)
@@ -225,67 +211,90 @@ def npt_with_restraints(
     system.removeForce(system.getNumForces() - 1)
 
 
-def equilibrate(system_dir, config):
+def equilibrate(name, input_subdir, output_base_dir, config):
     """
     Sets up logging and runs NVT + NPT equilibration.
     """
+    pdb_file = os.path.join(input_subdir, name + ".pdb") #supposed to be the file out of the minimization 
     shared_cfg = config["shared"]
 
-    file_handler = utils.add_system_specific_logger(logger, system_dir)
-    shared_cfg = config["shared"]
+
+    # --- Directory structure ---
+    output_dir  = os.path.join(output_base_dir, name)
+    dir_1_nvt   = os.path.join(output_dir, "1_nvt")
+    dir_2_npt   = os.path.join(output_dir, "2_npt")
+    for d in [output_dir, dir_1_nvt, dir_2_npt]:
+        os.makedirs(d, exist_ok=True)
+
+    file_handler = utils.add_complex_specific_logger(
+        logger, name, os.path.join(output_dir, f"{name}.log")
+    )
 
     try:
-        logger.info("========== Starting Equilibration ==========")
+        logger.info(f"========== Starting Equilibration: {name} ==========")
+        pdb = PDBFile(pdb_file)
 
-        pdb = utils.get_from_pdbfile(system_dir, PDBType.ENERGY_MINIMIZED)
-        utils.log_coordinate_stats(
+        # --- CHECKPOINT 1 for coords: log coords on input ---
+        log_coordinate_stats(
             pdb.positions,
+            pdb.topology,
             "Input PDB (pre-equilibration)",
             logger,
         )
-
+        #topology atom positions etc will come from the PDB file 
         simulation, system, integrator = utils.simulation_startup(
-            pdb.topology,
-            pdb.positions,
+            pdb.topology, #used for system forces 
+            pdb.positions, #initial positions that will be overwritten 
             temperature=shared_cfg["temperature"],
             friction=shared_cfg["friction"],
             timestep=shared_cfg["timestep"],
             nonbonded_cutoff=shared_cfg["nonbonded_cutoff"],
             forcefield_files=shared_cfg["forcefield_files"],
         )
-        checkpoint_path = utils.get_checkpoint_filepath(
-            system_dir,
-            CheckpointType.AFTER_ENERGY_MINIMIZATION,
-        )
-        simulation.loadCheckpoint(checkpoint_path)
-        logger.info(f"Loaded minimization checkpoint from {checkpoint_path}")
-        logger.info(
-            f"Does the system use PBC? : {system.usesPeriodicBoundaryConditions()}",
-        )
+        # now override positions + velocities + box vectors with checkpoint
+        checkpoint_path = os.path.join(input_subdir, name + ".chk")
+        if os.path.exists(checkpoint_path):
+            simulation.loadCheckpoint(checkpoint_path)
+            logger.info(f"Loaded minimization checkpoint from {checkpoint_path}")
+        else:
+            logger.warning("No checkpoint found, starting from PDB positions")
+
+        #i added to check/ensure pbc 
+        print(f"Does the system use PBC? : {system.usesPeriodicBoundaryConditions()}")
+
 
         platform = simulation.context.getPlatform()
         logger.info(f"OpenMM is computing on platform: {platform.getName()}")
+        logger.info("Equilibrating %s...", pdb_file)
 
+        # --- 1_nvt ---
         positions, restraint_force, heavy_atoms = nvt_with_restraints(
             simulation=simulation,
             system=system,
             topology=pdb.topology,
             config=config,
-            dcd_path=utils.get_trajectory_filepath(system_dir, TrajectoryType.NVT),
+            nvt_dcd_path=os.path.join(dir_1_nvt, f"6_e_{name}_nvt.dcd"),
         )
+
         nvt_positions = simulation.context.getState(getPositions=True).getPositions()
-        utils.log_coordinate_stats(
+ 
+        # --- CHECKPOINT 2: log coords after NVT ---
+        log_coordinate_stats(
             nvt_positions,
+            simulation.topology,
             "After NVT equilibration",
             logger,
         )
-        utils.write_to_pdb_file(
-            system_dir=system_dir,
-            pdb_type=PDBType.AFTER_NVT,
-            topology=simulation.topology,
-            positions=nvt_positions,
+ 
+        write_checkpoint(
+            simulation.topology,
+            nvt_positions,
+            os.path.join(dir_1_nvt, f"6_e_{name}_nvt.pdb"),
+            "After NVT equilibration",
+            logger,
         )
 
+        # --- 2_npt ---
         npt_with_restraints(
             simulation=simulation,
             system=system,
@@ -294,31 +303,41 @@ def equilibrate(system_dir, config):
             restraint_force=restraint_force,
             config=config,
             heavy_atoms=heavy_atoms,
-            dcd_path=utils.get_trajectory_filepath(system_dir, TrajectoryType.NPT),
-        )
+            npt_dcd_path=os.path.join(dir_2_npt, f"7_e_{name}_npt.dcd"),
+        )   
+
         npt_positions = simulation.context.getState(getPositions=True).getPositions()
-        utils.log_coordinate_stats(
+ 
+        # --- CHECKPOINT 3: log coords after NPT ---
+        log_coordinate_stats(
             npt_positions,
+            simulation.topology,
             "After NPT equilibration",
             logger,
         )
-        utils.write_to_pdb_file(
-            system_dir=system_dir,
-            pdb_type=PDBType.AFTER_NPT,
-            topology=simulation.topology,
-            positions=nvt_positions,
+ 
+        write_checkpoint(
+            simulation.topology,
+            npt_positions,
+            os.path.join(dir_2_npt, f"7_e_{name}_npt.pdb"),
+            "After NPT equilibration",
+            logger,
         )
 
+        # --- Save final outputs at top level --- *this is the same thing as 7_e, it just saves it at the top 
         logger.info("Saving equilibrated system...")
-        checkpoint_filepath = utils.get_checkpoint_filepath(
-            system_dir,
-            CheckpointType.AFTER_EQUILIBRATION,
-        )
-        simulation.saveCheckpoint(checkpoint_filepath)
-        logger.info("========== Equilibration Complete ==========")
+        simulation.saveCheckpoint(os.path.join(output_dir, name + ".chk"))
+
+        with open(os.path.join(output_dir, name + ".pdb"), "w") as f:
+            PDBFile.writeFile(
+                simulation.topology,
+                npt_positions,
+                f,
+            )
+
+        logger.info(f"========== Equilibration Complete: {name} ==========")
 
     except Exception as e:
-        name = utils.get_system_data(system_dir)["name"]
         logger.error(f"Failed processing {name}: {e}")
         logger.error(traceback.format_exc())
 
@@ -328,55 +347,47 @@ def equilibrate(system_dir, config):
 
 
 def main():
-    parser = argparse.ArgumentParser()
-
-    parser.add_argument(
-        "--system_dir",
-        help="Directory containing all necessary system files",
-        required=True,
+    parser = argparse.ArgumentParser(
+        description="Process a CSV file to mutate and merge chains in PDB files.",
     )
-    parser.add_argument(
-        "--output_dir",
-        help="Output directory",
-        required=True,
-    )
-    parser.add_argument(
-        "--mdconfig",
-        help="Path to the MD configuration YAML file.",
-        required=True,
-    )
+    parser.add_argument("--input_dir", help="Directory containing energy minimized PDB files to equilibrate", required=True)
+    parser.add_argument("--output_dir", help="Directory to save equilibrated systems", required=True)
+    parser.add_argument("--mdconfig", help="Path to the MD configuration YAML file.", required=True)
     args = parser.parse_args()
 
     config = utils.load_md_config(args.mdconfig)
 
-    if not os.path.exists(args.system_dir):
-        raise FileNotFoundError(f"Input directory not found: {args.system_dir}")
+    if not os.path.exists(args.input_dir):
+        raise FileNotFoundError(f"Input directory not found: {args.input_dir}")
 
-    utils.copy_system_files(
-        args.system_dir,
-        args.output_dir,
-    )
+    input_dirs = [
+        os.path.join(args.input_dir, d)
+        for d in os.listdir(args.input_dir)
+        if os.path.isdir(os.path.join(args.input_dir, d))
+    ]
 
-    if (
-        not utils.log_file_present(args.system_dir)
-        or not utils.system_data_present(args.system_dir)
-        or not utils.pdb_present(
-            args.system_dir,
-            pdb_type=PDBType.ENERGY_MINIMIZED,
-        )
-        or not utils.checkpoint_present(
-            args.system_dir,
-            checkpoint_type=CheckpointType.AFTER_ENERGY_MINIMIZATION,
-        )
-    ):
-        logger.warning(
-            "Skipping, since missing required files!",
-        )
-        return
+    if not input_dirs:
+        logger.warning(f"No subdirectories found in {args.input_dir}")
 
-    equilibrate(args.output_dir, config)
+    for input_subdir in input_dirs:
+        name = os.path.basename(input_subdir)
+        if not os.path.exists(os.path.join(input_subdir, f"{name}.log")):
+            logger.warning(f"Skipping {name}: Missing log file in {input_subdir}")
+            continue
+        utils.copy_complex_files(name, input_subdir, os.path.join(args.output_dir, name))
+        required_files = [f"{name}.pdb", f"{name}.pkl", f"{name}.log"]
+        missing_files = [
+            f for f in required_files
+            if not os.path.exists(os.path.join(input_subdir, f))
+        ]
+        if missing_files:
+            logger.warning(
+                f"Skipping {name}: Missing required files in {input_subdir}: {', '.join(missing_files)}"
+            )
+            continue
+        equilibrate(name, input_subdir, args.output_dir, config)
 
-    logger.info("Equilibration complete.")
+    logger.info("All equilibrations complete.")
 
 
 if __name__ == "__main__":

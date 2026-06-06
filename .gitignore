@@ -12,6 +12,3 @@ testing/
 testing*
 *.pyc
 null/
-*~
-tmp*
-local.config
