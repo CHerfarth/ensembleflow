@@ -36,7 +36,8 @@ def production(system_dir, config):
         )
 
         checkpoint_filepath = utils.get_checkpoint_filepath(
-            system_dir, CheckpointType.AFTER_EQUILIBRATION,
+            system_dir,
+            CheckpointType.AFTER_EQUILIBRATION,
         )
         simulation.loadCheckpoint(checkpoint_filepath)
         logger.info(f"Loaded checkpoint from {checkpoint_filepath}")
@@ -69,7 +70,8 @@ def production(system_dir, config):
         simulation.context.reinitialize(preserveState=True)
 
         traj_filepath = utils.get_trajectory_filepath(
-            system_dir, TrajectoryType.PRODUCTION,
+            system_dir,
+            TrajectoryType.PRODUCTION,
         )
         stats_filepath = utils.get_trajectory_stats_filepath(system_dir)
 
@@ -116,7 +118,8 @@ def production(system_dir, config):
         simulation.step(total_steps)
 
         checkpoint_filepath = utils.get_checkpoint_filepath(
-            system_dir, CheckpointType.AFTER_PRODUCTION,
+            system_dir,
+            CheckpointType.AFTER_PRODUCTION,
         )
         simulation.saveCheckpoint(checkpoint_filepath)
 
@@ -169,7 +172,8 @@ def main():
         or not utils.system_data_present(args.system_dir)
         or not utils.pdb_present(args.system_dir, pdb_type=PDBType.AFTER_NPT)
         or not utils.checkpoint_present(
-            args.system_dir, checkpoint_type=CheckpointType.AFTER_EQUILIBRATION,
+            args.system_dir,
+            checkpoint_type=CheckpointType.AFTER_EQUILIBRATION,
         )
     ):
         logger.warning(

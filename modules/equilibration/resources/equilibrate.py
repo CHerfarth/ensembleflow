@@ -254,7 +254,8 @@ def equilibrate(system_dir, config):
             forcefield_files=shared_cfg["forcefield_files"],
         )
         checkpoint_path = utils.get_checkpoint_filepath(
-            system_dir, CheckpointType.AFTER_ENERGY_MINIMIZATION,
+            system_dir,
+            CheckpointType.AFTER_ENERGY_MINIMIZATION,
         )
         simulation.loadCheckpoint(checkpoint_path)
         logger.info(f"Loaded minimization checkpoint from {checkpoint_path}")
@@ -310,7 +311,8 @@ def equilibrate(system_dir, config):
 
         logger.info("Saving equilibrated system...")
         checkpoint_filepath = utils.get_checkpoint_filepath(
-            system_dir, CheckpointType.AFTER_EQUILIBRATION,
+            system_dir,
+            CheckpointType.AFTER_EQUILIBRATION,
         )
         simulation.saveCheckpoint(checkpoint_filepath)
         logger.info("========== Equilibration Complete ==========")
@@ -359,10 +361,12 @@ def main():
         not utils.log_file_present(args.system_dir)
         or not utils.system_data_present(args.system_dir)
         or not utils.pdb_present(
-            args.system_dir, pdb_type=PDBType.ENERGY_MINIMIZED,
+            args.system_dir,
+            pdb_type=PDBType.ENERGY_MINIMIZED,
         )
         or not utils.checkpoint_present(
-            args.system_dir, checkpoint_type=CheckpointType.AFTER_ENERGY_MINIMIZATION,
+            args.system_dir,
+            checkpoint_type=CheckpointType.AFTER_ENERGY_MINIMIZATION,
         )
     ):
         logger.warning(

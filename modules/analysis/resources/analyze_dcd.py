@@ -324,7 +324,8 @@ def main():
         or not utils.system_data_present(args.system_dir)
         or not utils.pdb_present(args.system_dir, pdb_type=PDBType.AFTER_NPT)
         or not utils.trajectory_presen(
-            args.system_dir, trajectory_type=TrajectoryType.PRODUCTION,
+            args.system_dir,
+            trajectory_type=TrajectoryType.PRODUCTION,
         )
     ):
         logger.warning(
