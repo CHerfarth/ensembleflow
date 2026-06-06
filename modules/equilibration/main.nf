@@ -8,24 +8,23 @@ process equilibrate_systems {
     label 'process_gpu'
     
     input:
-        path input_dirs 
+        tuple val(id), val(size), path(system_dir) 
         path py_script
         path md_config
 
     output: 
-        path "complexes/*" 
+        tuple val(id), val(size), path("equilibration_out/") 
 
     script:
         """
-        mkdir -p complexes
-        # CHANGED: Run the staged script file directly
-        python3 ${py_script} --input_dir . --output_dir complexes --mdconfig ${md_config}
+        mkdir -p equilibration_out
+        python3 ${py_script} --system_dir ${system_dir} --output_dir equilibration_out --mdconfig ${md_config}
         """
 }
 
 workflow EQUILIBRATE {
     take:
-        minimized_complexes // Channel of directories
+        minimized_systems // Channel of id, size, system dir
     
 
     main:
@@ -36,7 +35,7 @@ workflow EQUILIBRATE {
         md_config = file("${projectDir}/conf/md.yaml")
 
         // Pass the script and config as arguments
-        equilibrate_systems(minimized_complexes, equilibrate_script, md_config)
+        equilibrate_systems(minimized_systems, equilibrate_script, md_config)
 
     emit:
         equilibrate_systems.out

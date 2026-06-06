@@ -8,23 +8,23 @@ process production {
     label 'process_gpu'
 
     input:
-        path input_dirs 
-        path py_script     // <--- NEW: Accept script as input
+        tuple val(id), val(size), path(system_dir) 
+        path py_script
         path md_config
 
     output: 
-        path "complexes/*" 
+        tuple val(id), val(size), path("production_out/") 
 
     script:
         """
-        mkdir -p complexes
-        python3 ${py_script} --input_dir . --output_dir complexes --mdconfig ${md_config}
+        mkdir -p production_out
+        python3 ${py_script} --system_dir ${system_dir} --output_dir production_out --mdconfig ${md_config}
         """
 }
 
 workflow RUN_PRODUCTION {
     take:
-        equilibrated_complexes // Channel of directories 
+        equilibrated_systems // Channel of id, size, system dir
 
     main:
         // Define the script location relative to the module file
@@ -34,7 +34,7 @@ workflow RUN_PRODUCTION {
         md_config = file("${projectDir}/conf/md.yaml")
 
         // Pass the channel, script file, and config to the process
-        production(equilibrated_complexes, production_script, md_config)
+        production(equilibrated_systems, production_script, md_config)
     
     emit:
         production.out
