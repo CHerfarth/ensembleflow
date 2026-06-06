@@ -8,27 +8,22 @@ from sys import stdout
 
 import openmm
 from mdflow import utils
-from openmm.app import PDBFile
-from openmm.app import Modeller
+from mdflow.filenames import CheckpointType, PDBType, TrajectoryType
+
 logger = logging.getLogger(__name__)
 
 
-def production(name, input_dir, output_base_dir, config):
-    # --- Directory structure (no subfolders: single continuous run) ---
-    output_dir = os.path.join(output_base_dir, name)
-    os.makedirs(output_dir, exist_ok=True)
-
-    output_log_path = os.path.join(output_dir, f"{name}.log")
-    file_handler = utils.add_complex_specific_logger(logger, name, output_log_path)
-
+def production(system_dir, config):
+    """ """
     prod_cfg = config["production"]
     shared_cfg = config["shared"]
 
-    try:
-        logger.info(f"========== Starting Production: {name} ==========")
+    file_handler = utils.add_system_specific_logger(logger, system_dir)
 
-        pdb_file = os.path.join(input_dir, name + ".pdb")
-        pdb = PDBFile(pdb_file)
+    try:
+        logger.info("========== Starting Production ==========")
+
+        pdb = utils.get_from_pdbfile(system_dir, PDBType.AFTER_NPT)
 
         simulation, system, integrator = utils.simulation_startup(
             pdb.topology,
@@ -40,9 +35,12 @@ def production(name, input_dir, output_base_dir, config):
             forcefield_files=shared_cfg["forcefield_files"],
         )
 
-        checkpoint_path = os.path.join(input_dir, name + ".chk")
-        simulation.loadCheckpoint(checkpoint_path)
-        logger.info(f"Loaded checkpoint from {checkpoint_path}")
+        checkpoint_filepath = utils.get_checkpoint_filepath(
+            system_dir,
+            CheckpointType.AFTER_EQUILIBRATION,
+        )
+        simulation.loadCheckpoint(checkpoint_filepath)
+        logger.info(f"Loaded checkpoint from {checkpoint_filepath}")
 
         production_time_in_ps = prod_cfg["production_time"]
         write_frequency_in_ps = prod_cfg["trajectory_write_frequency"]
@@ -66,13 +64,16 @@ def production(name, input_dir, output_base_dir, config):
             / simulation.integrator.getStepSize(),
         )
 
-        logger.info(f"Starting production MD for: {name}")
+        logger.info("Starting production MD")
+
         simulation.reporters.clear()
         simulation.context.reinitialize(preserveState=True)
 
-        # Output files all at top level of output_dir
-        dcd_path = os.path.join(output_dir, "8_p_" + name + ".dcd")
-        csv_path = os.path.join(output_dir, name + ".csv")
+        traj_filepath = utils.get_trajectory_filepath(
+            system_dir,
+            TrajectoryType.PRODUCTION,
+        )
+        stats_filepath = utils.get_trajectory_stats_filepath(system_dir)
 
         simulation.reporters.append(
             openmm.app.StateDataReporter(
@@ -88,9 +89,9 @@ def production(name, input_dir, output_base_dir, config):
                 separator="\t",
             ),
         )
-        simulation.reporters.append( #same as above but with more data and written to a CSV file
+        simulation.reporters.append(
             openmm.app.StateDataReporter(
-                csv_path,
+                stats_filepath,
                 steps_per_write,
                 step=True,
                 potentialEnergy=True,
@@ -106,7 +107,7 @@ def production(name, input_dir, output_base_dir, config):
         )
         simulation.reporters.append(
             openmm.app.DCDReporter(
-                dcd_path,
+                traj_filepath,
                 steps_per_write,
                 atomSubset=heavy_atoms,
                 enforcePeriodicBox=False,
@@ -116,29 +117,16 @@ def production(name, input_dir, output_base_dir, config):
         simulation.currentStep = 0
         simulation.step(total_steps)
 
-        # save final frame as PDB
-        final_positions = simulation.context.getState(getPositions=True).getPositions()
-        with open(os.path.join(output_dir, "8_p_" + name + ".pdb"), "w") as f:
-            PDBFile.writeFile(simulation.topology, final_positions, f)
-        logger.info("Saved final frame PDB")        
+        checkpoint_filepath = utils.get_checkpoint_filepath(
+            system_dir,
+            CheckpointType.AFTER_PRODUCTION,
+        )
+        simulation.saveCheckpoint(checkpoint_filepath)
 
-        simulation.saveCheckpoint(os.path.join(output_dir, name + ".chk"))
-
-
-        #THIS IS OPTIONAL, U CAN REMOVE IT TO SAVE COMPUTE AND DISK SPACE, BUT IT CAN BE USEFUL TO HAVE A DRY PDB FOR ANALYSIS AND VISUALIZATION
-        # save dry (heavy atoms only) PDB 
-        heavy_atom_set = set(heavy_atoms)
-        to_delete = [atom for atom in simulation.topology.atoms() if atom.index not in heavy_atom_set]
-        modeller = Modeller(simulation.topology, final_positions)
-        modeller.delete(to_delete)
-        with open(os.path.join(output_dir, "8_p_dry_" + name + ".pdb"), "w") as f:
-            PDBFile.writeFile(modeller.topology, modeller.positions, f)
-        logger.info("Saved dry final frame PDB")        
-
-        logger.info(f"Completed MD for: {name}")
-        logger.info(f"========== Production Complete: {name} ==========")
+        logger.info("========== Production Complete ==========")
 
     except Exception as e:
+        name = utils.get_system_data(system_dir)["name"]
         logger.error(f"Failed production for {name}: {e}")
         logger.error(traceback.format_exc())
 
@@ -151,43 +139,49 @@ def main():
     parser = argparse.ArgumentParser(
         description="Process a CSV file to mutate and merge chains in PDB files.",
     )
-    parser.add_argument("--input_dir", help="Directory containing energy minimized PDB files to equilibrate", required=True)
-    parser.add_argument("--output_dir", help="Directory to save equilibrated systems", required=True)
-    parser.add_argument("--mdconfig", help="Path to the MD configuration YAML file.", required=True)
+
+    parser.add_argument(
+        "--system_dir",
+        help="Directory containing all necessary system files",
+        required=True,
+    )
+    parser.add_argument(
+        "--output_dir",
+        help="Output directory",
+        required=True,
+    )
+    parser.add_argument(
+        "--mdconfig",
+        help="Path to the MD configuration YAML file.",
+        required=True,
+    )
     args = parser.parse_args()
 
     config = utils.load_md_config(args.mdconfig)
 
-    input_dirs = [
-        os.path.join(args.input_dir, d)
-        for d in os.listdir(args.input_dir)
-        if os.path.isdir(os.path.join(args.input_dir, d))
-    ]
-    if not input_dirs:
-        raise FileNotFoundError(f"No directories found in {args.input_dir}")
+    if not os.path.exists(args.system_dir):
+        raise FileNotFoundError(f"Input directory not found: {args.system_dir}")
 
-    for input_subdir in input_dirs:
-        name = os.path.basename(input_subdir)
-        if not os.path.exists(os.path.join(input_subdir, f"{name}.log")):
-            logger.warning(f"Skipping {name}: Missing log file in {input_subdir}")
-            continue
-        utils.copy_complex_files(name, input_subdir, os.path.join(args.output_dir, name))
-        required_files = [f"{name}.pdb", f"{name}.pkl", f"{name}.chk", f"{name}.log"]
-        missing_files = [
-            f for f in required_files
-            if not os.path.exists(os.path.join(input_subdir, f))
-        ]
-        found_files = [
-            f for f in required_files
-            if os.path.exists(os.path.join(input_subdir, f))
-        ]
-        if missing_files:
-            logger.warning(
-                f"Skipping {name}: Missing required files in {input_subdir}: {', '.join(missing_files)}"
-            )
-            logger.info(f"Found files: {', '.join(found_files)}")
-            continue
-        production(name, input_subdir, args.output_dir, config)
+    utils.copy_system_files(
+        args.system_dir,
+        args.output_dir,
+    )
+
+    if (
+        not utils.log_file_present(args.system_dir)
+        or not utils.system_data_present(args.system_dir)
+        or not utils.pdb_present(args.system_dir, pdb_type=PDBType.AFTER_NPT)
+        or not utils.checkpoint_present(
+            args.system_dir,
+            checkpoint_type=CheckpointType.AFTER_EQUILIBRATION,
+        )
+    ):
+        logger.warning(
+            "Skipping, since missing required files!",
+        )
+        return
+
+    production(args.output_dir, config)
 
     logger.info("Production complete.")
 

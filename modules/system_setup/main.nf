@@ -1,7 +1,3 @@
-/* * 1. No changes needed here. 
- * Inline scripts are automatically safe because they are 
- * written into the .command.sh wrapper which is mounted by default.
- */
 process split_input_csv {
     conda params.conda_env
     container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
@@ -18,7 +14,7 @@ process split_input_csv {
     mkdir -p split_csvs
     python3 - <<'PY'
 import csv, os
-CHUNK_SIZE = ${params.calculation_batch_size}
+CHUNK_SIZE = 1
 total_rows = 0
 with open("${input_csv}", newline='') as infile:
     reader = csv.reader(infile)
@@ -110,43 +106,32 @@ PY
     """
 }
 
-/* * 3. REFACTORED PROCESS
- * Now accepts staged PDB files alongside the rewritten CSV.
- */
 process system_setup {
     conda params.conda_env
     container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
                  workflow.containerEngine == 'docker' ? params.docker_container :
                  null }"
 
-    /* label 'process_medium' commented out to make sure the chk is built w CUDA*/
-    label 'process_long'
+    label 'process_medium'
     label 'process_gpu'
 
     input:
-        path input_csv
+        tuple val(run_id), path(input_csv)
         path py_script
         path md_config
-        path pdb_files  // Staged PDB files - Nextflow handles binding
+        path pdb_files
 
     output:
-        path "complexes/*" 
+        tuple val(run_id), path("systems/*")
 
     script:
         """
-        which python
-        mkdir -p complexes
-        
-        # The CSV now references local staged PDB files.
-        # Nextflow ensures all 'pdb_files' are present in the working directory.
-        python3 ${py_script} --csv_file ${input_csv} --output_dir complexes --mdconfig ${md_config}
+        mkdir -p systems
+
+        python3 ${py_script} --csv_file ${input_csv} --output_dir systems --mdconfig ${md_config}
         """
 }
 
-/*
- * 4. Stage and rename PDB files to match the rewritten CSV.
- * Takes already-staged PDB files and renames them to match expected names.
- */
 process stage_pdb_files {
     conda params.conda_env
     container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
@@ -168,14 +153,11 @@ workflow SYSTEM_SETUP {
     main:
         input_csv = file(params.input_csv)
         
-        // Split the CSV into chunks
         split_csvs = split_input_csv(input_csv).flatten()
         
-        // Prepare PDB inputs: rewrite CSV with local filenames and extract PDB paths
         prepared = prepare_pdb_inputs(split_csvs)
+        csv_with_id = prepared.csv.map { csv -> tuple(UUID.randomUUID().toString(), csv) }
         
-        // Parse the pdb_paths.txt to create channel of (file, staged_name) tuples
-        // Nextflow will stage the original files automatically when they're file() objects
         pdb_tuples = prepared.pdb_list
             .splitText()
             .map { line ->
@@ -188,18 +170,21 @@ workflow SYSTEM_SETUP {
             }
             .filter { it != null }
         
-        // Stage and rename each PDB file
         staged_pdbs = stage_pdb_files(pdb_tuples).collect()
         
-        // Create a file object for the resource script
         min_energy_script = file("${moduleDir}/resources/minimize_energy.py")
         
-        // Create a file object for the MD config
         md_config = file("${projectDir}/conf/md.yaml")
 
-        // Pass the rewritten CSV, script, md config, and staged PDB files to the process
-        system_setup(prepared.csv, min_energy_script, md_config, staged_pdbs)
+
+        system_setup(csv_with_id, min_energy_script, md_config, staged_pdbs)
+        systems = system_setup.out.flatMap{ id, dirs ->
+            dirs.collect { dir ->
+                tuple(id, dirs.size(), dir)
+            }
+        }
+        
 
     emit:
-        system_setup.out 
+        systems
 }
