@@ -114,7 +114,6 @@ process system_setup {
 
     label 'process_medium'
     label 'process_gpu'
-
     input:
         tuple val(run_id), path(input_csv)
         path py_script
