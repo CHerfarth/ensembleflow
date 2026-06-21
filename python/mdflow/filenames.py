@@ -1,8 +1,18 @@
 from enum import Enum
 
+# --- Used during simulation ---
 SYSTEM_DATA = "system_data.pkl"
 LOG = "log.log"
 TRAJECTORY_STATS = "stats.csv"
+
+# --- Used for grouping after simulation ---
+PDB_FOLDER = "pdbs"
+TRAJ_FOLDER = "trajectories"
+CHECK_FOLDER = "checkpoints"
+STATS_FOLDER = "stats"
+LOG_FOLDER = "logs"
+DATA_FOLDER = "system_data"
+OTHER_FOLDER = "other"
 
 
 class PDBType(Enum):

@@ -10,6 +10,13 @@ from mdflow.filenames import (
     LOG,
     SYSTEM_DATA,
     TRAJECTORY_STATS,
+    PDB_FOLDER,
+    TRAJ_FOLDER,
+    CHECK_FOLDER,
+    STATS_FOLDER,
+    LOG_FOLDER,
+    DATA_FOLDER,
+    OTHER_FOLDER,
     CheckpointType,
     PDBType,
     TrajectoryType,
@@ -24,23 +31,21 @@ def build_routing_table():
     """Map known source filenames to their (subdir, output_name) within a traj dir."""
     routing = {}
 
-    # PDBs are numbered by process order. This relies on the definition order of
-    # PDBType in mdflow.filenames (original=0, ..., after_npt=7, dry_prod=8).
     for idx, pdb_type in enumerate(PDBType):
-        routing[pdb_type.filename()] = ("pdbs", f"{idx}_{pdb_type.value}.pdb")
+        routing[pdb_type.filename()] = (PDB_FOLDER, f"{idx}_{pdb_type.value}.pdb")
 
     for traj_type in TrajectoryType:
-        routing[traj_type.filename()] = ("dcd", traj_type.filename())
+        routing[traj_type.filename()] = (TRAJ_FOLDER, traj_type.filename())
 
     for checkpoint_type in CheckpointType:
         routing[checkpoint_type.filename()] = (
-            "checkpoints",
+            CHECK_FOLDER,
             checkpoint_type.filename(),
         )
 
-    routing[TRAJECTORY_STATS] = ("stats", TRAJECTORY_STATS)
-    routing[LOG] = ("logs", LOG)
-    routing[SYSTEM_DATA] = ("system_data", SYSTEM_DATA)
+    routing[TRAJECTORY_STATS] = (STATS_FOLDER, TRAJECTORY_STATS)
+    routing[LOG] = (LOG_FOLDER, LOG)
+    routing[SYSTEM_DATA] = (DATA_FOLDER, SYSTEM_DATA)
 
     return routing
 
@@ -79,7 +84,7 @@ def main():
         raise FileNotFoundError(f"Input directory not found: {args.system_dir}")
 
     name = get_name(args.system_dir)
-    traj_root = os.path.join(args.output_dir, name, f"traj_{args.traj_number}")
+    traj_root = os.path.join(args.output_dir, name, f"trajectory_{args.traj_number}")
     routing = build_routing_table()
 
     for entry in os.listdir(args.system_dir):
@@ -90,7 +95,7 @@ def main():
         if entry in routing:
             subdir, out_name = routing[entry]
         else:
-            subdir, out_name = "other", entry
+            subdir, out_name = OTHER_FOLDER, entry
 
         copy_file(src_path, traj_root, subdir, out_name)
 
