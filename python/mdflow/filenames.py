@@ -14,7 +14,7 @@ class PDBType(Enum):
     ENERGY_MINIMIZED = "energy_minimized"
     AFTER_NVT = "after_nvt"
     AFTER_NPT = "after_npt"
-    DRY_PROD="dry_prod"
+    DRY_PROD = "dry_prod"
 
     def filename(self):
         return self.value + ".pdb"
