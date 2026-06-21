@@ -10,7 +10,6 @@ import openmm
 from mdflow import utils
 from mdflow.filenames import CheckpointType, PDBType, TrajectoryType
 
-
 logger = logging.getLogger(__name__)
 
 
@@ -124,16 +123,18 @@ def production(system_dir, config):
         )
         simulation.saveCheckpoint(checkpoint_filepath)
 
-
-        #save dry pdb 
+        # save dry pdb
 
         final_positions = simulation.context.getState(getPositions=True).getPositions()
 
         heavy_atom_set = set(heavy_atoms)
-        to_delete = [atom for atom in simulation.topology.atoms() if atom.index not in heavy_atom_set]        
+        to_delete = [
+            atom
+            for atom in simulation.topology.atoms()
+            if atom.index not in heavy_atom_set
+        ]
         modeller = openmm.app.Modeller(simulation.topology, final_positions)
-        modeller.delete(to_delete)        
-        
+        modeller.delete(to_delete)
 
         utils.write_to_pdb_file(
             system_dir=system_dir,

@@ -7,16 +7,16 @@ import sys
 
 from mdflow import utils
 from mdflow.filenames import (
-    LOG,
-    SYSTEM_DATA,
-    TRAJECTORY_STATS,
-    PDB_FOLDER,
-    TRAJ_FOLDER,
     CHECK_FOLDER,
-    STATS_FOLDER,
-    LOG_FOLDER,
     DATA_FOLDER,
+    LOG,
+    LOG_FOLDER,
     OTHER_FOLDER,
+    PDB_FOLDER,
+    STATS_FOLDER,
+    SYSTEM_DATA,
+    TRAJ_FOLDER,
+    TRAJECTORY_STATS,
     CheckpointType,
     PDBType,
     TrajectoryType,
