@@ -32,7 +32,7 @@ def build_routing_table():
     routing = {}
 
     for idx, pdb_type in enumerate(PDBType):
-        routing[pdb_type.filename()] = (PDB_FOLDER, f"{idx}_{pdb_type.value}.pdb")
+        routing[pdb_type.filename()] = (PDB_FOLDER, f"{idx:02d}_{pdb_type.value}.pdb")
 
     for traj_type in TrajectoryType:
         routing[traj_type.filename()] = (TRAJ_FOLDER, traj_type.filename())
@@ -50,8 +50,8 @@ def build_routing_table():
     return routing
 
 
-def copy_file(src_path, system_root, subdir, out_name):
-    dest_dir = os.path.join(system_root, subdir)
+def copy_file(src_path, traj_root, subdir, out_name):
+    dest_dir = os.path.join(traj_root, subdir)
     os.makedirs(dest_dir, exist_ok=True)
     dest_path = os.path.join(dest_dir, out_name)
     shutil.copy2(src_path, dest_path)
