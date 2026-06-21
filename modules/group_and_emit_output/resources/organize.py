@@ -20,31 +20,27 @@ def get_name(system_dir):
     return utils.get_system_data(system_dir)["name"]
 
 
-def build_routing_table(traj_number):
-    """Map known source filenames to their (subdir, output_name)."""
+def build_routing_table():
+    """Map known source filenames to their (subdir, output_name) within a traj dir."""
     routing = {}
 
-    for pdb_type in PDBType:
-        routing[pdb_type.filename()] = (
-            os.path.join("pdbs", pdb_type.value),
-            f"{pdb_type.value}_{traj_number}.pdb",
-        )
+    # PDBs are numbered by process order. This relies on the definition order of
+    # PDBType in mdflow.filenames (original=0, ..., after_npt=7, dry_prod=8).
+    for idx, pdb_type in enumerate(PDBType):
+        routing[pdb_type.filename()] = ("pdbs", f"{idx}_{pdb_type.value}.pdb")
 
     for traj_type in TrajectoryType:
-        routing[traj_type.filename()] = (
-            os.path.join("trajectories", traj_type.value),
-            f"{traj_type.value}_{traj_number}.dcd",
-        )
+        routing[traj_type.filename()] = ("dcd", traj_type.filename())
 
     for checkpoint_type in CheckpointType:
         routing[checkpoint_type.filename()] = (
-            os.path.join("checkpoints", checkpoint_type.value),
-            f"{checkpoint_type.value}_{traj_number}.chk",
+            "checkpoints",
+            checkpoint_type.filename(),
         )
 
-    routing[TRAJECTORY_STATS] = ("stats", f"stats_{traj_number}.csv")
-    routing[LOG] = ("logs", f"log_{traj_number}.log")
-    routing[SYSTEM_DATA] = ("system_data", f"system_data_{traj_number}.pkl")
+    routing[TRAJECTORY_STATS] = ("stats", TRAJECTORY_STATS)
+    routing[LOG] = ("logs", LOG)
+    routing[SYSTEM_DATA] = ("system_data", SYSTEM_DATA)
 
     return routing
 
@@ -83,8 +79,8 @@ def main():
         raise FileNotFoundError(f"Input directory not found: {args.system_dir}")
 
     name = get_name(args.system_dir)
-    system_root = os.path.join(args.output_dir, name)
-    routing = build_routing_table(args.traj_number)
+    traj_root = os.path.join(args.output_dir, name, f"traj_{args.traj_number}")
+    routing = build_routing_table()
 
     for entry in os.listdir(args.system_dir):
         src_path = os.path.join(args.system_dir, entry)
@@ -94,10 +90,9 @@ def main():
         if entry in routing:
             subdir, out_name = routing[entry]
         else:
-            stem, ext = os.path.splitext(entry)
-            subdir, out_name = "other", f"{stem}_{args.traj_number}{ext}"
+            subdir, out_name = "other", entry
 
-        copy_file(src_path, system_root, subdir, out_name)
+        copy_file(src_path, traj_root, subdir, out_name)
 
 
 if __name__ == "__main__":
