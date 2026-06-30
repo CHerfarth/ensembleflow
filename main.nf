@@ -1,7 +1,7 @@
 include { SYSTEM_SETUP } from './modules/system_setup/main.nf'
 include { EQUILIBRATE } from './modules/equilibration/main.nf'
 include { RUN_PRODUCTION } from './modules/production/main.nf'
-include { ANALYSE } from './modules/analysis/main.nf'
+// include { ANALYSE } from './modules/analysis/main.nf'
 include { COLLECT_AND_EMIT } from './modules/group_and_emit_output/main.nf'
 
 
@@ -16,14 +16,15 @@ workflow {
         system_setup = SYSTEM_SETUP()
         equilibrated = EQUILIBRATE(system_setup)
         produced = RUN_PRODUCTION(equilibrated)
-        analyzed = ANALYSE(produced)
-        done = COLLECT_AND_EMIT(analyzed)
+        //analyzed = ANALYSE(produced)
+        //done = COLLECT_AND_EMIT(analyzed)
+        done = COLLECT_AND_EMIT(produced)
 
-    publish:
-        done = done 
-}
+//     publish:
+//         done = done 
+// }
 
-output {
-    done {
-    }
+// output {
+//     done {
+//     }
 }
