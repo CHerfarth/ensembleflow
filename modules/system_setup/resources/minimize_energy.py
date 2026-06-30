@@ -246,12 +246,21 @@ def create_system_copies(output_dir, temp_system_dir, config):
     system_data = utils.get_system_data(system_dir=temp_system_dir)
     base_name = system_data["name"]
 
+    system_dir = os.path.join(output_dir, base_name)
+    shutil.move(temp_system_dir, system_dir)
     for i in range(num_trajs):
-        name = base_name + f"_traj_{i}"
-        traj_dir = os.path.join(output_dir, name)
-        shutil.copytree(temp_system_dir, traj_dir, dirs_exist_ok=True)
+        traj_dir = os.path.join(output_dir, base_name + f"_traj_{i}")
+        os.makedirs(traj_dir, exist_ok=True)
+        traj_data = dict(system_data)
+        traj_data["traj_index"] = i #embed the traj index inside so that it survives organize.py (deterministic numbering based on the original index)
+        utils.dump_system_data(system_dir=traj_dir, system_data=traj_data)
 
-    shutil.rmtree(temp_system_dir)
+    # for i in range(num_trajs):
+    #     name = base_name + f"_traj_{i}"
+    #     traj_dir = os.path.join(output_dir, name)
+    #     shutil.copytree(temp_system_dir, traj_dir, dirs_exist_ok=True)
+ 
+    # shutil.rmtree(temp_system_dir)
 
 
 def main():
