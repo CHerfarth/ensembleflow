@@ -10,20 +10,23 @@ import openmm
 from mdflow import utils
 from mdflow.filenames import CheckpointType, PDBType, TrajectoryType
 
+
 logger = logging.getLogger(__name__)
 
 
-def production(system_dir, config):
-    """ """
+def production(run_dir, config):
+    """Runs production MD. run_dir contains all necessary files
+    (copied from equilibration) and receives all production outputs."""
+
     prod_cfg = config["production"]
     shared_cfg = config["shared"]
 
-    file_handler = utils.add_system_specific_logger(logger, system_dir)
+    file_handler = utils.add_system_specific_logger(logger, run_dir)
 
     try:
         logger.info("========== Starting Production ==========")
 
-        pdb = utils.get_from_pdbfile(system_dir, PDBType.AFTER_NPT)
+        pdb = utils.get_from_pdbfile(run_dir, PDBType.AFTER_NPT)
 
         simulation, system, integrator = utils.simulation_startup(
             pdb.topology,
@@ -36,7 +39,7 @@ def production(system_dir, config):
         )
 
         checkpoint_filepath = utils.get_checkpoint_filepath(
-            system_dir,
+            run_dir,
             CheckpointType.AFTER_EQUILIBRATION,
         )
         simulation.loadCheckpoint(checkpoint_filepath)
@@ -69,11 +72,8 @@ def production(system_dir, config):
         simulation.reporters.clear()
         simulation.context.reinitialize(preserveState=True)
 
-        traj_filepath = utils.get_trajectory_filepath(
-            system_dir,
-            TrajectoryType.PRODUCTION,
-        )
-        stats_filepath = utils.get_trajectory_stats_filepath(system_dir)
+        traj_filepath = utils.get_trajectory_filepath(run_dir, TrajectoryType.PRODUCTION)
+        stats_filepath = utils.get_trajectory_stats_filepath(run_dir)
 
         simulation.reporters.append(
             openmm.app.StateDataReporter(
@@ -117,27 +117,18 @@ def production(system_dir, config):
         simulation.currentStep = 0
         simulation.step(total_steps)
 
-        checkpoint_filepath = utils.get_checkpoint_filepath(
-            system_dir,
-            CheckpointType.AFTER_PRODUCTION,
-        )
+        checkpoint_filepath = utils.get_checkpoint_filepath(run_dir, CheckpointType.AFTER_PRODUCTION)
         simulation.saveCheckpoint(checkpoint_filepath)
-
-        # save dry pdb
 
         final_positions = simulation.context.getState(getPositions=True).getPositions()
 
         heavy_atom_set = set(heavy_atoms)
-        to_delete = [
-            atom
-            for atom in simulation.topology.atoms()
-            if atom.index not in heavy_atom_set
-        ]
+        to_delete = [atom for atom in simulation.topology.atoms() if atom.index not in heavy_atom_set]
         modeller = openmm.app.Modeller(simulation.topology, final_positions)
         modeller.delete(to_delete)
 
         utils.write_to_pdb_file(
-            system_dir=system_dir,
+            system_dir=run_dir,
             pdb_type=PDBType.DRY_PROD,
             topology=modeller.topology,
             positions=modeller.positions,
@@ -146,7 +137,7 @@ def production(system_dir, config):
         logger.info("========== Production Complete ==========")
 
     except Exception as e:
-        name = utils.get_system_data(system_dir)["name"]
+        name = utils.get_system_data(run_dir)["name"]
         logger.error(f"Failed production for {name}: {e}")
         logger.error(traceback.format_exc())
 
@@ -162,12 +153,12 @@ def main():
 
     parser.add_argument(
         "--system_dir",
-        help="Directory containing all necessary system files",
+        help="Directory containing all necessary equilibration outputs",
         required=True,
     )
     parser.add_argument(
         "--output_dir",
-        help="Output directory",
+        help="Output directory for production results",
         required=True,
     )
     parser.add_argument(
@@ -182,14 +173,8 @@ def main():
     if not os.path.exists(args.system_dir):
         raise FileNotFoundError(f"Input directory not found: {args.system_dir}")
 
-    utils.copy_system_files(
-        args.system_dir,
-        args.output_dir,
-    )
-
     if (
-        not utils.log_file_present(args.system_dir)
-        or not utils.system_data_present(args.system_dir)
+        not utils.system_data_present(args.system_dir)
         or not utils.pdb_present(args.system_dir, pdb_type=PDBType.AFTER_NPT)
         or not utils.checkpoint_present(
             args.system_dir,
@@ -200,6 +185,11 @@ def main():
             "Skipping, since missing required files!",
         )
         return
+
+    os.makedirs(args.output_dir, exist_ok=True)
+    utils.copy_system_files(args.system_dir, args.output_dir)
+    traj_data = dict(utils.get_system_data(args.system_dir))
+    utils.dump_system_data(args.output_dir, traj_data)
 
     production(args.output_dir, config)
 
