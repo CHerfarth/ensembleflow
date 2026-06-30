@@ -8,18 +8,23 @@ process equilibrate_systems {
     label 'process_gpu'
     
     input:
-        tuple val(id), val(size), path(system_dir) 
+        //tuple val(id), val(size), path(system_dir) 
+       // tuple val(id), val(size), path(system_dir), val(traj_name)
+        tuple val(id), val(size), path(system_dir), val(traj_name), val(traj_index)
         path py_script
         path md_config
 
     output: 
-        tuple val(id), val(size), path("equilibration_out/") 
+        //tuple val(id), val(size), path("equilibration_out/") 
+        tuple val(id), val(size), path("${traj_name}/")
 
     script:
         """
-        mkdir -p equilibration_out
-        python3 ${py_script} --system_dir ${system_dir} --output_dir equilibration_out --mdconfig ${md_config}
+        mkdir -p ${traj_name}
+        python3 ${py_script} --system_dir ${system_dir} --output_dir ${traj_name} --traj_index ${traj_index} --mdconfig ${md_config}
         """
+        //mkdir -p equilibration_out 
+        //python3 ${py_script} --system_dir ${system_dir} --output_dir equilibration_out --mdconfig ${md_config}
 }
 
 workflow EQUILIBRATE {
@@ -39,4 +44,4 @@ workflow EQUILIBRATE {
 
     emit:
         equilibrate_systems.out
-}
+} 
