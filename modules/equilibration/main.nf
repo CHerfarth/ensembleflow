@@ -8,21 +8,16 @@ process equilibrate_systems {
     label 'process_gpu'
     
     input:
-        //tuple val(id), val(size), path(system_dir) 
-       // tuple val(id), val(size), path(system_dir), val(traj_name)
-        tuple val(id), path(system_dir), val(traj_index)
-        //tuple val(id), val(size), path(system_dir), val(traj_name), val(traj_index)
+        tuple val(meta), path(system_dir)
         path py_script
         path md_config
 
     output: 
-        //tuple val(id), val(size), path("equilibration_out/") 
-        //tuple val(id), val(size), path("${traj_name}/")
-        tuple val(id), val(traj_index), path("equil_out/")
+        tuple val(meta), path("equil_out/")
     script:
         """
         mkdir -p equil_out
-        python3 ${py_script} --system_dir ${system_dir} --output_dir equil_out --traj_index ${traj_index} --mdconfig ${md_config}
+        python3 ${py_script} --system_dir ${system_dir} --output_dir equil_out --traj_index ${meta.traj_index} --mdconfig ${md_config}
         """
 }
 

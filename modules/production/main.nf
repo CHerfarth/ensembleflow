@@ -8,12 +8,12 @@ process production {
     label 'process_gpu'
     publishDir "${params.outdir}/systems", mode: 'copy', saveAs: { fn -> fn.replaceFirst(/^production_out\//, '') }
     input:
-        tuple val(id), val(traj_index), path(system_dir)
+        tuple val(meta), path(system_dir)
         path py_script
         path md_config
 
     output: 
-        tuple val(id), val(traj_index), path("production_out/*/*")
+        tuple val(meta), path("production_out/*/*")
 
     script:
         """
@@ -24,7 +24,7 @@ process production {
 
 workflow RUN_PRODUCTION {
     take:
-        equilibrated_systems // Channel of id, size, system dir
+        equilibrated_systems // Channel (list of tuples) of id, size, traj_index, system dir
 
     main:
         // Define the script location relative to the module file

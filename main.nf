@@ -20,7 +20,8 @@ workflow {
 
         replicated = system_setup.flatMap { id, sys_dir ->
             (0..<n_trajectories).collect { traj_index ->
-                tuple(id, sys_dir, traj_index)
+                def meta = [id: "${id}_traj_${traj_index}", traj_index: traj_index]
+                tuple(meta, sys_dir)
             }
         }
 
