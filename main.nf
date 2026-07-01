@@ -2,7 +2,7 @@ include { SYSTEM_SETUP } from './modules/system_setup/main.nf'
 include { EQUILIBRATE } from './modules/equilibration/main.nf'
 include { RUN_PRODUCTION } from './modules/production/main.nf'
 // include { ANALYSE } from './modules/analysis/main.nf'
-include { COLLECT_AND_EMIT } from './modules/group_and_emit_output/main.nf'
+//include { COLLECT_AND_EMIT } from './modules/group_and_emit_output/main.nf'
 
 
 workflow {
@@ -14,11 +14,21 @@ workflow {
         }
 
         system_setup = SYSTEM_SETUP()
-        equilibrated = EQUILIBRATE(system_setup)
+        
+        md_config = new org.yaml.snakeyaml.Yaml().load(file("${projectDir}/conf/md.yaml").text)
+        n_trajectories = md_config["system_setup"]["trajs_per_systems"] as Integer
+
+        replicated = system_setup.flatMap { id, sys_dir ->
+            (0..<n_trajectories).collect { traj_index ->
+                tuple(id, sys_dir, traj_index)
+            }
+        }
+
+        equilibrated = EQUILIBRATE(replicated)
         produced = RUN_PRODUCTION(equilibrated)
         //analyzed = ANALYSE(produced)
         //done = COLLECT_AND_EMIT(analyzed)
-        done = COLLECT_AND_EMIT(produced)
+        //done = COLLECT_AND_EMIT(produced)
 
 //     publish:
 //         done = done 
