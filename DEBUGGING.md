@@ -56,3 +56,5 @@ after removing duplicates -> 4.7G + ENSURING TRANSFER OF PKL (required for equil
 
 - RESUME doesn't resume properly 
 - Publish per complex 
+
+- The id used for the complex is dependent on the order of the complex in the csv, it uses the position rather than the complex name as an identifier which is a weakness. meta.id that uses the name of the complex would be a stronger approach. 
