@@ -14,5 +14,4 @@ nextflow run main.nf -profile singularity -c conf/kaust.config \
   --singularity_container /ibex/user/civekfk/mdflow2/envs/env.sif \
   --input_csv example/input/input.csv \
   --input_dir example/input/pdbs/ \
-  
-  -resume scruffy_lumiere
+  -resume 

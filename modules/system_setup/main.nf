@@ -114,8 +114,7 @@ process system_setup {
 
     label 'process_medium'
     label 'process_gpu'
-    publishDir "${params.outdir}/systems", mode: 'copy', saveAs: { fn -> fn.contains('_traj_') ? null : fn.replaceFirst(/^systems\/([^\/]+)/, '$1/$1_shared') }
-
+    publishDir "${params.outdir}/systems", mode: 'copy', saveAs: { fn -> fn.replaceFirst(/^systems\/([^\/]+)/, '$1/$1_shared') }
     input:
         tuple val(run_id), path(input_csv), path(pdb_files)
         path py_script
@@ -177,20 +176,11 @@ workflow SYSTEM_SETUP {
             csv_with_id.join(stage_pdb_files(pdb_tuples)),
             min_energy_script,
             md_config
-        )
-        systems = system_setup.out.flatMap { id, dirs ->
-            def system_dirs = dirs.findAll { !it.name.contains('_traj_') }
-            def traj_dirs   = dirs.findAll {  it.name.contains('_traj_') }
-            system_dirs.collectMany { sys_dir ->
-                def my_trajs = traj_dirs.findAll { it.name.startsWith(sys_dir.name + '_traj_') }
-                my_trajs.collect { traj_dir ->
-                    def traj_index = (traj_dir.name =~ /_traj_(\d+)$/)[0][1] as Integer
-                    tuple(id, my_trajs.size(), sys_dir, traj_dir.name, traj_index)
-                }
-            }
-        }
-        
+        )        
 
     emit:
-        systems
+        system_setup.out.map { id, dirs ->
+            def sys_dir = (dirs instanceof List) ? dirs[0] : dirs
+            tuple(id, sys_dir)
+        }
 }

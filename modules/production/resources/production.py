@@ -186,12 +186,15 @@ def main():
         )
         return
 
-    os.makedirs(args.output_dir, exist_ok=True)
-    utils.copy_system_files(args.system_dir, args.output_dir)
-    traj_data = dict(utils.get_system_data(args.system_dir))
-    utils.dump_system_data(args.output_dir, traj_data)
+    system_data = utils.get_system_data(args.system_dir)
+    name = system_data["name"]
+    traj_index = system_data["traj_index"]
+    run_dir = os.path.join(args.output_dir, name, f"{name}_{traj_index}")
+    os.makedirs(run_dir, exist_ok=True)
+    utils.copy_system_files(args.system_dir, run_dir)
+    utils.dump_system_data(run_dir, dict(system_data))
 
-    production(args.output_dir, config)
+    production(run_dir, config)
 
     logger.info("Production complete.")
 

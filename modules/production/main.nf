@@ -6,14 +6,14 @@ process production {
     
     label 'process_long'
     label 'process_gpu'
-
+    publishDir "${params.outdir}/systems", mode: 'copy', saveAs: { fn -> fn.replaceFirst(/^production_out\//, '') }
     input:
-        tuple val(id), val(size), path(system_dir) 
+        tuple val(id), val(traj_index), path(system_dir)
         path py_script
         path md_config
 
     output: 
-        tuple val(id), val(size), path("production_out/") 
+        tuple val(id), val(traj_index), path("production_out/*/*")
 
     script:
         """
