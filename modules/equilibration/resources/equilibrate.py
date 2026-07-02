@@ -201,14 +201,14 @@ def npt_with_restraints(
     system.removeForce(system.getNumForces() - 1)
 
 
-def equilibrate(system_dir, config):
+def equilibrate(system_dir, output_dir, config):
     """
     Sets up logging and runs NVT + NPT equilibration.
+    Reads inputs from system_dir, writes outputs to output_dir.
     """
     shared_cfg = config["shared"]
 
-    file_handler = utils.add_system_specific_logger(logger, system_dir)
-    shared_cfg = config["shared"]
+    file_handler = utils.add_system_specific_logger(logger, output_dir)
 
     try:
         logger.info("========== Starting Equilibration ==========")
@@ -247,7 +247,7 @@ def equilibrate(system_dir, config):
             system=system,
             topology=pdb.topology,
             config=config,
-            dcd_path=utils.get_trajectory_filepath(system_dir, TrajectoryType.NVT),
+            dcd_path=utils.get_trajectory_filepath(output_dir, TrajectoryType.NVT),
         )
         nvt_positions = simulation.context.getState(getPositions=True).getPositions()
         utils.log_coordinate_stats(
@@ -256,7 +256,7 @@ def equilibrate(system_dir, config):
             logger,
         )
         utils.write_to_pdb_file(
-            system_dir=system_dir,
+            system_dir=output_dir,
             pdb_type=PDBType.AFTER_NVT,
             topology=simulation.topology,
             positions=nvt_positions,
@@ -270,7 +270,7 @@ def equilibrate(system_dir, config):
             restraint_force=restraint_force,
             config=config,
             heavy_atoms=heavy_atoms,
-            dcd_path=utils.get_trajectory_filepath(system_dir, TrajectoryType.NPT),
+            dcd_path=utils.get_trajectory_filepath(output_dir, TrajectoryType.NPT),
         )
         npt_positions = simulation.context.getState(getPositions=True).getPositions()
         utils.log_coordinate_stats(
@@ -279,15 +279,15 @@ def equilibrate(system_dir, config):
             logger,
         )
         utils.write_to_pdb_file(
-            system_dir=system_dir,
+            system_dir=output_dir,
             pdb_type=PDBType.AFTER_NPT,
             topology=simulation.topology,
-            positions=nvt_positions,
+            positions=npt_positions,
         )
 
         logger.info("Saving equilibrated system...")
         checkpoint_filepath = utils.get_checkpoint_filepath(
-            system_dir,
+            output_dir,
             CheckpointType.AFTER_EQUILIBRATION,
         )
         simulation.saveCheckpoint(checkpoint_filepath)
@@ -321,6 +321,11 @@ def main():
         help="Path to the MD configuration YAML file.",
         required=True,
     )
+    parser.add_argument(
+        "--traj_index",
+        type=int,
+        required=True,
+    )
     args = parser.parse_args()
 
     config = utils.load_md_config(args.mdconfig)
@@ -328,14 +333,8 @@ def main():
     if not os.path.exists(args.system_dir):
         raise FileNotFoundError(f"Input directory not found: {args.system_dir}")
 
-    utils.copy_system_files(
-        args.system_dir,
-        args.output_dir,
-    )
-
     if (
-        not utils.log_file_present(args.system_dir)
-        or not utils.system_data_present(args.system_dir)
+        not utils.system_data_present(args.system_dir)
         or not utils.pdb_present(
             args.system_dir,
             pdb_type=PDBType.ENERGY_MINIMIZED,
@@ -345,12 +344,15 @@ def main():
             checkpoint_type=CheckpointType.AFTER_ENERGY_MINIMIZATION,
         )
     ):
-        logger.warning(
-            "Skipping, since missing required files!",
-        )
+        logger.warning("Skipping, since missing required files!")
         return
 
-    equilibrate(args.output_dir, config)
+    os.makedirs(args.output_dir, exist_ok=True)
+    traj_data = dict(utils.get_system_data(args.system_dir))
+    traj_data["traj_index"] = args.traj_index
+    utils.dump_system_data(args.output_dir, traj_data)
+
+    equilibrate(args.system_dir, args.output_dir, config)
 
     logger.info("Equilibration complete.")
 

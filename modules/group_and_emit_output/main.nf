@@ -2,26 +2,22 @@ process create_output_structure{
     conda params.conda_env
     container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
                  workflow.containerEngine == 'docker' ? params.docker_container : null }"
-
     label 'process_low'
+    publishDir "${params.outdir}", mode: params.publish_dir_mode
 
     input:
-        tuple val(key), path(system_dirs, stageAs: "system_dir_*")
+        path system_dir
         path organize_script
 
     output:
-        path("systems/*")
+        path("systems/*/*")
 
     script:
-        """
-        traj=1
-        for dir in ${system_dirs}; do
-            python3 ${organize_script} --system_dir \${dir} --output_dir systems --traj_number \${traj}
-            let traj+=1
-        done
-        """
-}
+    """
+    python3 ${organize_script} --system_dir ${system_dir} --output_dir systems
+    """
 
+}
 
 workflow COLLECT_AND_EMIT{
     take:
@@ -30,9 +26,11 @@ workflow COLLECT_AND_EMIT{
     main:
         organize_script = file("${moduleDir}/resources/organize.py")
 
-        grouped_systems = finished_systems.groupBy()
+        // Drop id and size, emit each traj dir individually
+        individual_dirs = finished_systems
+            .map { id, size, dir -> dir }
 
-        create_output_structure(grouped_systems, organize_script)
+        create_output_structure(individual_dirs, organize_script)
 
     emit:
         create_output_structure.out
