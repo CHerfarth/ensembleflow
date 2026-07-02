@@ -16,94 +16,64 @@ from mdflow.filenames import (
 )
 
 
-def get_name(system_dir):
-    return utils.get_system_data(system_dir)["name"]
-
-
-def build_routing_table(traj_number):
-    """Map known source filenames to their (subdir, output_name)."""
-    routing = {}
+def build_rename_table(name, traj_index):
+    """Map source filename -> output filename, all flat in the traj dir."""
+    suffix = f"{traj_index}_{name}"
+    table = {}
 
     for pdb_type in PDBType:
-        routing[pdb_type.filename()] = (
-            os.path.join("pdbs", pdb_type.value),
-            f"{pdb_type.value}_{traj_number}.pdb",
-        )
+        table[pdb_type.filename()] = f"{pdb_type.value}_{suffix}.pdb"
 
     for traj_type in TrajectoryType:
-        routing[traj_type.filename()] = (
-            os.path.join("trajectories", traj_type.value),
-            f"{traj_type.value}_{traj_number}.dcd",
-        )
+        table[traj_type.filename()] = f"{traj_type.value}_{suffix}.dcd"
 
     for checkpoint_type in CheckpointType:
-        routing[checkpoint_type.filename()] = (
-            os.path.join("checkpoints", checkpoint_type.value),
-            f"{checkpoint_type.value}_{traj_number}.chk",
-        )
+        table[checkpoint_type.filename()] = f"{checkpoint_type.value}_{suffix}.chk"
 
-    routing[TRAJECTORY_STATS] = ("stats", f"stats_{traj_number}.csv")
-    routing[LOG] = ("logs", f"log_{traj_number}.log")
-    routing[SYSTEM_DATA] = ("system_data", f"system_data_{traj_number}.pkl")
+    table[TRAJECTORY_STATS] = f"stats_{suffix}.csv"
+    table[LOG] = f"log_{suffix}.log"
+    table[SYSTEM_DATA] = f"system_data_{suffix}.pkl"
 
-    return routing
-
-
-def copy_file(src_path, system_root, subdir, out_name):
-    dest_dir = os.path.join(system_root, subdir)
-    os.makedirs(dest_dir, exist_ok=True)
-    dest_path = os.path.join(dest_dir, out_name)
-    shutil.copy2(src_path, dest_path)
-    logging.info("Copied %s -> %s", src_path, dest_path)
+    return table
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description="Organize a system's output files into a per-category "
-        "directory layout under output_dir/<name>/.",
-    )
-
-    parser.add_argument(
-        "--system_dir",
-        help="Directory containing all necessary system files",
-        required=True,
-    )
-    parser.add_argument(
-        "--output_dir",
-        help="Output directory",
-        required=True,
-    )
-    parser.add_argument(
-        "--traj_number",
-        required=True,
-    )
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--system_dir", required=True)
+    parser.add_argument("--output_dir", required=True)
     args = parser.parse_args()
 
     if not os.path.exists(args.system_dir):
         raise FileNotFoundError(f"Input directory not found: {args.system_dir}")
 
-    name = get_name(args.system_dir)
-    system_root = os.path.join(args.output_dir, name)
-    routing = build_routing_table(args.traj_number)
+    system_data = utils.get_system_data(args.system_dir)
+    name = system_data["name"]
+    traj_index = system_data["traj_index"]
+    suffix = f"{traj_index}_{name}"
+
+    traj_out_dir = os.path.join(args.output_dir, name, f"{name}_{traj_index}")
+    os.makedirs(traj_out_dir, exist_ok=True)
+
+    rename_table = build_rename_table(name, traj_index)
 
     for entry in os.listdir(args.system_dir):
         src_path = os.path.join(args.system_dir, entry)
         if not os.path.isfile(src_path):
             continue
 
-        if entry in routing:
-            subdir, out_name = routing[entry]
-        else:
+        out_name = rename_table.get(entry)
+        if out_name is None:
             stem, ext = os.path.splitext(entry)
-            subdir, out_name = "other", f"{stem}_{args.traj_number}{ext}"
+            out_name = f"{stem}_{suffix}{ext}"
 
-        copy_file(src_path, system_root, subdir, out_name)
+        dest_path = os.path.join(traj_out_dir, out_name)
+        shutil.move(src_path, dest_path)
+        logging.info("Moved %s -> %s", src_path, dest_path)
 
 
 if __name__ == "__main__":
     root_logger = logging.getLogger()
     root_logger.setLevel(logging.INFO)
-
     console_handler = logging.StreamHandler(sys.stdout)
     console_formatter = logging.Formatter("%(levelname)s: %(message)s")
     console_handler.setFormatter(console_formatter)

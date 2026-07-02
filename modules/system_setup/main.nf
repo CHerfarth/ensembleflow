@@ -57,11 +57,11 @@ process prepare_pdb_inputs {
                  workflow.containerEngine == 'docker' ? params.docker_container :
                  null }"
     input:
-        path input_csv
-    
+        tuple val(id), path(input_csv)
+
     output:
-        path "rewritten.csv", emit: csv
-        path "pdb_paths.txt", emit: pdb_list
+        tuple val(id), path("rewritten.csv"), emit: csv
+        tuple val(id), path("pdb_paths.txt"), emit: pdb_list
     
     script:
     """
@@ -114,11 +114,11 @@ process system_setup {
 
     label 'process_medium'
     label 'process_gpu'
+    publishDir "${params.outdir}/systems", mode: 'copy', saveAs: { fn -> fn.replaceFirst(/^systems\/([^\/]+)/, '$1/$1_shared') }
     input:
-        tuple val(run_id), path(input_csv)
+        tuple val(run_id), path(input_csv), path(pdb_files)
         path py_script
         path md_config
-        path pdb_files
 
     output:
         tuple val(run_id), path("systems/*")
@@ -137,11 +137,11 @@ process stage_pdb_files {
                  workflow.containerEngine == 'docker' ? params.docker_container :
                  null }"
     input:
-        tuple path(pdb_file), val(staged_name)
-    
+        tuple val(id), path(pdb_file), val(staged_name)
+
     output:
-        path "${staged_name}"
-    
+        tuple val(id), path("${staged_name}")
+
     script:
     """
     cp "${pdb_file}" "${staged_name}"
@@ -153,37 +153,34 @@ workflow SYSTEM_SETUP {
         input_csv = file(params.input_csv)
         
         split_csvs = split_input_csv(input_csv).flatten()
-        
+            .map { csv -> tuple(csv.name.replaceAll(/\.csv$/, ''), csv) }
+
         prepared = prepare_pdb_inputs(split_csvs)
-        csv_with_id = prepared.csv.map { csv -> tuple(UUID.randomUUID().toString(), csv) }
-        
+        csv_with_id = prepared.csv
+
         pdb_tuples = prepared.pdb_list
-            .splitText()
-            .map { line ->
-                def parts = line.trim().split('\t')
-                if (parts.size() == 2) {
-                    def original_path = parts[0]
-                    def staged_name = parts[1]
-                    tuple(file(original_path), staged_name)
-                }
+            .flatMap { id, pdb_list ->
+                pdb_list.readLines()
+                    .collect { line ->
+                        def parts = line.trim().split('\t')
+                        parts.size() == 2 ? tuple(id, file(parts[0]), parts[1]) : null
+                    }
+                    .findAll { it != null }
             }
-            .filter { it != null }
-        
-        staged_pdbs = stage_pdb_files(pdb_tuples).collect()
-        
+
         min_energy_script = file("${moduleDir}/resources/minimize_energy.py")
-        
+
         md_config = file("${projectDir}/conf/md.yaml")
 
-
-        system_setup(csv_with_id, min_energy_script, md_config, staged_pdbs)
-        systems = system_setup.out.flatMap{ id, dirs ->
-            dirs.collect { dir ->
-                tuple(id, dirs.size(), dir)
-            }
-        }
-        
+        system_setup(
+            csv_with_id.join(stage_pdb_files(pdb_tuples)),
+            min_energy_script,
+            md_config
+        )        
 
     emit:
-        systems
+        system_setup.out.map { id, dirs ->
+            def sys_dir = (dirs instanceof List) ? dirs[0] : dirs
+            tuple(id, sys_dir)
+        }
 }
