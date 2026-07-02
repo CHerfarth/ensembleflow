@@ -4,12 +4,11 @@ import logging
 import os
 import sys
 import traceback
-import shutil
 
 import numpy as np
 import openmm
 from mdflow import utils
-from mdflow.filenames import SYSTEM_DATA, CheckpointType, PDBType, TrajectoryType
+from mdflow.filenames import CheckpointType, PDBType, TrajectoryType
 from openmm.app import PDBFile, StateDataReporter
 
 logger = logging.getLogger(__name__)
