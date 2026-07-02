@@ -241,7 +241,6 @@ def process_pdb_row(row, output_base_dir, config):
         return temp_dir
 
 
-
 def main():
     parser = argparse.ArgumentParser(
         description="Process a CSV file to mutate and merge chains in PDB files.",

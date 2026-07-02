@@ -72,7 +72,9 @@ def production(run_dir, config):
         simulation.reporters.clear()
         simulation.context.reinitialize(preserveState=True)
 
-        traj_filepath = utils.get_trajectory_filepath(run_dir, TrajectoryType.PRODUCTION)
+        traj_filepath = utils.get_trajectory_filepath(
+            run_dir, TrajectoryType.PRODUCTION
+        )
         stats_filepath = utils.get_trajectory_stats_filepath(run_dir)
 
         simulation.reporters.append(
@@ -117,13 +119,19 @@ def production(run_dir, config):
         simulation.currentStep = 0
         simulation.step(total_steps)
 
-        checkpoint_filepath = utils.get_checkpoint_filepath(run_dir, CheckpointType.AFTER_PRODUCTION)
+        checkpoint_filepath = utils.get_checkpoint_filepath(
+            run_dir, CheckpointType.AFTER_PRODUCTION
+        )
         simulation.saveCheckpoint(checkpoint_filepath)
 
         final_positions = simulation.context.getState(getPositions=True).getPositions()
 
         heavy_atom_set = set(heavy_atoms)
-        to_delete = [atom for atom in simulation.topology.atoms() if atom.index not in heavy_atom_set]
+        to_delete = [
+            atom
+            for atom in simulation.topology.atoms()
+            if atom.index not in heavy_atom_set
+        ]
         modeller = openmm.app.Modeller(simulation.topology, final_positions)
         modeller.delete(to_delete)
 
