@@ -6,25 +6,25 @@ process production {
     
     label 'process_long'
     label 'process_gpu'
-    publishDir "${params.outdir}/systems", mode: 'copy', saveAs: { fn -> fn.replaceFirst(/^production_out\//, '') }
     input:
-        tuple val(meta), path(system_dir)
+        tuple val(meta), val(size), path('input/*')
         path py_script
         path md_config
 
     output: 
-        tuple val(meta), path("production_out/*/*")
+        tuple val(meta), val(size), path("production/*")
 
     script:
         """
-        mkdir -p production_out
-        python3 ${py_script} --system_dir ${system_dir} --output_dir production_out --mdconfig ${md_config}
+        mkdir -p production
+        echo "Starting production" >> production/log.log
+        python3 ${py_script} --system_dir input --output_dir production --mdconfig ${md_config}
         """
 }
 
 workflow RUN_PRODUCTION {
     take:
-        equilibrated_systems // Channel (list of tuples) of id, size, traj_index, system dir
+        equilibrated_systems // Channel  of id, size, system files 
 
     main:
         // Define the script location relative to the module file

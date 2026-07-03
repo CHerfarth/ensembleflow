@@ -20,22 +20,38 @@ workflow {
 
         replicated = system_setup.flatMap { id, sys_dir ->
             (0..<n_trajectories).collect { traj_index ->
-                def meta = [id: "${id}_traj_${traj_index}", traj_index: traj_index]
-                tuple(meta, sys_dir)
+                def meta = [id: "${id}_traj_${traj_index}", name: id, traj_index: traj_index]
+                tuple(meta, n_trajectories, sys_dir)
             }
         }
 
         equilibrated = EQUILIBRATE(replicated)
         produced = RUN_PRODUCTION(equilibrated)
+
+        collected = produced.map { meta, size, files -> 
+            def traj = [index: meta.traj_index, files: files]
+            tuple( meta.name, size, traj )}
+            .groupBy()
         //analyzed = ANALYSE(produced)
         //done = COLLECT_AND_EMIT(analyzed)
-        //done = COLLECT_AND_EMIT(produced)
 
-//     publish:
-//         done = done 
-// }
+     publish:
+        replicated = replicated 
+        equilibrated = equilibrated
+        produced = produced
+ }
 
-// output {
-//     done {
-//     }
+output {
+    replicated {
+        path { meta, size, files ->
+            files >> "${meta.name}/traj_${meta.traj_index}/" }
+    }
+    equilibrated {
+        path { meta, size, files ->
+            files >> "${meta.name}/traj_${meta.traj_index}/" }
+    }
+    produced {
+        path { meta, size, files ->
+            files >> "${meta.name}/traj_${meta.traj_index}/" }
+    }
 }

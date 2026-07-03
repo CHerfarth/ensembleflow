@@ -114,20 +114,20 @@ process system_setup {
 
     label 'process_medium'
     label 'process_gpu'
-    publishDir "${params.outdir}/systems", mode: 'copy', saveAs: { fn -> fn.replaceFirst(/^systems\/([^\/]+)/, '$1/$1_shared') }
     input:
         tuple val(run_id), path(input_csv), path(pdb_files)
         path py_script
         path md_config
 
     output:
-        tuple val(run_id), path("systems/*")
+        tuple env('SYSTEM_NAME'), path("system_setup/*")
 
     script:
         """
-        mkdir -p systems
+        mkdir -p system_setup
 
-        python3 ${py_script} --csv_file ${input_csv} --output_dir systems --mdconfig ${md_config}
+        python3 ${py_script} --csv_file ${input_csv} --output_dir system_setup --mdconfig ${md_config} --name_output SYSTEM_NAME
+        export SYSTEM_NAME=\$(cat SYSTEM_NAME)
         """
 }
 
@@ -179,8 +179,5 @@ workflow SYSTEM_SETUP {
         )        
 
     emit:
-        system_setup.out.map { id, dirs ->
-            def sys_dir = (dirs instanceof List) ? dirs[0] : dirs
-            tuple(id, sys_dir)
-        }
+        system_setup.out
 }
