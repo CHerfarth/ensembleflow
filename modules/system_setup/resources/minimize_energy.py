@@ -3,7 +3,6 @@ import argparse
 import csv
 import logging
 import os
-import shutil
 import sys
 import tempfile
 import traceback
@@ -31,7 +30,7 @@ def pr_relax(pdb_file, relaxed_pdb_path, config):
     start_pose = pose.clone()
     setup_cfg = config["system_setup"]
 
-    '''mm = MoveMap()
+    mm = MoveMap()
     mm.set_chi(True)
     mm.set_bb(True)
     mm.set_jump(False)
@@ -54,7 +53,7 @@ def pr_relax(pdb_file, relaxed_pdb_path, config):
         if pose.residue(resid).is_protein():
             b = start_pose.pdb_info().bfactor(resid, 1)
             for atom_id in range(1, pose.residue(resid).natoms() + 1):
-                pose.pdb_info().bfactor(resid, atom_id, b)'''
+                pose.pdb_info().bfactor(resid, atom_id, b)
 
     pose.dump_pdb(relaxed_pdb_path)
 
@@ -190,7 +189,7 @@ def process_pdb_row(row, output_dir, config):
         ).getPotentialEnergy()
         logger.info(f"Initial energy: {energy_initial}")
 
-        #simulation.minimizeEnergy(maxIterations=setup_cfg["minimization_steps"])
+        # simulation.minimizeEnergy(maxIterations=setup_cfg["minimization_steps"])
 
         energy_final = simulation.context.getState(getEnergy=True).getPotentialEnergy()
         logger.info(f"Minimized energy: {energy_final}")

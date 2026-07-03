@@ -72,7 +72,8 @@ def production(run_dir, config):
         simulation.context.reinitialize(preserveState=True)
 
         traj_filepath = utils.get_trajectory_filepath(
-            run_dir, TrajectoryType.PRODUCTION,
+            run_dir,
+            TrajectoryType.PRODUCTION,
         )
         stats_filepath = utils.get_trajectory_stats_filepath(run_dir)
 
@@ -119,7 +120,8 @@ def production(run_dir, config):
         simulation.step(total_steps)
 
         checkpoint_filepath = utils.get_checkpoint_filepath(
-            run_dir, CheckpointType.AFTER_PRODUCTION,
+            run_dir,
+            CheckpointType.AFTER_PRODUCTION,
         )
         simulation.saveCheckpoint(checkpoint_filepath)
 

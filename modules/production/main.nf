@@ -24,7 +24,7 @@ process production {
 
 workflow RUN_PRODUCTION {
     take:
-        equilibrated_systems // Channel  of id, size, system files 
+        equilibrated_systems // Channel  of meta, size, system files 
 
     main:
         // Define the script location relative to the module file

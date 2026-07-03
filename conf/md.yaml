@@ -36,7 +36,7 @@ equilibration:
   restraint_constant: 1000.0   # kJ/mol/nm^2
 
   # NPT equilibration
-  npt_time: 500                 # picoseconds (per restraint stage) 
+  npt_time: 5 #500                 # picoseconds (per restraint stage) 
   pressure: 1.0                # bar
   barostat_temperature: 298.15 # Kelvin
   restraint_schedule:          # kJ/mol/nm^2 - decreasing restraints
@@ -45,14 +45,14 @@ equilibration:
     - 100.0
     - 50.0
     - 10.0
-    - 1.0 #was zero CHANGE (02.05.2026)
+    - 1.0 
     - 0.0 
   # Reporter settings
   reporter_frequency: 500      # steps
 
 production:
-  production_time: 20000        # picoseconds 
-  trajectory_write_frequency: 20  # picoseconds -> 1000 frames in total 
+  production_time: 10 #20000        # picoseconds 
+  trajectory_write_frequency: 1 #20  # picoseconds -> 1000 frames in total 
 
 analysis:
   interface_cutoff: 5.0        # Angstroms (for interface residue selection)

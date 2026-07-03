@@ -6,6 +6,7 @@ import shutil
 
 import numpy as np
 import openmm
+import pandas as pd
 import yaml
 from mdflow.filenames import (
     LOG,
@@ -167,7 +168,7 @@ def log_coordinate_stats_prot(positions, topology, label, logger):
 
 def get_system_data(system_dir):
     with open(os.path.join(system_dir, SYSTEM_DATA), "rb") as f:
-        return pickle.load(f)  # not sure of this should be pickle or chk
+        return pickle.load(f)
 
 
 def dump_system_data(system_dir, system_data):
@@ -199,6 +200,16 @@ def checkpoint_present(system_dir, checkpoint_type: CheckpointType):
 def trajectory_present(system_dir, trajectory_type: TrajectoryType):
     traj_file = os.path.join(system_dir, trajectory_type.filename())
     return os.path.isfile(traj_file)
+
+
+def trajectory_stats_present(system_dir):
+    stats_file = os.path.join(system_dir, TRAJECTORY_STATS)
+    return os.path.isfile(stats_file)
+
+
+def load_trajectory_stats(system_dir):
+    stats_file = os.path.join(system_dir, TRAJECTORY_STATS)
+    return pd.read_csv(stats_file)
 
 
 def get_pdb_filepath(system_dir, pdb_type: PDBType):

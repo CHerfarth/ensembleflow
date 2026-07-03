@@ -28,11 +28,7 @@ workflow {
         equilibrated = EQUILIBRATE(replicated)
         produced = RUN_PRODUCTION(equilibrated)
 
-        collected = produced.map { meta, size, files -> 
-            def traj = [index: meta.traj_index, files: files]
-            tuple( meta.name, size, traj )}
-            .groupBy()
-        //analyzed = ANALYSE(produced)
+        analyzed = ANALYSE(produced)
         //done = COLLECT_AND_EMIT(analyzed)
 
      publish:
