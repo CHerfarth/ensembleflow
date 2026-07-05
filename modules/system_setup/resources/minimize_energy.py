@@ -189,7 +189,7 @@ def process_pdb_row(row, output_dir, config):
         ).getPotentialEnergy()
         logger.info(f"Initial energy: {energy_initial}")
 
-        # simulation.minimizeEnergy(maxIterations=setup_cfg["minimization_steps"])
+        simulation.minimizeEnergy(maxIterations=setup_cfg["minimization_steps"])
 
         energy_final = simulation.context.getState(getEnergy=True).getPotentialEnergy()
         logger.info(f"Minimized energy: {energy_final}")
