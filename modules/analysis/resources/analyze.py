@@ -112,7 +112,8 @@ def main():
             system_data = utils.get_system_data(traj_dir)
             stats = utils.load_trajectory_stats(traj_dir)
             dcd_file = utils.get_trajectory_filepath(
-                traj_dir, TrajectoryType.PRODUCTION,
+                traj_dir,
+                TrajectoryType.PRODUCTION,
             )
             traj_data.append((system_data, stats, dcd_file))
 
