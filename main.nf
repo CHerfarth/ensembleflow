@@ -37,18 +37,22 @@ workflow {
 
 output {
     replicated {
+        mode params.publish_dir_mode
         path { meta, size, files ->
             files >> "${meta.name}/traj_${meta.traj_index}/" }
     }
     equilibrated {
+        mode params.publish_dir_mode
         path { meta, size, files ->
             files >> "${meta.name}/traj_${meta.traj_index}/" }
     }
     produced {
+        mode params.publish_dir_mode
         path { meta, size, files ->
             files >> "${meta.name}/traj_${meta.traj_index}/" }
     }
     analyzed {
+        mode params.publish_dir_mode
         path { name, files -> files >> "${name}/" }
     }
 }
