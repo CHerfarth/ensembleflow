@@ -90,12 +90,19 @@ def process_pdb_row(row, output_base_dir, config):
             positions=fixer.positions,
         )
 
-        logger.info("Finding and fixing missing residues/atoms...")
         fixer.findMissingResidues()
         fixer.findNonstandardResidues()
-        fixer.replaceNonstandardResidues()
         fixer.findMissingAtoms()
+
+        #optional: log the missing residues and nonstandard residues
+        utils.log_pdbfixer_summary(fixer, logger)
+
+        logger.info("Replacing nonstandard residues...")
+        fixer.replaceNonstandardResidues()
+
+        logger.info("Adding missing atoms...")
         fixer.addMissingAtoms()
+
         utils.write_to_pdb_file(
             system_dir=temp_dir,
             pdb_type=PDBType.FIXED,

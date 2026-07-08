@@ -22,29 +22,6 @@ def write_checkpoint(topology, positions, path, label, logger):
     logger.info(f"[CHECKPOINT] {label} -> {path}")
 
 
-# def log_coordinate_stats(positions, topology, label, logger):
-#     coords = np.array(
-#         [[v.x, v.y, v.z] for v in positions.value_in_unit(openmm.unit.nanometer)],
-#     )
-#     # only protein atoms for centroid
-#     protein_indices = [
-#         atom.index
-#         for atom in topology.atoms()
-#         if atom.residue.name not in ("HOH", "WAT", "NA", "CL")
-#         and atom.element is not None
-#     ]
-#     protein_coords = coords[protein_indices]
-#     centroid = protein_coords.mean(axis=0)
-#     box = topology.getPeriodicBoxVectors()
-
-#     logger.info(f"[COORDS] {label}")
-#     logger.info(f"  protein centroid (nm): {np.round(centroid, 3)}")
-#     logger.info(
-#         f"  protein coord range (nm): {np.round(protein_coords.min(axis=0), 3)} "
-#         f"to {np.round(protein_coords.max(axis=0), 3)}",
-#     )
-#     logger.info(f"  box vectors (nm): {box}")
-
 
 def nvt_with_restraints(simulation, system, topology, config, dcd_path=None):
     """
