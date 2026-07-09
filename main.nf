@@ -1,8 +1,7 @@
 include { SYSTEM_SETUP } from './modules/system_setup/main.nf'
 include { EQUILIBRATE } from './modules/equilibration/main.nf'
 include { RUN_PRODUCTION } from './modules/production/main.nf'
-// include { ANALYSE } from './modules/analysis/main.nf'
-//include { COLLECT_AND_EMIT } from './modules/group_and_emit_output/main.nf'
+include { ANALYSE } from './modules/analysis/main.nf'
 
 
 workflow {
@@ -20,22 +19,40 @@ workflow {
 
         replicated = system_setup.flatMap { id, sys_dir ->
             (0..<n_trajectories).collect { traj_index ->
-                def meta = [id: "${id}_traj_${traj_index}", traj_index: traj_index]
-                tuple(meta, sys_dir)
+                def meta = [id: "${id}_traj_${traj_index}", name: id, traj_index: traj_index]
+                tuple(meta, n_trajectories, sys_dir)
             }
         }
 
         equilibrated = EQUILIBRATE(replicated)
         produced = RUN_PRODUCTION(equilibrated)
-        //analyzed = ANALYSE(produced)
-        //done = COLLECT_AND_EMIT(analyzed)
-        //done = COLLECT_AND_EMIT(produced)
+        analyzed = ANALYSE(produced)
 
-//     publish:
-//         done = done 
-// }
+     publish:
+        replicated = replicated 
+        equilibrated = equilibrated
+        produced = produced
+        analyzed = analyzed
+ }
 
-// output {
-//     done {
-//     }
+output {
+    replicated {
+        mode params.publish_dir_mode
+        path { meta, size, files ->
+            files >> "${meta.name}/traj_${meta.traj_index}/" }
+    }
+    equilibrated {
+        mode params.publish_dir_mode
+        path { meta, size, files ->
+            files >> "${meta.name}/traj_${meta.traj_index}/" }
+    }
+    produced {
+        mode params.publish_dir_mode
+        path { meta, size, files ->
+            files >> "${meta.name}/traj_${meta.traj_index}/" }
+    }
+    analyzed {
+        mode params.publish_dir_mode
+        path { name, files -> files >> "${name}/" }
+    }
 }

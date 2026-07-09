@@ -47,13 +47,13 @@ def production(run_dir, config):
         production_time_in_ps = prod_cfg["production_time"]
         write_frequency_in_ps = prod_cfg["trajectory_write_frequency"]
 
-        heavy_atoms = [
-            atom.index
-            for atom in pdb.topology.atoms()
-            if atom.element is not None
-            and atom.element.symbol != "H"
-            and atom.residue.name not in ("HOH", "WAT")
-        ]
+        # heavy_atoms = [
+        #     atom.index
+        #     for atom in pdb.topology.atoms()
+        #     if atom.element is not None
+        #     and atom.element.symbol != "H"
+        #     and atom.residue.name not in ("HOH", "WAT")
+        # ]
 
         total_steps = int(
             production_time_in_ps
@@ -72,7 +72,8 @@ def production(run_dir, config):
         simulation.context.reinitialize(preserveState=True)
 
         traj_filepath = utils.get_trajectory_filepath(
-            run_dir, TrajectoryType.PRODUCTION,
+            run_dir,
+            TrajectoryType.PRODUCTION,
         )
         stats_filepath = utils.get_trajectory_stats_filepath(run_dir)
 
@@ -110,7 +111,8 @@ def production(run_dir, config):
             openmm.app.DCDReporter(
                 traj_filepath,
                 steps_per_write,
-                atomSubset=heavy_atoms,
+                # atomSubset=heavy_atoms,
+                #comment out for now, we neeed to write dcd with water
                 enforcePeriodicBox=False,
             ),
         )
@@ -119,27 +121,10 @@ def production(run_dir, config):
         simulation.step(total_steps)
 
         checkpoint_filepath = utils.get_checkpoint_filepath(
-            run_dir, CheckpointType.AFTER_PRODUCTION,
+            run_dir,
+            CheckpointType.AFTER_PRODUCTION,
         )
         simulation.saveCheckpoint(checkpoint_filepath)
-
-        final_positions = simulation.context.getState(getPositions=True).getPositions()
-
-        heavy_atom_set = set(heavy_atoms)
-        to_delete = [
-            atom
-            for atom in simulation.topology.atoms()
-            if atom.index not in heavy_atom_set
-        ]
-        modeller = openmm.app.Modeller(simulation.topology, final_positions)
-        modeller.delete(to_delete)
-
-        utils.write_to_pdb_file(
-            system_dir=run_dir,
-            pdb_type=PDBType.DRY_PROD,
-            topology=modeller.topology,
-            positions=modeller.positions,
-        )
 
         logger.info("========== Production Complete ==========")
 

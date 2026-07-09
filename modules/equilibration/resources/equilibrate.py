@@ -348,9 +348,9 @@ def main():
         return
 
     os.makedirs(args.output_dir, exist_ok=True)
-    traj_data = dict(utils.get_system_data(args.system_dir))
-    traj_data["traj_index"] = args.traj_index
-    utils.dump_system_data(args.output_dir, traj_data)
+    system_data = dict(utils.get_system_data(args.system_dir))
+    system_data["traj_index"] = args.traj_index
+    utils.dump_system_data(args.output_dir, system_data)
 
     equilibrate(args.system_dir, args.output_dir, config)
 

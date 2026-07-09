@@ -8,22 +8,23 @@ process equilibrate_systems {
     label 'process_gpu'
     
     input:
-        tuple val(meta), path(system_dir)
+        tuple val(meta), val(size), path('input/*')
         path py_script
         path md_config
 
     output: 
-        tuple val(meta), path("equil_out/")
+        tuple val(meta), val(size), path("equilibration/*")
     script:
         """
-        mkdir -p equil_out
-        python3 ${py_script} --system_dir ${system_dir} --output_dir equil_out --traj_index ${meta.traj_index} --mdconfig ${md_config}
+        mkdir -p equilibration
+        echo "Starting equilibration" >> equilibration/log.log
+        python3 ${py_script} --system_dir input --output_dir equilibration --traj_index ${meta.traj_index} --mdconfig ${md_config}
         """
 }
 
 workflow EQUILIBRATE {
     take:
-        minimized_systems // Channel of id, size, system dir
+        minimized_systems // Channel of id, size, files
 
     main:
         // Define the script location

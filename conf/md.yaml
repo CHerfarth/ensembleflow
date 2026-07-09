@@ -45,7 +45,7 @@ equilibration:
     - 100.0
     - 50.0
     - 10.0
-    - 1.0 #was zero CHANGE (02.05.2026)
+    - 1.0 
     - 0.0 
   # Reporter settings
   reporter_frequency: 500      # steps
