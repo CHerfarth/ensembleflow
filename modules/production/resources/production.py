@@ -111,7 +111,8 @@ def production(run_dir, config):
             openmm.app.DCDReporter(
                 traj_filepath,
                 steps_per_write,
-                # atomSubset=heavy_atoms, #comment out for now, we neeed to write dcd with water 
+                # atomSubset=heavy_atoms,
+                #comment out for now, we neeed to write dcd with water
                 enforcePeriodicBox=False,
             ),
         )
