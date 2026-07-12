@@ -106,31 +106,6 @@ PY
     """
 }
 
-process system_setup {
-    conda params.conda_env
-    container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
-                 workflow.containerEngine == 'docker' ? params.docker_container :
-                 null }"
-
-    label 'process_medium'
-    label 'process_gpu'
-    input:
-        tuple val(run_id), path(input_csv), path(pdb_files)
-        path py_script
-        path md_config
-
-    output:
-        tuple env('SYSTEM_NAME'), path("system_setup/*")
-
-    script:
-        """
-        mkdir -p system_setup
-
-        python3 ${py_script} --csv_file ${input_csv} --output_dir system_setup --mdconfig ${md_config} --name_output SYSTEM_NAME
-        export SYSTEM_NAME=\$(cat SYSTEM_NAME)
-        """
-}
-
 process stage_pdb_files {
     conda params.conda_env
     container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
@@ -147,6 +122,55 @@ process stage_pdb_files {
     cp "${pdb_file}" "${staged_name}"
     """
 }
+
+process process_row {
+    conda params.conda_env
+    container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
+                 workflow.containerEngine == 'docker' ? params.docker_container :
+                 null }"
+
+    label 'process_low'
+    input:
+        tuple val(run_id), path(input_csv), path(pdb_files)
+        path py_script
+        path md_config
+
+    output:
+        tuple env('SYSTEM_NAME'), path("processed/*")
+
+    script:
+        """
+        mkdir -p processed
+
+        python3 ${py_script} --csv_file ${input_csv} --output_dir processed --mdconfig ${md_config} --name_output SYSTEM_NAME
+        export SYSTEM_NAME=\$(cat SYSTEM_NAME)
+        """
+}
+
+process fix_pdb {
+    conda params.conda_env
+    container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
+                 workflow.containerEngine == 'docker' ? params.docker_container :
+                 null }"
+
+    label 'process_low'
+    input:
+        tuple val(name), path('input/*')
+        path py_script
+        path md_config
+
+    output:
+        tuple val(name), path("fixed/*")
+
+    script:
+        """
+        mkdir -p fixed
+
+        python3 ${py_script} --system_dir input --output_dir fixed --mdconfig ${md_config} 
+        export SYSTEM_NAME=\$(cat SYSTEM_NAME)
+        """
+}
+
 
 workflow SYSTEM_SETUP {
     main:
@@ -168,16 +192,22 @@ workflow SYSTEM_SETUP {
                     .findAll { it != null }
             }
 
-        min_energy_script = file("${moduleDir}/resources/minimize_energy.py")
-
         md_config = file("${projectDir}/conf/md.yaml")
 
-        system_setup(
+        script = file("${moduleDir}/resources/process_row.py")
+        process_row(
             csv_with_id.join(stage_pdb_files(pdb_tuples)),
-            min_energy_script,
+            script,
             md_config
         )        
 
+        script = file("${moduleDir}/resources/fix_pdb.py")
+        fix_pdb(
+            process_row.out,
+            script,
+            md_config
+        )
+
     emit:
-        system_setup.out
+        fix_pdb.out
 }
