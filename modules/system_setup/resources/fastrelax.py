@@ -3,36 +3,20 @@ import argparse
 import logging
 import os
 import sys
-import traceback
-
-import numpy as np
-import openmm
-from mdflow import utils
-from mdflow.filenames import CheckpointType, PDBType, TrajectoryType
-from openmm.app import PDBFile, StateDataReporter
-import argparse
-import csv
-import logging
-import os
-import sys
 import tempfile
 import traceback
 
-import subprocess
-
-import openmm
-import pdbfixer
-import propka.run
 import pyrosetta as pr
 from mdflow import utils
-from mdflow.filenames import CheckpointType, PDBType
-from openmm.app import Modeller, PDBFile
+from mdflow.filenames import PDBType
+from openmm.app import PDBFile
 from pyrosetta.rosetta.core.kinematics import MoveMap
 from pyrosetta.rosetta.protocols.relax import FastRelax
 from pyrosetta.rosetta.protocols.simple_moves import AlignChainMover
 
 logger = logging.getLogger(__name__)
 pr.init()
+
 
 def pr_relax(pdb_file, relaxed_pdb_path, config):
     """
@@ -69,16 +53,20 @@ def pr_relax(pdb_file, relaxed_pdb_path, config):
 
     pose.dump_pdb(relaxed_pdb_path)
 
+
 def fastrelax(system_dir, output_dir, config):
-    """
-    """
+    """ """
     shared_cfg = config["shared"]
 
-    file_handler = utils.add_system_specific_logger(logger=logger, system_dir=output_dir)
+    file_handler = utils.add_system_specific_logger(
+        logger=logger, system_dir=output_dir,
+    )
 
     try:
         with (
-            tempfile.NamedTemporaryFile(delete=False, suffix=".pdb") as relaxed_pdb_file,
+            tempfile.NamedTemporaryFile(
+                delete=False, suffix=".pdb",
+            ) as relaxed_pdb_file,
         ):
             relaxed_pdb_path = relaxed_pdb_file.name
 
@@ -140,12 +128,9 @@ def main():
     utils.copy_pdb_files(args.system_dir, args.output_dir)
     utils.move_log_file(args.system_dir, args.output_dir)
 
-    if (
-        not utils.system_data_present(args.system_dir)
-        or not utils.pdb_present(
-            args.system_dir,
-            pdb_type=PDBType.FIXED,
-        )
+    if not utils.system_data_present(args.system_dir) or not utils.pdb_present(
+        args.system_dir,
+        pdb_type=PDBType.FIXED,
     ):
         logger.warning("Skipping, since missing required files!")
         return

@@ -9,11 +9,11 @@ import openmm
 import pandas as pd
 import yaml
 from mdflow.filenames import (
+    INPCRD,
     LOG,
+    PRMTOP,
     SYSTEM_DATA,
     TRAJECTORY_STATS,
-    PRMTOP,
-    INPCRD,
     CheckpointType,
     PDBType,
     TrajectoryType,
@@ -203,9 +203,11 @@ def trajectory_stats_present(system_dir):
     stats_file = os.path.join(system_dir, TRAJECTORY_STATS)
     return os.path.isfile(stats_file)
 
+
 def inpcrd_present(system_dir):
     stats_file = os.path.join(system_dir, INPCRD)
     return os.path.isfile(stats_file)
+
 
 def prmtop_present(system_dir):
     stats_file = os.path.join(system_dir, PRMTOP)
@@ -220,14 +222,18 @@ def load_trajectory_stats(system_dir):
 def get_pdb_filepath(system_dir, pdb_type: PDBType):
     return os.path.join(system_dir, pdb_type.filename())
 
+
 def get_log_filepath(system_dir):
     return os.path.join(system_dir, LOG)
+
 
 def get_prmtop_filepath(system_dir):
     return os.path.join(system_dir, PRMTOP)
 
+
 def get_inpcrd_filepath(system_dir):
     return os.path.join(system_dir, INPCRD)
+
 
 def get_checkpoint_filepath(system_dir, checkpoint_type: CheckpointType):
     return os.path.join(system_dir, checkpoint_type.filename())
@@ -251,6 +257,7 @@ def get_from_pdbfile(system_dir, pdb_type: PDBType) -> PDBFile:
     path = os.path.join(system_dir, pdb_type.filename())
     return PDBFile(path)
 
+
 def copy_pdb_files(origin_dir, target_dir):
     if not os.path.isdir(origin_dir):
         raise FileNotFoundError(f"Origin directory not found: {origin_dir}")
@@ -263,14 +270,19 @@ def copy_pdb_files(origin_dir, target_dir):
             continue
         shutil.copy2(src_path, os.path.join(target_dir, entry))
 
+
 def move_log_file(origin_dir, target_dir):
     if not os.path.isdir(origin_dir):
         raise FileNotFoundError(f"Origin directory not found: {origin_dir}")
     os.makedirs(target_dir, exist_ok=True)
     if log_file_present(origin_dir):
-        with open(get_log_filepath(origin_dir), 'r') as file_in, open(get_log_filepath(target_dir), 'w') as file_out:
+        with (
+            open(get_log_filepath(origin_dir)) as file_in,
+            open(get_log_filepath(target_dir), "w") as file_out,
+        ):
             content = file_in.read()
             file_out.write(content)
+
 
 print("File copied successfully!")
 

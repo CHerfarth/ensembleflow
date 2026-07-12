@@ -4,20 +4,14 @@ import csv
 import logging
 import os
 import sys
-import tempfile
 import traceback
 
-import openmm
 import pdbfixer
-import pyrosetta as pr
 from mdflow import utils
-from mdflow.filenames import CheckpointType, PDBType
-from openmm.app import Modeller, PDBFile
-from pyrosetta.rosetta.core.kinematics import MoveMap
-from pyrosetta.rosetta.protocols.relax import FastRelax
-from pyrosetta.rosetta.protocols.simple_moves import AlignChainMover
+from mdflow.filenames import PDBType
 
 logger = logging.getLogger(__name__)
+
 
 def process_pdb_row(row, output_dir, config):
     """

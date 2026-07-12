@@ -3,33 +3,13 @@ import argparse
 import logging
 import os
 import sys
-import traceback
-
-import numpy as np
-import openmm
-from mdflow import utils
-from mdflow.filenames import CheckpointType, PDBType, TrajectoryType
-from openmm.app import PDBFile, StateDataReporter
-import argparse
-import csv
-import logging
-import os
-import sys
 import tempfile
 import traceback
 
-import subprocess
-
-import openmm
-import pdbfixer
 import propka.run
-import pyrosetta as pr
 from mdflow import utils
-from mdflow.filenames import CheckpointType, PDBType
-from openmm.app import Modeller, PDBFile
-from pyrosetta.rosetta.core.kinematics import MoveMap
-from pyrosetta.rosetta.protocols.relax import FastRelax
-from pyrosetta.rosetta.protocols.simple_moves import AlignChainMover
+from mdflow.filenames import PDBType
+from openmm.app import PDBFile
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +47,7 @@ def assign_protonation_states(pdb_path, pH, logger):
 
         variant = None
         if res_name == "HIS":
-            pass  
+            pass
         elif res_name == "ASP" and protonated:
             variant = "ASH"
         elif res_name == "GLU" and protonated:
@@ -79,7 +59,9 @@ def assign_protonation_states(pdb_path, pH, logger):
 
         if variant is not None:
             variants[(chain, res_id)] = variant
-            logger.info(f"  PROPKA: {res_name} {chain}{res_id} pKa={pka:.2f} → {variant}")
+            logger.info(
+                f"  PROPKA: {res_name} {chain}{res_id} pKa={pka:.2f} → {variant}",
+            )
 
     logger.info(f"PROPKA assigned {len(variants)} non-default protonation states")
     return variants
@@ -116,7 +98,9 @@ def apply_propka_renaming(pdb_text, propka_variants, logger):
                 continue
             key = (chain_id, res_num)
             if key in propka_variants:
-                new_name = _PROPKA_TO_RESNAME.get(propka_variants[key], propka_variants[key])
+                new_name = _PROPKA_TO_RESNAME.get(
+                    propka_variants[key], propka_variants[key],
+                )
                 old_name = line[17:20]
                 line = line[:17] + f"{new_name:<3s}" + line[20:]
                 if old_name.strip() != new_name:
@@ -124,25 +108,33 @@ def apply_propka_renaming(pdb_text, propka_variants, logger):
         out_lines.append(line)
     return "".join(out_lines)
 
+
 def protonate(system_dir, output_dir, config):
-    """
-    """
+    """ """
     shared_cfg = config["shared"]
     setup_cfg = config["system_setup"]
 
-    file_handler = utils.add_system_specific_logger(logger=logger, system_dir=output_dir)
+    file_handler = utils.add_system_specific_logger(
+        logger=logger, system_dir=output_dir,
+    )
 
     try:
         relaxed_pdb = utils.get_from_pdbfile(system_dir, PDBType.RELAXED)
         relaxed_pdb_filepath = utils.get_pdb_filepath(system_dir, PDBType.RELAXED)
         target_pH = setup_cfg.get("protonation_pH", 7.4)
 
-        logger.info(f"Running PROPKA at pH {target_pH} (on relaxed heavy-atom structure)...")
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".pdb", mode="w") as propka_in_file:
+        logger.info(
+            f"Running PROPKA at pH {target_pH} (on relaxed heavy-atom structure)...",
+        )
+        with tempfile.NamedTemporaryFile(
+            delete=False, suffix=".pdb", mode="w",
+        ) as propka_in_file:
             propka_in_path = propka_in_file.name
 
         PDBFile.writeFile(relaxed_pdb.topology, relaxed_pdb.positions, propka_in_path)
-        protonation_variants = assign_protonation_states(propka_in_path, target_pH, logger)
+        protonation_variants = assign_protonation_states(
+            propka_in_path, target_pH, logger,
+        )
 
         try:
             os.remove(propka_in_path)
@@ -151,14 +143,23 @@ def protonate(system_dir, output_dir, config):
 
         with open(relaxed_pdb_filepath) as f:
             reduce_pdb_text = f.read()
-        renamed_pdb_text = apply_propka_renaming(reduce_pdb_text, protonation_variants, logger)
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".pdb", mode="w") as propka_renamed_file:
+        renamed_pdb_text = apply_propka_renaming(
+            reduce_pdb_text, protonation_variants, logger,
+        )
+        with tempfile.NamedTemporaryFile(
+            delete=False, suffix=".pdb", mode="w",
+        ) as propka_renamed_file:
             propka_renamed_file.write(renamed_pdb_text)
             propka_renamed_path = propka_renamed_file.name
 
         protonated_pdb = PDBFile(propka_renamed_path)
 
-        utils.write_to_pdb_file(output_dir, PDBType.PROTONATED, protonated_pdb.topology, protonated_pdb.positions)
+        utils.write_to_pdb_file(
+            output_dir,
+            PDBType.PROTONATED,
+            protonated_pdb.topology,
+            protonated_pdb.positions,
+        )
 
         try:
             os.remove(propka_renamed_path)
@@ -206,12 +207,9 @@ def main():
     utils.copy_pdb_files(args.system_dir, args.output_dir)
     utils.move_log_file(args.system_dir, args.output_dir)
 
-    if (
-        not utils.system_data_present(args.system_dir)
-        or not utils.pdb_present(
-            args.system_dir,
-            pdb_type=PDBType.RELAXED,
-        )
+    if not utils.system_data_present(args.system_dir) or not utils.pdb_present(
+        args.system_dir,
+        pdb_type=PDBType.RELAXED,
     ):
         logger.warning("Skipping, since missing required files!")
         return

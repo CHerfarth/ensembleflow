@@ -8,6 +8,7 @@ from mdflow.filenames import PDBType
 
 logger = logging.getLogger(__name__)
 
+
 def get_n_ions(solvated_complex_path, C=0.15):
     # parse CRYST1
     with open(solvated_complex_path) as f:
@@ -17,11 +18,14 @@ def get_n_ions(solvated_complex_path, C=0.15):
                 a, b, c = map(float, parts[1:4])
                 break
         else:
-            raise SystemExit("No CRYST1 line found in PDB. Use tleap/other to get box dims.")
+            raise SystemExit(
+                "No CRYST1 line found in PDB. Use tleap/other to get box dims.",
+            )
 
-    V = a * b * c   # Å^3
+    V = a * b * c  # Å^3
     n_ions = round(0.000602214076 * C * V)
     return n_ions
+
 
 def render_tleap_file(tleap_file, replacements):
     with open(tleap_file) as f:
@@ -90,6 +94,7 @@ def stage_2(system_dir, output_dir, tleap_file, config):
         },
     )
 
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -130,25 +135,18 @@ def main():
     utils.copy_pdb_files(args.system_dir, args.output_dir)
     utils.move_log_file(args.system_dir, args.output_dir)
 
-
     if args.stage == 1:
-        if (
-            not utils.system_data_present(args.system_dir)
-            or not utils.pdb_present(
-                args.system_dir,
-                pdb_type=PDBType.WITH_HYDROGENS,
-            )
+        if not utils.system_data_present(args.system_dir) or not utils.pdb_present(
+            args.system_dir,
+            pdb_type=PDBType.WITH_HYDROGENS,
         ):
             logger.warning("Skipping, since missing required files!")
             return
         stage_1(args.system_dir, args.output_dir, args.tleap_file, config)
     elif args.stage == 2:
-        if (
-            not utils.system_data_present(args.system_dir)
-            or not utils.pdb_present(
-                args.system_dir,
-                pdb_type=PDBType.WITH_SOLVENT,
-            )
+        if not utils.system_data_present(args.system_dir) or not utils.pdb_present(
+            args.system_dir,
+            pdb_type=PDBType.WITH_SOLVENT,
         ):
             logger.warning("Skipping, since missing required files!")
             return
@@ -158,5 +156,4 @@ def main():
 
 
 if __name__ == "__main__":
-
     main()

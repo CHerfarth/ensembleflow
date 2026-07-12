@@ -5,40 +5,20 @@ import os
 import sys
 import traceback
 
-import numpy as np
-import openmm
-from mdflow import utils
-from mdflow.filenames import CheckpointType, PDBType, TrajectoryType
-from openmm.app import PDBFile, StateDataReporter
-import argparse
-import csv
-import logging
-import os
-import sys
-import tempfile
-import traceback
-
-import subprocess
-
-import openmm
 import pdbfixer
-import propka.run
-import pyrosetta as pr
 from mdflow import utils
-from mdflow.filenames import CheckpointType, PDBType
-from openmm.app import Modeller, PDBFile
-from pyrosetta.rosetta.core.kinematics import MoveMap
-from pyrosetta.rosetta.protocols.relax import FastRelax
-from pyrosetta.rosetta.protocols.simple_moves import AlignChainMover
+from mdflow.filenames import PDBType
 
 logger = logging.getLogger(__name__)
 
+
 def fix(system_dir, output_dir, config):
-    """
-    """
+    """ """
     shared_cfg = config["shared"]
 
-    file_handler = utils.add_system_specific_logger(logger=logger, system_dir=output_dir)
+    file_handler = utils.add_system_specific_logger(
+        logger=logger, system_dir=output_dir,
+    )
 
     try:
         logger.info("Finding and fixing missing residues...")
@@ -48,7 +28,9 @@ def fix(system_dir, output_dir, config):
         if fixer.missingResidues:
             for (chain_idx, res_idx), residues in fixer.missingResidues.items():
                 chain_id = list(fixer.topology.chains())[chain_idx].id
-                logger.info(f"  PDBFixer missing residues: chain {chain_id} insert at pos {res_idx}: {residues}")
+                logger.info(
+                    f"  PDBFixer missing residues: chain {chain_id} insert at pos {res_idx}: {residues}",
+                )
         else:
             logger.info("  PDBFixer: no missing residues")
 
@@ -56,7 +38,9 @@ def fix(system_dir, output_dir, config):
         fixer.findNonstandardResidues()
         if fixer.nonstandardResidues:
             for res, std_name in fixer.nonstandardResidues:
-                logger.info(f"  PDBFixer nonstandard residue: {res.name} {res.id} chain {res.chain.id} → replaced with {std_name}")
+                logger.info(
+                    f"  PDBFixer nonstandard residue: {res.name} {res.id} chain {res.chain.id} → replaced with {std_name}",
+                )
         else:
             logger.info("  PDBFixer: no nonstandard residues")
         fixer.replaceNonstandardResidues()
@@ -65,12 +49,16 @@ def fix(system_dir, output_dir, config):
         fixer.findMissingAtoms()
         if fixer.missingAtoms:
             for res, atoms in fixer.missingAtoms.items():
-                logger.info(f"  PDBFixer missing atoms: {res.name} {res.id} chain {res.chain.id}: {list(atoms)}")
+                logger.info(
+                    f"  PDBFixer missing atoms: {res.name} {res.id} chain {res.chain.id}: {list(atoms)}",
+                )
         else:
             logger.info("  PDBFixer: no missing heavy atoms")
         if fixer.missingTerminals:
             for res, atoms in fixer.missingTerminals.items():
-                logger.info(f"  PDBFixer missing terminal atoms: {res.name} {res.id} chain {res.chain.id}: {list(atoms)}")
+                logger.info(
+                    f"  PDBFixer missing terminal atoms: {res.name} {res.id} chain {res.chain.id}: {list(atoms)}",
+                )
         fixer.addMissingAtoms()
         utils.write_to_pdb_file(
             system_dir=output_dir,
@@ -120,12 +108,9 @@ def main():
     utils.copy_pdb_files(args.system_dir, args.output_dir)
     utils.move_log_file(args.system_dir, args.output_dir)
 
-    if (
-        not utils.system_data_present(args.system_dir)
-        or not utils.pdb_present(
-            args.system_dir,
-            pdb_type=PDBType.ORIGINAL,
-        )
+    if not utils.system_data_present(args.system_dir) or not utils.pdb_present(
+        args.system_dir,
+        pdb_type=PDBType.ORIGINAL,
     ):
         logger.warning("Skipping, since missing required files!")
         return

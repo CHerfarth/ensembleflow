@@ -3,11 +3,10 @@ import argparse
 import csv
 import logging
 import os
+import subprocess
 import sys
 import tempfile
 import traceback
-
-import subprocess
 
 import openmm
 import pdbfixer
@@ -61,12 +60,15 @@ def pr_relax(pdb_file, relaxed_pdb_path, config):
     pose.dump_pdb(relaxed_pdb_path)
 
 
-AMBERTOOLS_BIN = "/opt/ambertools/bin"  # bind-mounted from IBEX into the Singularity container
+AMBERTOOLS_BIN = (
+    "/opt/ambertools/bin"  # bind-mounted from IBEX into the Singularity container
+)
 
 
 def _ambertools_cmd(name):
     """Return path to an AmberTools binary, preferring the bind-mounted location."""
     import shutil
+
     bound = os.path.join(AMBERTOOLS_BIN, name)
     if os.path.isfile(bound):
         return bound
@@ -117,7 +119,9 @@ def assign_protonation_states(pdb_path, pH, logger):
 
         if variant is not None:
             variants[(chain, res_id)] = variant
-            logger.info(f"  PROPKA: {res_name} {chain}{res_id} pKa={pka:.2f} → {variant}")
+            logger.info(
+                f"  PROPKA: {res_name} {chain}{res_id} pKa={pka:.2f} → {variant}",
+            )
 
     logger.info(f"PROPKA assigned {len(variants)} non-default protonation states")
     return variants
@@ -151,7 +155,9 @@ def apply_propka_renaming(pdb_text, propka_variants, logger):
                 old_name = line[17:20].strip()
                 line = line[:17] + f"{new_name:<3s}" + line[20:]
                 if old_name != new_name:
-                    logger.debug(f"  renamed {old_name} → {new_name} at chain {chain_id} res {res_num}")
+                    logger.debug(
+                        f"  renamed {old_name} → {new_name} at chain {chain_id} res {res_num}",
+                    )
         out_lines.append(line)
     return "".join(out_lines)
 
@@ -176,8 +182,11 @@ def run_pdb4amber(input_path, output_path, logger):
     """
     pdb4amber_bin = _ambertools_cmd("pdb4amber")
     if pdb4amber_bin is None:
-        logger.warning("pdb4amber not found — skipping AMBER name conversion and reduce optimization")
+        logger.warning(
+            "pdb4amber not found — skipping AMBER name conversion and reduce optimization",
+        )
         import shutil
+
         shutil.copy2(input_path, output_path)
         return
 
@@ -207,7 +216,9 @@ def run_pdb4amber(input_path, output_path, logger):
                         res_num = int(line[22:26].strip())
                         his_seen[(chain_id, res_num)] = res_name
         for key, tautomer in his_seen.items():
-            logger.info(f"  pdb4amber/reduce HIS tautomer: chain {key[0]} res {key[1]} → {tautomer}")
+            logger.info(
+                f"  pdb4amber/reduce HIS tautomer: chain {key[0]} res {key[1]} → {tautomer}",
+            )
         logger.info(f"pdb4amber/reduce assigned {len(his_seen)} HIS tautomers")
 
     logger.info("pdb4amber complete")
@@ -237,8 +248,11 @@ def run_tleap(input_path, output_path, water_model, logger):
     """
     tleap_bin = _ambertools_cmd("tleap")
     if tleap_bin is None:
-        logger.warning("tleap not found — skipping tleap validation (topology errors may surface at minimize)")
+        logger.warning(
+            "tleap not found — skipping tleap validation (topology errors may surface at minimize)",
+        )
         import shutil
+
         shutil.copy2(input_path, output_path)
         return
 
@@ -251,7 +265,7 @@ def run_tleap(input_path, output_path, water_model, logger):
             f"source {water_leaprc}\n"
             f"mol = loadpdb {input_path}\n"
             f"savepdb mol {output_path}\n"
-            "quit\n"
+            "quit\n",
         )
 
     logger.info(f"Using tleap at: {tleap_bin}")
@@ -322,14 +336,18 @@ def process_pdb_row(row, output_dir, config):
         if fixer.missingResidues:
             for (chain_idx, res_idx), residues in fixer.missingResidues.items():
                 chain_id = list(fixer.topology.chains())[chain_idx].id
-                logger.info(f"  PDBFixer missing residues: chain {chain_id} insert at pos {res_idx}: {residues}")
+                logger.info(
+                    f"  PDBFixer missing residues: chain {chain_id} insert at pos {res_idx}: {residues}",
+                )
         else:
             logger.info("  PDBFixer: no missing residues")
 
         fixer.findNonstandardResidues()
         if fixer.nonstandardResidues:
             for res, std_name in fixer.nonstandardResidues:
-                logger.info(f"  PDBFixer nonstandard residue: {res.name} {res.id} chain {res.chain.id} → replaced with {std_name}")
+                logger.info(
+                    f"  PDBFixer nonstandard residue: {res.name} {res.id} chain {res.chain.id} → replaced with {std_name}",
+                )
         else:
             logger.info("  PDBFixer: no nonstandard residues")
         fixer.replaceNonstandardResidues()
@@ -337,12 +355,16 @@ def process_pdb_row(row, output_dir, config):
         fixer.findMissingAtoms()
         if fixer.missingAtoms:
             for res, atoms in fixer.missingAtoms.items():
-                logger.info(f"  PDBFixer missing atoms: {res.name} {res.id} chain {res.chain.id}: {list(atoms)}")
+                logger.info(
+                    f"  PDBFixer missing atoms: {res.name} {res.id} chain {res.chain.id}: {list(atoms)}",
+                )
         else:
             logger.info("  PDBFixer: no missing heavy atoms")
         if fixer.missingTerminals:
             for res, atoms in fixer.missingTerminals.items():
-                logger.info(f"  PDBFixer missing terminal atoms: {res.name} {res.id} chain {res.chain.id}: {list(atoms)}")
+                logger.info(
+                    f"  PDBFixer missing terminal atoms: {res.name} {res.id} chain {res.chain.id}: {list(atoms)}",
+                )
         fixer.addMissingAtoms()
         utils.write_to_pdb_file(
             system_dir=output_dir,
@@ -354,7 +376,9 @@ def process_pdb_row(row, output_dir, config):
         # --- 2_fastrelax: PyRosetta relaxation on heavy atoms ---
         with (
             tempfile.NamedTemporaryFile(delete=False, suffix=".pdb") as temp_pdb,
-            tempfile.NamedTemporaryFile(delete=False, suffix=".pdb") as relaxed_pdb_file,
+            tempfile.NamedTemporaryFile(
+                delete=False, suffix=".pdb",
+            ) as relaxed_pdb_file,
         ):
             fixed_for_relax_path = temp_pdb.name
             relaxed_pdb_path = relaxed_pdb_file.name
@@ -386,10 +410,14 @@ def process_pdb_row(row, output_dir, config):
         # (step 5) uses the matching AMBER forcefield templates for H placement.
         target_pH = setup_cfg.get("protonation_pH", 7.4)
         logger.info(f"Running PROPKA at pH {target_pH}...")
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".pdb", mode="w") as propka_in_file:
+        with tempfile.NamedTemporaryFile(
+            delete=False, suffix=".pdb", mode="w",
+        ) as propka_in_file:
             propka_in_path = propka_in_file.name
         PDBFile.writeFile(relaxed_pdb.topology, relaxed_pdb.positions, propka_in_path)
-        protonation_variants = assign_protonation_states(propka_in_path, target_pH, logger)
+        protonation_variants = assign_protonation_states(
+            propka_in_path, target_pH, logger,
+        )
         try:
             os.remove(propka_in_path)
         except Exception:
@@ -397,8 +425,12 @@ def process_pdb_row(row, output_dir, config):
 
         with open(relaxed_pdb_path) as f:
             relaxed_pdb_text = f.read()
-        propka_renamed_text = apply_propka_renaming(relaxed_pdb_text, protonation_variants, logger)
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".pdb", mode="w") as propka_renamed_file:
+        propka_renamed_text = apply_propka_renaming(
+            relaxed_pdb_text, protonation_variants, logger,
+        )
+        with tempfile.NamedTemporaryFile(
+            delete=False, suffix=".pdb", mode="w",
+        ) as propka_renamed_file:
             propka_renamed_path = propka_renamed_file.name
             propka_renamed_file.write(propka_renamed_text)
 
@@ -413,8 +445,12 @@ def process_pdb_row(row, output_dir, config):
         #   · reduce optimizes ASN/GLN heavy-atom positions and assigns HIE/HID/HIP
         #   · pdb4amber converts all atom names to AMBER19 standard
         # Output: H-containing PDB with AMBER19-standard names throughout.
-        logger.info("Running pdb4amber --reduce (H-bond network optimization + AMBER19 H addition)...")
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".pdb") as pdb4amber_out_file:
+        logger.info(
+            "Running pdb4amber --reduce (H-bond network optimization + AMBER19 H addition)...",
+        )
+        with tempfile.NamedTemporaryFile(
+            delete=False, suffix=".pdb",
+        ) as pdb4amber_out_file:
             pdb4amber_out_path = pdb4amber_out_file.name
         run_pdb4amber(propka_renamed_path, pdb4amber_out_path, logger)
 
@@ -500,7 +536,9 @@ def process_pdb_row(row, output_dir, config):
         logger.info(f"OpenMM platform: {platform.getName()}")
         logger.info("Minimizing energy...")
 
-        energy_initial = simulation.context.getState(getEnergy=True).getPotentialEnergy()
+        energy_initial = simulation.context.getState(
+            getEnergy=True,
+        ).getPotentialEnergy()
         logger.info(f"Initial energy: {energy_initial}")
 
         simulation.minimizeEnergy(maxIterations=setup_cfg["minimization_steps"])

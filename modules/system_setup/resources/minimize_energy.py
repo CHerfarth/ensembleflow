@@ -5,44 +5,22 @@ import os
 import sys
 import traceback
 
-import numpy as np
-import openmm
 from mdflow import utils
-from mdflow.filenames import CheckpointType, PDBType, TrajectoryType
-from openmm.app import PDBFile, StateDataReporter
-import argparse
-import csv
-import logging
-import os
-import sys
-import tempfile
-import traceback
-
-import subprocess
-
-import openmm
-import pdbfixer
-import propka.run
-import pyrosetta as pr
-from mdflow import utils
-from mdflow.filenames import CheckpointType, PDBType
-from openmm.app import Modeller, PDBFile
-from pyrosetta.rosetta.core.kinematics import MoveMap
-from pyrosetta.rosetta.protocols.relax import FastRelax
-from pyrosetta.rosetta.protocols.simple_moves import AlignChainMover
+from mdflow.filenames import PDBType
 
 logger = logging.getLogger(__name__)
 
+
 def solvate(system_dir, output_dir, config):
-    """
-    """
+    """ """
     shared_cfg = config["shared"]
     setup_cfg = config["system_setup"]
 
-    file_handler = utils.add_system_specific_logger(logger=logger, system_dir=output_dir)
+    file_handler = utils.add_system_specific_logger(
+        logger=logger, system_dir=output_dir,
+    )
 
     try:
-
         simulation, system, integrator = utils.simulation_startup(
             inpcrd_path=utils.get_inpcrd_filepath(system_dir),
             prmtop_path=utils.get_prmtop_filepath(system_dir),
@@ -57,7 +35,9 @@ def solvate(system_dir, output_dir, config):
         logger.info(f"OpenMM platform: {platform.getName()}")
         logger.info("Minimizing energy...")
 
-        energy_initial = simulation.context.getState(getEnergy=True).getPotentialEnergy()
+        energy_initial = simulation.context.getState(
+            getEnergy=True,
+        ).getPotentialEnergy()
         logger.info(f"Initial energy: {energy_initial}")
 
         simulation.minimizeEnergy(maxIterations=setup_cfg["minimization_steps"])
@@ -118,9 +98,7 @@ def main():
 
     if (
         not utils.system_data_present(args.system_dir)
-        or not utils.inpcrd_present(
-            args.system_dir
-        )
+        or not utils.inpcrd_present(args.system_dir)
         or not utils.prmtop_present(args.system_dir)
     ):
         logger.warning("Skipping, since missing required files!")

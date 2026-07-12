@@ -112,7 +112,7 @@ def production(run_dir, config):
                 traj_filepath,
                 steps_per_write,
                 # atomSubset=heavy_atoms,
-                #comment out for now, we neeed to write dcd with water
+                # comment out for now, we neeed to write dcd with water
                 enforcePeriodicBox=False,
             ),
         )
