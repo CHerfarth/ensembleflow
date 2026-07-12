@@ -39,7 +39,7 @@ def pr_relax(pdb_file, relaxed_pdb_path, config):
     Relaxes a PDB structure using PyRosetta's FastRelax.
     """
     pose = pr.pose_from_pdb(pdb_file)
-    '''start_pose = pose.clone()
+    start_pose = pose.clone()
     setup_cfg = config["system_setup"]
 
     mm = MoveMap()
@@ -65,7 +65,7 @@ def pr_relax(pdb_file, relaxed_pdb_path, config):
         if pose.residue(resid).is_protein():
             b = start_pose.pdb_info().bfactor(resid, 1)
             for atom_id in range(1, pose.residue(resid).natoms() + 1):
-                pose.pdb_info().bfactor(resid, atom_id, b)'''
+                pose.pdb_info().bfactor(resid, atom_id, b)
 
     pose.dump_pdb(relaxed_pdb_path)
 

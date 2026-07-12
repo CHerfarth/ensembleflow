@@ -12,12 +12,16 @@ from mdflow.filenames import (
     LOG,
     SYSTEM_DATA,
     TRAJECTORY_STATS,
+    PRMTOP,
+    INPCRD,
     CheckpointType,
     PDBType,
     TrajectoryType,
 )
 from openmm import XmlSerializer
 from openmm.app import ForceField, PDBFile, Simulation
+from openmm.app.amberinpcrdfile import AmberInpcrdFile
+from openmm.app.amberprmtopfile import AmberPrmtopFile
 
 
 def load_md_config(config_path):
@@ -69,8 +73,8 @@ def get_forcefield(forcefield_files=None):
 
 
 def simulation_startup(
-    topology,
-    positions,
+    inpcrd_path,
+    prmtop_path,
     temperature=298.15,
     friction=1.0,
     timestep=0.002,
@@ -79,23 +83,16 @@ def simulation_startup(
 ):
     """
     Initialize an OpenMM simulation with the given parameters.
-
-    Args:
-        topology: OpenMM topology object
-        positions: Initial positions
-        temperature: Temperature in Kelvin (default: 298.15)
-        friction: Langevin friction coefficient in 1/ps (default: 1.0)
-        timestep: Integration timestep in picoseconds (default: 0.002)
-        nonbonded_cutoff: Nonbonded cutoff in nanometers (default: 1.0)
-        forcefield_files: List of force field XML files
-                            (default: amber19/ff19SB + tip3p)
-
     Returns:
         tuple: (simulation, system, integrator)
     """
-    forcefield = get_forcefield(forcefield_files)
-    system = forcefield.createSystem(
-        topology,
+    inpcrd = AmberInpcrdFile(inpcrd_path)
+    prmtop = AmberPrmtopFile(prmtop_path)
+
+    topology = prmtop.topology
+    positions = inpcrd.positions
+
+    system = prmtop.createSystem(
         nonbondedMethod=openmm.app.PME,
         nonbondedCutoff=nonbonded_cutoff * openmm.unit.nanometer,
         constraints=openmm.app.HBonds,
@@ -206,6 +203,14 @@ def trajectory_stats_present(system_dir):
     stats_file = os.path.join(system_dir, TRAJECTORY_STATS)
     return os.path.isfile(stats_file)
 
+def inpcrd_present(system_dir):
+    stats_file = os.path.join(system_dir, INPCRD)
+    return os.path.isfile(stats_file)
+
+def prmtop_present(system_dir):
+    stats_file = os.path.join(system_dir, PRMTOP)
+    return os.path.isfile(stats_file)
+
 
 def load_trajectory_stats(system_dir):
     stats_file = os.path.join(system_dir, TRAJECTORY_STATS)
@@ -218,6 +223,11 @@ def get_pdb_filepath(system_dir, pdb_type: PDBType):
 def get_log_filepath(system_dir):
     return os.path.join(system_dir, LOG)
 
+def get_prmtop_filepath(system_dir):
+    return os.path.join(system_dir, PRMTOP)
+
+def get_inpcrd_filepath(system_dir):
+    return os.path.join(system_dir, INPCRD)
 
 def get_checkpoint_filepath(system_dir, checkpoint_type: CheckpointType):
     return os.path.join(system_dir, checkpoint_type.filename())

@@ -216,8 +216,8 @@ process protonate {
         """
 }
 
-process clean_and_add_hydrogens {
-    conda params.amber_conda_env
+process clean {
+    conda params.conda_env
     container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
                  workflow.containerEngine == 'docker' ? params.docker_container :
                  null }"
@@ -234,8 +234,9 @@ process clean_and_add_hydrogens {
         mkdir -p cleaned
         cp -r input/* cleaned
         
+        pdb4amber -i input/protonated.pdb -o reduced.pdb --reduce --dry
+        pdb4amber -i reduced.pdb -o cleaned/with_hydrogens.pdb --nohyd
 
-        pdb4amber -i input/protonated.pdb -o cleaned/with_hydrogens.pdb --reduce --dry
 
         """
 }
@@ -250,6 +251,8 @@ process solvate {
     input:
         tuple val(name), path('input/*')
         path py_script
+        path tleap_file_1
+        path tleap_file_2
         path md_config
 
     output:
@@ -258,8 +261,16 @@ process solvate {
     script:
         """
         mkdir -p solvated
+        mkdir -p temp
 
-        python3 ${py_script} --system_dir input --output_dir solvated --mdconfig ${md_config} 
+        cp -L ${tleap_file_1} tleap_1.in
+        cp -L ${tleap_file_2} tleap_2.in
+
+        python3 ${py_script} --system_dir input --output_dir temp --stage 1 --tleap_file tleap_1.in --mdconfig ${md_config} 
+        tleap -f tleap_1.in
+
+        python3 ${py_script} --system_dir temp --output_dir solvated --stage 2 --tleap_file tleap_2.in --mdconfig ${md_config} 
+        tleap -f tleap_2.in 
         """
 }
 
@@ -337,15 +348,19 @@ workflow SYSTEM_SETUP {
             md_config
         )
 
-        clean_and_add_hydrogens(
+        clean(
             protonate.out
         )
 
 
-        script = file("${moduleDir}/resources/solvate.py")
+        script = file("${moduleDir}/resources/prepare_tleap.py")
+        tleap_file_1 = file("${moduleDir}/resources/tleap_1_template.in")
+        tleap_file_2 = file("${moduleDir}/resources/tleap_2_template.in")
         solvate(
-            clean_and_add_hydrogens.out,
+            clean.out,
             script,
+            tleap_file_1,
+            tleap_file_2,
             md_config
         )
 

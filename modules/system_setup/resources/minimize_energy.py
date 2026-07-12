@@ -42,12 +42,10 @@ def solvate(system_dir, output_dir, config):
     file_handler = utils.add_system_specific_logger(logger=logger, system_dir=output_dir)
 
     try:
-        pdb_with_hydrogens = utils.get_from_pdbfile(system_dir, PDBType.WITH_SOLVENT)
-        modeller = Modeller(pdb_with_hydrogens.topology, pdb_with_hydrogens.positions)
 
         simulation, system, integrator = utils.simulation_startup(
-            modeller.topology,
-            modeller.positions,
+            inpcrd_path=utils.get_inpcrd_filepath(system_dir),
+            prmtop_path=utils.get_prmtop_filepath(system_dir),
             temperature=shared_cfg["temperature"],
             friction=shared_cfg["friction"],
             timestep=shared_cfg["timestep"],
@@ -62,7 +60,7 @@ def solvate(system_dir, output_dir, config):
         energy_initial = simulation.context.getState(getEnergy=True).getPotentialEnergy()
         logger.info(f"Initial energy: {energy_initial}")
 
-        #simulation.minimizeEnergy(maxIterations=setup_cfg["minimization_steps"])
+        simulation.minimizeEnergy(maxIterations=setup_cfg["minimization_steps"])
 
         energy_final = simulation.context.getState(getEnergy=True).getPotentialEnergy()
         logger.info(f"Minimized energy: {energy_final}")
@@ -120,10 +118,10 @@ def main():
 
     if (
         not utils.system_data_present(args.system_dir)
-        or not utils.pdb_present(
-            args.system_dir,
-            pdb_type=PDBType.WITH_SOLVENT,
+        or not utils.inpcrd_present(
+            args.system_dir
         )
+        or not utils.prmtop_present(args.system_dir)
     ):
         logger.warning("Skipping, since missing required files!")
         return

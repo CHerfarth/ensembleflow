@@ -7,13 +7,11 @@ shared:
   friction: 1.0                # 1/picosecond (Langevin friction coefficient)
   timestep: 0.002              # picoseconds (2 fs)
   nonbonded_cutoff: 1.0        # nanometers
-  forcefield_files:
-    - "amber19/protein.ff19SB.xml"
-    - "amber19/tip3p.xml"
 
 system_setup:
-  # Solvation parameters
-  water_model: "tip3p"
+  forcefield: "leaprc.protein.ff19SB"
+  water_forcefield: "leaprc.water.tip3p"
+  solvent_box: "TIP3PBOX"
   solvation_padding: 20.0      # Angstroms 
   ionic_strength: 0.15         # Molar
 
