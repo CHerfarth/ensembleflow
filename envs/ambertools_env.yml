@@ -1,0 +1,5 @@
+name: ambertools_env
+channels:
+  - https://conda.anaconda.org/conda-forge
+dependencies:
+  - ambertools

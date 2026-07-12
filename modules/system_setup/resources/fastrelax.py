@@ -39,7 +39,7 @@ def pr_relax(pdb_file, relaxed_pdb_path, config):
     Relaxes a PDB structure using PyRosetta's FastRelax.
     """
     pose = pr.pose_from_pdb(pdb_file)
-    start_pose = pose.clone()
+    '''start_pose = pose.clone()
     setup_cfg = config["system_setup"]
 
     mm = MoveMap()
@@ -65,7 +65,7 @@ def pr_relax(pdb_file, relaxed_pdb_path, config):
         if pose.residue(resid).is_protein():
             b = start_pose.pdb_info().bfactor(resid, 1)
             for atom_id in range(1, pose.residue(resid).natoms() + 1):
-                pose.pdb_info().bfactor(resid, atom_id, b)
+                pose.pdb_info().bfactor(resid, atom_id, b)'''
 
     pose.dump_pdb(relaxed_pdb_path)
 
@@ -134,6 +134,12 @@ def main():
     if not os.path.exists(args.system_dir):
         raise FileNotFoundError(f"Input directory not found: {args.system_dir}")
 
+    os.makedirs(args.output_dir, exist_ok=True)
+    system_data = dict(utils.get_system_data(args.system_dir))
+    utils.dump_system_data(args.output_dir, system_data)
+    utils.copy_pdb_files(args.system_dir, args.output_dir)
+    utils.move_log_file(args.system_dir, args.output_dir)
+
     if (
         not utils.system_data_present(args.system_dir)
         or not utils.pdb_present(
@@ -143,12 +149,6 @@ def main():
     ):
         logger.warning("Skipping, since missing required files!")
         return
-
-    os.makedirs(args.output_dir, exist_ok=True)
-    system_data = dict(utils.get_system_data(args.system_dir))
-    utils.dump_system_data(args.output_dir, system_data)
-    utils.copy_pdb_files(args.system_dir, args.output_dir)
-    utils.move_log_file(args.system_dir, args.output_dir)
 
     fastrelax(args.system_dir, args.output_dir, config)
 

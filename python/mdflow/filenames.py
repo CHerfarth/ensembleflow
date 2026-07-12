@@ -9,6 +9,7 @@ class PDBType(Enum):
     ORIGINAL = "original"
     FIXED = "after_pdb_fixer"
     RELAXED = "after_fast_relax"
+    PROTONATED = "protonated"
     WITH_HYDROGENS = "with_hydrogens"
     WITH_SOLVENT = "with_solvent"
     ENERGY_MINIMIZED = "energy_minimized"

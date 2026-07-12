@@ -193,6 +193,99 @@ process relax_pdb {
         """
 }
 
+process protonate {
+    conda params.conda_env
+    container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
+                 workflow.containerEngine == 'docker' ? params.docker_container :
+                 null }"
+
+    label 'process_medium'
+    input:
+        tuple val(name), path('input/*')
+        path py_script
+        path md_config
+
+    output:
+        tuple val(name), path("protonated/*")
+
+    script:
+        """
+        mkdir -p protonated
+
+        python3 ${py_script} --system_dir input --output_dir protonated --mdconfig ${md_config} 
+        """
+}
+
+process clean_and_add_hydrogens {
+    conda params.amber_conda_env
+    container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
+                 workflow.containerEngine == 'docker' ? params.docker_container :
+                 null }"
+
+    label 'process_low'
+    input:
+        tuple val(name), path('input/*')
+
+    output:
+        tuple val(name), path("cleaned/*")
+
+    script:
+        """
+        mkdir -p cleaned
+        cp -r input/* cleaned
+        
+
+        pdb4amber -i input/protonated.pdb -o cleaned/with_hydrogens.pdb --reduce --dry
+
+        """
+}
+
+process solvate {
+    conda params.conda_env
+    container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
+                 workflow.containerEngine == 'docker' ? params.docker_container :
+                 null }"
+
+    label 'process_medium'
+    input:
+        tuple val(name), path('input/*')
+        path py_script
+        path md_config
+
+    output:
+        tuple val(name), path("solvated/*")
+
+    script:
+        """
+        mkdir -p solvated
+
+        python3 ${py_script} --system_dir input --output_dir solvated --mdconfig ${md_config} 
+        """
+}
+
+process minimize_energy {
+    conda params.conda_env
+    container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
+                 workflow.containerEngine == 'docker' ? params.docker_container :
+                 null }"
+
+    label 'process_medium'
+    input:
+        tuple val(name), path('input/*')
+        path py_script
+        path md_config
+
+    output:
+        tuple val(name), path("system_setup/*")
+
+    script:
+        """
+        mkdir -p system_setup
+
+        python3 ${py_script} --system_dir input --output_dir system_setup --mdconfig ${md_config} 
+        """
+}
+
 
 workflow SYSTEM_SETUP {
     main:
@@ -237,6 +330,32 @@ workflow SYSTEM_SETUP {
             md_config
         )
 
+        script = file("${moduleDir}/resources/protonation.py")
+        protonate(
+            relax_pdb.out,
+            script,
+            md_config
+        )
+
+        clean_and_add_hydrogens(
+            protonate.out
+        )
+
+
+        script = file("${moduleDir}/resources/solvate.py")
+        solvate(
+            clean_and_add_hydrogens.out,
+            script,
+            md_config
+        )
+
+        script = file("${moduleDir}/resources/minimize_energy.py")
+        minimize_energy(
+            solvate.out,
+            script,
+            md_config
+        )
+
     emit:
-        relax_pdb.out
+        minimize_energy.out
 }

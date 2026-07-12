@@ -70,68 +70,22 @@ def _ambertools_cmd(name):
     bound = os.path.join(AMBERTOOLS_BIN, name)
     if os.path.isfile(bound):
         return bound
-    found = shutil.which(name)
-    return found
-
-
-def run_reduce(input_pdb_path, output_pdb_path, logger):
-    """
-    Runs reduce -build to optimize the H-bond network and add hydrogens.
-    Keeps reduce's H in place — these are passed downstream to pdb4amber.
-
-    reduce renames HIS → HIE/HID/HIP and flips ASN/GLN heavy atoms where
-    beneficial. Both decisions are preserved in the output file.
-
-    If reduce is not found, logs a warning and copies input unchanged.
-    """
-    reduce_bin = _ambertools_cmd("reduce")
-    if reduce_bin is None:
-        logger.warning("reduce not found — skipping H-bond network optimization")
-        import shutil
-        shutil.copy2(input_pdb_path, output_pdb_path)
-        return
-
-    logger.info(f"Using reduce at: {reduce_bin}")
-    result = subprocess.run(
-        [reduce_bin, "-build", "-Quiet", input_pdb_path],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if result.returncode not in (0, 1):  # reduce exits 1 on warnings
-        logger.warning(f"reduce exited {result.returncode}: {result.stderr.strip()}")
-
-    # Log HIS tautomers for auditing
-    his_tautomers = {}
-    for line in result.stdout.splitlines():
-        if line.startswith(("ATOM", "HETATM")):
-            res_name = line[17:20].strip()
-            if res_name in ("HIE", "HID", "HIP"):
-                chain_id = line[21]
-                res_num = int(line[22:26].strip())
-                his_tautomers[(chain_id, res_num)] = res_name
-    for key, tautomer in his_tautomers.items():
-        logger.info(f"  reduce HIS tautomer: chain {key[0]} res {key[1]} → {tautomer}")
-    logger.info(f"reduce assigned {len(his_tautomers)} HIS tautomers; keeping reduce's H atoms")
-
-    with open(output_pdb_path, "w") as f:
-        f.write(result.stdout)
-    logger.info("reduce H-bond network optimization complete")
+    return shutil.which(name)
 
 
 def assign_protonation_states(pdb_path, pH, logger):
     """
-    Runs PROPKA on the structure and returns a dict mapping
+    Runs PROPKA on a heavy-atom PDB and returns a dict mapping
     (chain_id, res_num) -> variant_name for non-default protonation states.
 
-    HIS is skipped — reduce's geometric decision (HIE/HID/HIP residue names)
-    takes ownership of histidine tautomers.
+    HIS is omitted — pdb4amber calls reduce internally, and reduce assigns
+    HIE/HID/HIP tautomers from H-bond geometry (more reliable than pKa for HIS).
 
-    Titratable residues handled:
-      ASP : ASH (protonated, neutral) if pKa > pH
-      GLU : GLH (protonated, neutral) if pKa > pH
+    Residues handled:
+      ASP : ASH (protonated, neutral)  if pKa > pH
+      GLU : GLH (protonated, neutral)  if pKa > pH
       LYS : LYN (deprotonated, neutral) if pKa < pH
-      CYS : CYX (deprotonated) if pKa < pH
+      CYS : CYX (deprotonated)         if pKa < pH
     """
     mol = propka.run.single(pdb_path, optargs=["--quiet"])
     conformations = mol.conformations
@@ -147,12 +101,11 @@ def assign_protonation_states(pdb_path, pH, logger):
         res_id = group.atom.res_num
         res_name = group.residue_type
         pka = group.pka_value
-
         protonated = pka > pH
 
         variant = None
         if res_name == "HIS":
-            pass  # HIS tautomers owned by reduce (HIE/HID/HIP residue names already in file)
+            pass  # owned by reduce via pdb4amber --reduce
         elif res_name == "ASP" and protonated:
             variant = "ASH"
         elif res_name == "GLU" and protonated:
@@ -170,22 +123,15 @@ def assign_protonation_states(pdb_path, pH, logger):
     return variants
 
 
-# PROPKA variant name → residue name to write into ATOM records
-_PROPKA_TO_RESNAME = {
-    "ASH": "ASH",
-    "GLH": "GLH",
-    "LYN": "LYN",
-    "CYX": "CYX",
-}
-
-
 def apply_propka_renaming(pdb_text, propka_variants, logger):
     """
     Rewrites residue names in ATOM/HETATM records (columns 17-20) according to
     propka_variants: {(chain_id, res_num): variant_name}.
 
-    reduce's HIE/HID/HIP names are already in the file and are left untouched.
-    Only ASP→ASH, GLU→GLH, LYS→LYN, CYS→CYX substitutions are applied here.
+    This must happen before pdb4amber so that pdb4amber's internal reduce call
+    sees the correct protonation-state residue names when it optimizes H-bond
+    networks and adds H. Only ASP/GLU/LYS/CYS are renamed here; HIS is left
+    as-is for reduce to decide (HIE/HID/HIP).
     """
     if not propka_variants:
         return pdb_text
@@ -201,33 +147,43 @@ def apply_propka_renaming(pdb_text, propka_variants, logger):
                 continue
             key = (chain_id, res_num)
             if key in propka_variants:
-                new_name = _PROPKA_TO_RESNAME.get(propka_variants[key], propka_variants[key])
-                old_name = line[17:20]
+                new_name = propka_variants[key]
+                old_name = line[17:20].strip()
                 line = line[:17] + f"{new_name:<3s}" + line[20:]
-                if old_name.strip() != new_name:
-                    logger.debug(f"  renamed {old_name.strip()} → {new_name} at {key}")
+                if old_name != new_name:
+                    logger.debug(f"  renamed {old_name} → {new_name} at chain {chain_id} res {res_num}")
         out_lines.append(line)
     return "".join(out_lines)
 
 
 def run_pdb4amber(input_path, output_path, logger):
     """
-    Runs pdb4amber to convert reduce's H-atom naming to AMBER19-compatible names.
-    pdb4amber also strips non-standard records and prepares the file for OpenMM's
-    AMBER19 forcefield templates.
+    Runs pdb4amber --reduce on a heavy-atom PDB.
+
+    pdb4amber --reduce calls reduce internally, which:
+      - Optimizes the H-bond network (ASN/GLN heavy-atom flips)
+      - Assigns HIS tautomers (HIE/HID/HIP residue names) from geometry
+      - Adds H to the structure
+
+    pdb4amber then converts all atom names to AMBER19 standard so that
+    tleap (and downstream OpenMM AMBER19 forcefield) can recognize every atom.
+
+    The PROPKA residue renaming (ASH/GLH/LYN/CYX) applied upstream is
+    preserved: pdb4amber passes these residue names through to its output
+    and tleap uses the corresponding AMBER templates for H placement.
 
     If pdb4amber is not found, copies input unchanged with a warning.
     """
     pdb4amber_bin = _ambertools_cmd("pdb4amber")
     if pdb4amber_bin is None:
-        logger.warning("pdb4amber not found — skipping AMBER name conversion (H names may be incompatible)")
+        logger.warning("pdb4amber not found — skipping AMBER name conversion and reduce optimization")
         import shutil
         shutil.copy2(input_path, output_path)
         return
 
     logger.info(f"Using pdb4amber at: {pdb4amber_bin}")
     result = subprocess.run(
-        [pdb4amber_bin, "-i", input_path, "-o", output_path, "--nohyd", "--no-conect"],
+        [pdb4amber_bin, "-i", input_path, "-o", output_path, "--reduce", "--no-conect"],
         capture_output=True,
         text=True,
         check=False,
@@ -235,15 +191,105 @@ def run_pdb4amber(input_path, output_path, logger):
     if result.returncode != 0:
         logger.warning(f"pdb4amber exited {result.returncode}: {result.stderr.strip()}")
     if result.stdout.strip():
-        logger.info(f"pdb4amber stdout: {result.stdout.strip()}")
+        logger.info(f"pdb4amber output:\n{result.stdout.strip()}")
     if result.stderr.strip():
-        logger.info(f"pdb4amber stderr: {result.stderr.strip()}")
-    logger.info("pdb4amber AMBER name conversion complete")
+        logger.info(f"pdb4amber stderr:\n{result.stderr.strip()}")
+
+    # Log HIS tautomer assignments from pdb4amber/reduce output for auditing
+    if os.path.exists(output_path):
+        his_seen = {}
+        with open(output_path) as f:
+            for line in f:
+                if line.startswith(("ATOM", "HETATM")) and len(line) >= 26:
+                    res_name = line[17:20].strip()
+                    if res_name in ("HIE", "HID", "HIP"):
+                        chain_id = line[21]
+                        res_num = int(line[22:26].strip())
+                        his_seen[(chain_id, res_num)] = res_name
+        for key, tautomer in his_seen.items():
+            logger.info(f"  pdb4amber/reduce HIS tautomer: chain {key[0]} res {key[1]} → {tautomer}")
+        logger.info(f"pdb4amber/reduce assigned {len(his_seen)} HIS tautomers")
+
+    logger.info("pdb4amber complete")
+
+
+_FF19SB_LEAPRC = "leaprc.protein.ff19SB"
+_WATER_LEAPRC = {
+    "tip3p": "leaprc.water.tip3p",
+    "tip4pew": "leaprc.water.tip4pew",
+    "spce": "leaprc.water.spce",
+}
+
+
+def run_tleap(input_path, output_path, water_model, logger):
+    """
+    Runs tleap to validate and finalize the pdb4amber output.
+
+    tleap sources ff19SB and the water leaprc, loads the pdb4amber PDB
+    (which already has AMBER-standard H atoms and residue names), and saves
+    a clean PDB. This catches any remaining topology issues (missing atoms,
+    non-standard connectivity) before OpenMM solvation and minimization.
+
+    Solvation is intentionally NOT done here; OpenMM addSolvent handles it
+    so that ionic strength is set accurately from config.
+
+    If tleap is not found, copies input unchanged with a warning.
+    """
+    tleap_bin = _ambertools_cmd("tleap")
+    if tleap_bin is None:
+        logger.warning("tleap not found — skipping tleap validation (topology errors may surface at minimize)")
+        import shutil
+        shutil.copy2(input_path, output_path)
+        return
+
+    water_leaprc = _WATER_LEAPRC.get(water_model, "leaprc.water.tip3p")
+
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".in", mode="w") as script_f:
+        script_path = script_f.name
+        script_f.write(
+            f"source {_FF19SB_LEAPRC}\n"
+            f"source {water_leaprc}\n"
+            f"mol = loadpdb {input_path}\n"
+            f"savepdb mol {output_path}\n"
+            "quit\n"
+        )
+
+    logger.info(f"Using tleap at: {tleap_bin}")
+    result = subprocess.run(
+        [tleap_bin, "-f", script_path],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    try:
+        os.remove(script_path)
+    except Exception:
+        pass
+
+    if result.returncode != 0:
+        logger.warning(f"tleap exited {result.returncode}: {result.stderr.strip()}")
+    if result.stdout.strip():
+        logger.info(f"tleap output:\n{result.stdout.strip()}")
+    logger.info("tleap validation complete")
 
 
 def process_pdb_row(row, output_dir, config):
     """
     Processes a single row from the CSV.
+
+    Pipeline:
+      1. PDBFixer       — fix missing residues/atoms (heavy atoms)
+      2. FastRelax      — relax heavy-atom structure (PyRosetta)
+      3. PROPKA         — predict pKa; rename ASP/GLU/LYS/CYS residues upstream
+                          so pdb4amber's internal reduce sees the correct names
+      4. pdb4amber      — calls reduce internally (--reduce flag):
+                            · ASN/GLN heavy-atom flips from H-bond geometry
+                            · HIE/HID/HIP assignment for HIS
+                            · H addition with AMBER19-standard atom names
+      5. tleap          — load ff19SB + water leaprc; validate and save clean PDB
+      6. addSolvent     — OpenMM solvation + ions (ionic strength from config)
+      7. minimize       — OpenMM energy minimization
     """
     name = row["name"]
     pdb_path = row["pdb_path"]
@@ -332,31 +378,14 @@ def process_pdb_row(row, output_dir, config):
         except Exception as e:
             logger.warning(f"Temporary file removal failed: {e}")
 
-        # --- 3_reduce: H-bond network optimization + H addition ---
-        # reduce -build adds H, optimizes ASN/GLN flips (heavy atoms) and HIS tautomers
-        # (HIE/HID/HIP residue names). All of this is preserved in the output file.
-        logger.info("Running reduce for H-bond network optimization and H addition...")
-        with (
-            tempfile.NamedTemporaryFile(delete=False, suffix=".pdb", mode="w") as pre_reduce_file,
-            tempfile.NamedTemporaryFile(delete=False, suffix=".pdb") as post_reduce_file,
-        ):
-            pre_reduce_path = pre_reduce_file.name
-            post_reduce_path = post_reduce_file.name
-        PDBFile.writeFile(relaxed_pdb.topology, relaxed_pdb.positions, pre_reduce_path)
-        run_reduce(pre_reduce_path, post_reduce_path, logger)
-
-        try:
-            os.remove(pre_reduce_path)
-            os.remove(relaxed_pdb_path)
-        except Exception:
-            pass
-
-        # --- 4_propka: predict pKa from relaxed heavy-atom structure ---
-        # PROPKA is run on the relaxed heavy-atom structure (before reduce's H
-        # are added) so that pKa predictions are based on the final coordinates.
-        # We apply the renaming to reduce's H-containing output.
+        # --- 3_propka: predict pKa from relaxed structure and rename residues ---
+        # PROPKA runs on the heavy-atom relaxed structure so pKa values reflect
+        # the final conformation. Non-default protonation states are encoded as
+        # residue name changes (ASH/GLH/LYN/CYX) directly in the PDB text so
+        # that pdb4amber's internal reduce call (step 4) sees them and tleap
+        # (step 5) uses the matching AMBER forcefield templates for H placement.
         target_pH = setup_cfg.get("protonation_pH", 7.4)
-        logger.info(f"Running PROPKA at pH {target_pH} (on relaxed heavy-atom structure)...")
+        logger.info(f"Running PROPKA at pH {target_pH}...")
         with tempfile.NamedTemporaryFile(delete=False, suffix=".pdb", mode="w") as propka_in_file:
             propka_in_path = propka_in_file.name
         PDBFile.writeFile(relaxed_pdb.topology, relaxed_pdb.positions, propka_in_path)
@@ -366,35 +395,56 @@ def process_pdb_row(row, output_dir, config):
         except Exception:
             pass
 
-        # Apply PROPKA renaming to reduce's H-containing PDB (text-level rename of cols 17-20)
-        with open(post_reduce_path) as f:
-            reduce_pdb_text = f.read()
-        renamed_pdb_text = apply_propka_renaming(reduce_pdb_text, protonation_variants, logger)
+        with open(relaxed_pdb_path) as f:
+            relaxed_pdb_text = f.read()
+        propka_renamed_text = apply_propka_renaming(relaxed_pdb_text, protonation_variants, logger)
         with tempfile.NamedTemporaryFile(delete=False, suffix=".pdb", mode="w") as propka_renamed_file:
             propka_renamed_path = propka_renamed_file.name
-            propka_renamed_file.write(renamed_pdb_text)
+            propka_renamed_file.write(propka_renamed_text)
 
         try:
-            os.remove(post_reduce_path)
+            os.remove(relaxed_pdb_path)
         except Exception:
             pass
 
-        # --- 5_pdb4amber: convert reduce H-atom names to AMBER19 naming ---
-        # pdb4amber standardizes H names so OpenMM's AMBER19 forcefield templates
-        # can recognize every atom. Without this step, reduce's naming conventions
-        # differ from what AMBER19 expects and parameter lookup fails.
-        logger.info("Running pdb4amber to convert H-atom names to AMBER19 convention...")
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".pdb") as amber_ready_file:
-            amber_ready_path = amber_ready_file.name
-        run_pdb4amber(propka_renamed_path, amber_ready_path, logger)
+        # --- 4_pdb4amber: H-bond network optimization + H addition (AMBER naming) ---
+        # pdb4amber --reduce calls reduce internally on the PROPKA-renamed PDB:
+        #   · reduce sees ASH/GLH/LYN/CYX residue names from step 3 and HIS
+        #   · reduce optimizes ASN/GLN heavy-atom positions and assigns HIE/HID/HIP
+        #   · pdb4amber converts all atom names to AMBER19 standard
+        # Output: H-containing PDB with AMBER19-standard names throughout.
+        logger.info("Running pdb4amber --reduce (H-bond network optimization + AMBER19 H addition)...")
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".pdb") as pdb4amber_out_file:
+            pdb4amber_out_path = pdb4amber_out_file.name
+        run_pdb4amber(propka_renamed_path, pdb4amber_out_path, logger)
 
         try:
             os.remove(propka_renamed_path)
         except Exception:
             pass
 
-        # Load pdb4amber output — this is the H-containing, AMBER19-ready structure
-        amber_pdb = PDBFile(amber_ready_path)
+        utils.write_to_pdb_file(
+            system_dir=output_dir,
+            pdb_type=PDBType.REDUCED,
+            topology=PDBFile(pdb4amber_out_path).topology,
+            positions=PDBFile(pdb4amber_out_path).positions,
+        )
+
+        # --- 5_tleap: validate topology and finalize AMBER-ready PDB ---
+        # tleap loads ff19SB + water leaprc, reads the pdb4amber output
+        # (already H-containing with AMBER19 names), and writes a clean PDB.
+        # This catches residual topology issues before OpenMM solvation.
+        logger.info("Running tleap for topology validation and PDB finalization...")
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".pdb") as tleap_out_file:
+            tleap_out_path = tleap_out_file.name
+        run_tleap(pdb4amber_out_path, tleap_out_path, setup_cfg["water_model"], logger)
+
+        try:
+            os.remove(pdb4amber_out_path)
+        except Exception:
+            pass
+
+        amber_pdb = PDBFile(tleap_out_path)
         utils.write_to_pdb_file(
             system_dir=output_dir,
             pdb_type=PDBType.WITH_HYDROGENS,
@@ -403,11 +453,14 @@ def process_pdb_row(row, output_dir, config):
         )
 
         try:
-            os.remove(amber_ready_path)
+            os.remove(tleap_out_path)
         except Exception:
             pass
 
-        # --- 6_solvation: add solvent only (H already placed by reduce/pdb4amber) ---
+        # --- 6_solvation: add water box + ions (OpenMM) ---
+        # H are already placed by pdb4amber/reduce. OpenMM handles solvation
+        # so that box size, water count, and ionic strength are computed
+        # automatically from the config padding and ionic_strength values.
         modeller = Modeller(amber_pdb.topology, amber_pdb.positions)
         forcefield = utils.get_forcefield()
 
@@ -444,13 +497,10 @@ def process_pdb_row(row, output_dir, config):
         )
 
         platform = simulation.context.getPlatform()
-
         logger.info(f"OpenMM platform: {platform.getName()}")
         logger.info("Minimizing energy...")
 
-        energy_initial = simulation.context.getState(
-            getEnergy=True,
-        ).getPotentialEnergy()
+        energy_initial = simulation.context.getState(getEnergy=True).getPotentialEnergy()
         logger.info(f"Initial energy: {energy_initial}")
 
         simulation.minimizeEnergy(maxIterations=setup_cfg["minimization_steps"])
@@ -468,7 +518,7 @@ def process_pdb_row(row, output_dir, config):
         )
         utils.log_coordinate_stats(positions, "post-minimization", logger)
 
-        # --- Store data written in input CSV ---
+        # --- Store data from input CSV ---
         system_data = {}
         for key in row:
             system_data[key] = row[key]
