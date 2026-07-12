@@ -167,7 +167,29 @@ process fix_pdb {
         mkdir -p fixed
 
         python3 ${py_script} --system_dir input --output_dir fixed --mdconfig ${md_config} 
-        export SYSTEM_NAME=\$(cat SYSTEM_NAME)
+        """
+}
+
+process relax_pdb {
+    conda params.conda_env
+    container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
+                 workflow.containerEngine == 'docker' ? params.docker_container :
+                 null }"
+
+    label 'process_medium'
+    input:
+        tuple val(name), path('input/*')
+        path py_script
+        path md_config
+
+    output:
+        tuple val(name), path("relaxed/*")
+
+    script:
+        """
+        mkdir -p relaxed
+
+        python3 ${py_script} --system_dir input --output_dir relaxed --mdconfig ${md_config} 
         """
 }
 
@@ -208,6 +230,13 @@ workflow SYSTEM_SETUP {
             md_config
         )
 
+        script = file("${moduleDir}/resources/fastrelax.py")
+        relax_pdb(
+            fix_pdb.out,
+            script,
+            md_config
+        )
+
     emit:
-        fix_pdb.out
+        relax_pdb.out
 }

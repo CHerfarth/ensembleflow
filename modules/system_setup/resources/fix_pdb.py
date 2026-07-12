@@ -132,7 +132,7 @@ def main():
 
     fix(args.system_dir, args.output_dir, config)
 
-    logger.info("Equilibration complete.")
+    logger.info("PDB Fixing complete.")
 
 
 if __name__ == "__main__":
