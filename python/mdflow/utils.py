@@ -79,7 +79,6 @@ def simulation_startup(
     friction=1.0,
     timestep=0.002,
     nonbonded_cutoff=1.0,
-    forcefield_files=None,
 ):
     """
     Initialize an OpenMM simulation with the given parameters.

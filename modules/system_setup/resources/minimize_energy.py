@@ -28,7 +28,6 @@ def solvate(system_dir, output_dir, config):
             friction=shared_cfg["friction"],
             timestep=shared_cfg["timestep"],
             nonbonded_cutoff=shared_cfg["nonbonded_cutoff"],
-            forcefield_files=shared_cfg["forcefield_files"],
         )
 
         platform = simulation.context.getPlatform()
