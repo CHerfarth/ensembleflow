@@ -24,15 +24,15 @@ workflow {
             }
         }
 
-        //equilibrated = EQUILIBRATE(replicated)
-        //produced = RUN_PRODUCTION(equilibrated)
+        equilibrated = EQUILIBRATE(replicated)
+        produced = RUN_PRODUCTION(equilibrated)
         //analyzed = ANALYSE(produced)
 
      publish:
         replicated = replicated 
-        /*equilibrated = equilibrated
+        equilibrated = equilibrated
         produced = produced
-        analyzed = analyzed*/
+        //analyzed = analyzed
  }
 
 output {
@@ -41,7 +41,7 @@ output {
         path { meta, size, files ->
             files >> "${meta.name}/traj_${meta.traj_index}/" }
     }
-    /*equilibrated {
+    equilibrated {
         mode params.publish_dir_mode
         path { meta, size, files ->
             files >> "${meta.name}/traj_${meta.traj_index}/" }
@@ -54,5 +54,5 @@ output {
     analyzed {
         mode params.publish_dir_mode
         path { name, files -> files >> "${name}/" }
-    }*/
+    }
 }
