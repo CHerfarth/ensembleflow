@@ -19,14 +19,15 @@ def assign_protonation_states(pdb_path, pH, logger):
     Runs PROPKA on the structure and returns a dict mapping
     (chain_id, res_num) -> variant_name for non-default protonation states.
 
-    HIS is skipped — reduce's geometric decision (HIE/HID/HIP residue names)
-    does this.
+    HIS is skipped — reduce (run later, in the clean process) makes the
+    geometric HIE/HID/HIP tautomer decision; this file still has plain HIS
+    residues at the point this function runs.
 
     Titratable residues handled:
       ASP : ASH (protonated, neutral) if pKa > pH
       GLU : GLH (protonated, neutral) if pKa > pH
       LYS : LYN (deprotonated, neutral) if pKa < pH
-      CYS : CYX (deprotonated) if pKa < pH
+      CYS : CYM (deprotonated, thiolate) if pKa < pH
     """
     mol = propka.run.single(pdb_path, optargs=["--quiet"])
     conformations = mol.conformations
@@ -55,7 +56,7 @@ def assign_protonation_states(pdb_path, pH, logger):
         elif res_name == "LYS" and not protonated:
             variant = "LYN"
         elif res_name == "CYS" and not protonated:
-            variant = "CYX"
+            variant = "CYM"
 
         if variant is not None:
             variants[(chain, res_id)] = variant
@@ -67,22 +68,14 @@ def assign_protonation_states(pdb_path, pH, logger):
     return variants
 
 
-# PROPKA variant name → residue name to write into ATOM records
-_PROPKA_TO_RESNAME = {
-    "ASH": "ASH",
-    "GLH": "GLH",
-    "LYN": "LYN",
-    "CYX": "CYX",
-}
-
-
 def apply_propka_renaming(pdb_text, propka_variants, logger):
     """
     Rewrites residue names in ATOM/HETATM records (columns 17-20) according to
     propka_variants: {(chain_id, res_num): variant_name}.
 
-    reduce's HIE/HID/HIP names are already in the file and are left untouched.
-    Only ASP→ASH, GLU→GLH, LYS→LYN, CYS→CYX substitutions are applied here.
+    HIS is untouched here — reduce assigns HIE/HID/HIP later, in the clean
+    process. Only ASP→ASH, GLU→GLH, LYS→LYN, CYS→CYM substitutions are
+    applied here.
     """
     if not propka_variants:
         return pdb_text
@@ -98,9 +91,7 @@ def apply_propka_renaming(pdb_text, propka_variants, logger):
                 continue
             key = (chain_id, res_num)
             if key in propka_variants:
-                new_name = _PROPKA_TO_RESNAME.get(
-                    propka_variants[key], propka_variants[key],
-                )
+                new_name = propka_variants[key]
                 old_name = line[17:20]
                 line = line[:17] + f"{new_name:<3s}" + line[20:]
                 if old_name.strip() != new_name:
@@ -111,7 +102,6 @@ def apply_propka_renaming(pdb_text, propka_variants, logger):
 
 def protonate(system_dir, output_dir, config):
     """ """
-    shared_cfg = config["shared"]
     setup_cfg = config["system_setup"]
 
     file_handler = utils.add_system_specific_logger(
@@ -216,7 +206,7 @@ def main():
 
     protonate(args.system_dir, args.output_dir, config)
 
-    logger.info("FastRelax complete.")
+    logger.info("Protonation complete.")
 
 
 if __name__ == "__main__":

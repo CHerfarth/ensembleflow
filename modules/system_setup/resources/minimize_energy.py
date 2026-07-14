@@ -6,12 +6,13 @@ import sys
 import traceback
 
 from mdflow import utils
-from mdflow.filenames import PDBType
+from mdflow.filenames import PDBType, CheckpointType
+from openmm.app.amberinpcrdfile import AmberInpcrdFile
 
 logger = logging.getLogger(__name__)
 
 
-def solvate(system_dir, output_dir, config):
+def minimize_energy(system_dir, output_dir, config):
     """ """
     shared_cfg = config["shared"]
     setup_cfg = config["system_setup"]
@@ -21,14 +22,15 @@ def solvate(system_dir, output_dir, config):
     )
 
     try:
+        prmtop_path=utils.get_prmtop_filepath(system_dir)
+        positions = AmberInpcrdFile(utils.get_inpcrd_filepath(system_dir)).positions
         simulation, system, integrator = utils.simulation_startup(
-            inpcrd_path=utils.get_inpcrd_filepath(system_dir),
-            prmtop_path=utils.get_prmtop_filepath(system_dir),
+            prmtop_path,
+            positions,
             temperature=shared_cfg["temperature"],
             friction=shared_cfg["friction"],
             timestep=shared_cfg["timestep"],
             nonbonded_cutoff=shared_cfg["nonbonded_cutoff"],
-            forcefield_files=shared_cfg["forcefield_files"],
         )
 
         platform = simulation.context.getPlatform()
@@ -54,6 +56,12 @@ def solvate(system_dir, output_dir, config):
             positions=positions,
         )
         utils.log_coordinate_stats(positions, "post-minimization", logger)
+        checkpoint_filepath = utils.get_checkpoint_filepath(
+            output_dir,
+            CheckpointType.AFTER_ENERGY_MINIMIZATION,
+        )
+        simulation.saveCheckpoint(checkpoint_filepath)
+        logger.info("Saved minimization checkpoint")
 
     except Exception as e:
         name = utils.get_system_data(system_dir)["name"]
@@ -103,8 +111,10 @@ def main():
     ):
         logger.warning("Skipping, since missing required files!")
         return
+    
+    utils.copy_prmtop_file(args.system_dir, args.output_dir)
 
-    solvate(args.system_dir, args.output_dir, config)
+    minimize_energy(args.system_dir, args.output_dir, config)
 
     logger.info("FastRelax complete.")
 

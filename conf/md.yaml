@@ -22,7 +22,10 @@ system_setup:
   fastrelax_max_iter: 200
   fastrelax_min_type: "lbfgs_armijo_nonmonotone"
   fastrelax_constrain_to_start: true
-  
+
+  # PROPKA protonation state assignment
+  protonation_pH: 7.4
+
   # Number of trajectories for each systems
   trajs_per_systems: 5
 

@@ -9,7 +9,7 @@ import traceback
 import pyrosetta as pr
 from mdflow import utils
 from mdflow.filenames import PDBType
-from openmm.app import PDBFile
+from openmm.app import Modeller, PDBFile
 from pyrosetta.rosetta.core.kinematics import MoveMap
 from pyrosetta.rosetta.protocols.relax import FastRelax
 from pyrosetta.rosetta.protocols.simple_moves import AlignChainMover
@@ -75,11 +75,26 @@ def fastrelax(system_dir, output_dir, config):
         pr_relax(fixed_pdb_path, relaxed_pdb_path, config)
 
         relaxed_pdb = PDBFile(relaxed_pdb_path)
+
+        # PyRosetta poses are all-atom; strip the hydrogens it built (its own
+        # geometry/naming, not AMBER's) so downstream steps (PROPKA, then
+        # pdb4amber --reduce) see a heavy-atom-only structure, same as if
+        # FastRelax had been skipped entirely.
+        modeller = Modeller(relaxed_pdb.topology, relaxed_pdb.positions)
+        hydrogens = [
+            atom
+            for atom in modeller.topology.atoms()
+            if atom.element is not None and atom.element.symbol == "H"
+        ]
+        if hydrogens:
+            logger.info(f"Stripping {len(hydrogens)} hydrogens added by FastRelax...")
+            modeller.delete(hydrogens)
+
         utils.write_to_pdb_file(
             system_dir=output_dir,
             pdb_type=PDBType.RELAXED,
-            topology=relaxed_pdb.topology,
-            positions=relaxed_pdb.positions,
+            topology=modeller.topology,
+            positions=modeller.positions,
         )
 
         try:

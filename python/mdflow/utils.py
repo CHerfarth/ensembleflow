@@ -20,7 +20,6 @@ from mdflow.filenames import (
 )
 from openmm import XmlSerializer
 from openmm.app import ForceField, PDBFile, Simulation
-from openmm.app.amberinpcrdfile import AmberInpcrdFile
 from openmm.app.amberprmtopfile import AmberPrmtopFile
 
 
@@ -73,24 +72,21 @@ def get_forcefield(forcefield_files=None):
 
 
 def simulation_startup(
-    inpcrd_path,
     prmtop_path,
+    positions,
     temperature=298.15,
     friction=1.0,
     timestep=0.002,
     nonbonded_cutoff=1.0,
-    forcefield_files=None,
 ):
     """
     Initialize an OpenMM simulation with the given parameters.
     Returns:
         tuple: (simulation, system, integrator)
     """
-    inpcrd = AmberInpcrdFile(inpcrd_path)
     prmtop = AmberPrmtopFile(prmtop_path)
 
     topology = prmtop.topology
-    positions = inpcrd.positions
 
     system = prmtop.createSystem(
         nonbondedMethod=openmm.app.PME,
@@ -124,7 +120,7 @@ def copy_system_files(input_dir, output_dir):
         src_path = os.path.join(input_dir, entry)
         dest_path = os.path.join(output_dir, entry)
         if os.path.isdir(src_path):
-            continue  # skip subdirectories #CHANGE AT 04.05.2026 FOR DEBUGGING
+            continue 
         assert os.path.isfile(src_path)
         shutil.copy2(src_path, dest_path)
 
@@ -282,6 +278,13 @@ def move_log_file(origin_dir, target_dir):
         ):
             content = file_in.read()
             file_out.write(content)
+
+def copy_prmtop_file(origin_dir, target_dir):
+    if not os.path.isdir(origin_dir):
+        raise FileNotFoundError(f"Origin directory not found: {origin_dir}")
+    os.makedirs(target_dir, exist_ok=True)
+    if prmtop_present(origin_dir):
+        shutil.copy2(get_prmtop_filepath(origin_dir), get_prmtop_filepath(target_dir))
 
 
 print("File copied successfully!")
