@@ -189,7 +189,30 @@ process relax_pdb {
         """
         mkdir -p relaxed
 
-        python3 ${py_script} --system_dir input --output_dir relaxed --mdconfig ${md_config} 
+        python3 ${py_script} --system_dir input --output_dir relaxed --mdconfig ${md_config}
+        """
+}
+
+process skip_relax {
+    conda params.conda_env
+    container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
+                 workflow.containerEngine == 'docker' ? params.docker_container :
+                 null }"
+
+    label 'process_low'
+    input:
+        tuple val(name), path('input/*')
+        path py_script
+        path md_config
+
+    output:
+        tuple val(name), path("relaxed/*")
+
+    script:
+        """
+        mkdir -p relaxed
+
+        python3 ${py_script} --system_dir input --output_dir relaxed --mdconfig ${md_config}
         """
 }
 
@@ -234,8 +257,10 @@ process clean {
         mkdir -p cleaned
         cp -r input/* cleaned
         
-        pdb4amber -i input/protonated.pdb -o reduced.pdb --reduce --dry
-        pdb4amber -i reduced.pdb -o cleaned/with_hydrogens.pdb --nohyd
+        echo "============= Running pdb4amber ==================" >> cleaned/log.log
+
+        pdb4amber -i input/protonated.pdb -o reduced.pdb --reduce --dry >> cleaned/log.log
+        pdb4amber -i reduced.pdb -o cleaned/with_hydrogens.pdb --nohyd >> cleaned/log.log
 
 
         """
@@ -267,10 +292,10 @@ process solvate {
         cp -L ${tleap_file_2} tleap_2.in
 
         python3 ${py_script} --system_dir input --output_dir temp --stage 1 --tleap_file tleap_1.in --mdconfig ${md_config} 
-        tleap -f tleap_1.in
+        tleap -f tleap_1.in >> temp/log.log
 
         python3 ${py_script} --system_dir temp --output_dir solvated --stage 2 --tleap_file tleap_2.in --mdconfig ${md_config} 
-        tleap -f tleap_2.in 
+        tleap -f tleap_2.in  >> solvated/log.log
         """
 }
 
@@ -334,16 +359,30 @@ workflow SYSTEM_SETUP {
             md_config
         )
 
-        script = file("${moduleDir}/resources/fastrelax.py")
-        relax_pdb(
-            fix_pdb.out,
-            script,
-            md_config
-        )
+        md_config_map = new org.yaml.snakeyaml.Yaml().load(file("${projectDir}/conf/md.yaml").text)
+        run_fastrelax = md_config_map["system_setup"]["run_fastrelax"] as Boolean
+
+        if (run_fastrelax) {
+            script = file("${moduleDir}/resources/fastrelax.py")
+            relax_pdb(
+                fix_pdb.out,
+                script,
+                md_config
+            )
+            relaxed = relax_pdb.out
+        } else {
+            script = file("${moduleDir}/resources/skip_relax.py")
+            skip_relax(
+                fix_pdb.out,
+                script,
+                md_config
+            )
+            relaxed = skip_relax.out
+        }
 
         script = file("${moduleDir}/resources/protonation.py")
         protonate(
-            relax_pdb.out,
+            relaxed,
             script,
             md_config
         )
