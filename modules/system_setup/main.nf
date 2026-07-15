@@ -257,8 +257,10 @@ process clean {
         mkdir -p cleaned
         cp -r input/* cleaned
         
-        pdb4amber -i input/protonated.pdb -o reduced.pdb --reduce --dry
-        pdb4amber -i reduced.pdb -o cleaned/with_hydrogens.pdb --nohyd
+        echo "============= Running pdb4amber ==================" >> cleaned/log.log
+
+        pdb4amber -i input/protonated.pdb -o reduced.pdb --reduce --dry >> cleaned/log.log
+        pdb4amber -i reduced.pdb -o cleaned/with_hydrogens.pdb --nohyd >> cleaned/log.log
 
 
         """
@@ -290,10 +292,10 @@ process solvate {
         cp -L ${tleap_file_2} tleap_2.in
 
         python3 ${py_script} --system_dir input --output_dir temp --stage 1 --tleap_file tleap_1.in --mdconfig ${md_config} 
-        tleap -f tleap_1.in
+        tleap -f tleap_1.in >> temp/log.log
 
         python3 ${py_script} --system_dir temp --output_dir solvated --stage 2 --tleap_file tleap_2.in --mdconfig ${md_config} 
-        tleap -f tleap_2.in 
+        tleap -f tleap_2.in  >> solvated/log.log
         """
 }
 

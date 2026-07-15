@@ -19,7 +19,7 @@ system_setup:
   minimization_steps: 1000   
 
   # PyRosetta FastRelax
-  run_fastrelax: true          # set false to skip FastRelax and carry the fixed PDB straight to protonation
+  run_fastrelax: false          # set false to skip FastRelax and carry the fixed PDB straight to protonation
   fastrelax_max_iter: 200
   fastrelax_min_type: "lbfgs_armijo_nonmonotone"
   fastrelax_constrain_to_start: true
