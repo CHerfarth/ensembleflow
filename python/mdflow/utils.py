@@ -78,13 +78,18 @@ def simulation_startup(
     friction=1.0,
     timestep=0.002,
     nonbonded_cutoff=1.0,
+    box_vectors=None,
 ):
     """
     Initialize an OpenMM simulation with the given parameters.
     Returns:
         tuple: (simulation, system, integrator)
     """
-    prmtop = AmberPrmtopFile(prmtop_path)
+    # AMBER stores box info in the inpcrd, not the prmtop - without passing
+    # it through explicitly the topology ends up with no periodic box
+    # vectors, and createSystem(nonbondedMethod=PME, ...) needs them to set
+    # the system's default box.
+    prmtop = AmberPrmtopFile(prmtop_path, periodicBoxVectors=box_vectors)
 
     topology = prmtop.topology
 

@@ -22,15 +22,16 @@ def minimize_energy(system_dir, output_dir, config):
     )
 
     try:
-        prmtop_path=utils.get_prmtop_filepath(system_dir)
-        positions = AmberInpcrdFile(utils.get_inpcrd_filepath(system_dir)).positions
+        prmtop_path = utils.get_prmtop_filepath(system_dir)
+        inpcrd = AmberInpcrdFile(utils.get_inpcrd_filepath(system_dir))
         simulation, system, integrator = utils.simulation_startup(
             prmtop_path,
-            positions,
+            inpcrd.positions,
             temperature=shared_cfg["temperature"],
             friction=shared_cfg["friction"],
             timestep=shared_cfg["timestep"],
             nonbonded_cutoff=shared_cfg["nonbonded_cutoff"],
+            box_vectors=inpcrd.boxVectors,
         )
 
         platform = simulation.context.getPlatform()
@@ -116,7 +117,7 @@ def main():
 
     minimize_energy(args.system_dir, args.output_dir, config)
 
-    logger.info("FastRelax complete.")
+    logger.info("Energy minimization complete.")
 
 
 if __name__ == "__main__":
