@@ -13,34 +13,38 @@ from mdflow.filenames import CheckpointType, PDBType, TrajectoryType
 logger = logging.getLogger(__name__)
 
 
-def production(run_dir, config):
-    """Runs production MD. run_dir contains all necessary files
+def production(system_dir, output_dir, config):
+    """Runs production MD. output_dir contains all necessary files
     (copied from equilibration) and receives all production outputs."""
 
     prod_cfg = config["production"]
     shared_cfg = config["shared"]
 
-    file_handler = utils.add_system_specific_logger(logger, run_dir)
+    file_handler = utils.add_system_specific_logger(logger, output_dir)
 
     try:
         logger.info("========== Starting Production ==========")
 
-        pdb = utils.get_from_pdbfile(run_dir, PDBType.AFTER_NPT)
+        pdb = utils.get_from_pdbfile(system_dir, PDBType.AFTER_NPT)
+        prmtop_path = utils.get_prmtop_filepath(system_dir)
 
         simulation, system, integrator = utils.simulation_startup(
-            pdb.topology,
+            prmtop_path,
             pdb.positions,
             temperature=shared_cfg["temperature"],
             friction=shared_cfg["friction"],
             timestep=shared_cfg["timestep"],
             nonbonded_cutoff=shared_cfg["nonbonded_cutoff"],
-            forcefield_files=shared_cfg["forcefield_files"],
+            box_vectors=pdb.topology.getPeriodicBoxVectors(),
         )
 
         checkpoint_filepath = utils.get_checkpoint_filepath(
-            run_dir,
+            system_dir,
             CheckpointType.AFTER_EQUILIBRATION,
         )
+        # positions/box vectors above are just placeholders to satisfy
+        # createSystem(nonbondedMethod=PME, ...) - loadCheckpoint overwrites
+        # positions, velocities, and box vectors with the real state.
         simulation.loadCheckpoint(checkpoint_filepath)
         logger.info(f"Loaded checkpoint from {checkpoint_filepath}")
 
@@ -72,10 +76,10 @@ def production(run_dir, config):
         simulation.context.reinitialize(preserveState=True)
 
         traj_filepath = utils.get_trajectory_filepath(
-            run_dir,
+            output_dir,
             TrajectoryType.PRODUCTION,
         )
-        stats_filepath = utils.get_trajectory_stats_filepath(run_dir)
+        stats_filepath = utils.get_trajectory_stats_filepath(output_dir)
 
         simulation.reporters.append(
             openmm.app.StateDataReporter(
@@ -112,7 +116,7 @@ def production(run_dir, config):
                 traj_filepath,
                 steps_per_write,
                 # atomSubset=heavy_atoms,
-                #comment out for now, we neeed to write dcd with water
+                # comment out for now, we neeed to write dcd with water
                 enforcePeriodicBox=False,
             ),
         )
@@ -121,7 +125,7 @@ def production(run_dir, config):
         simulation.step(total_steps)
 
         checkpoint_filepath = utils.get_checkpoint_filepath(
-            run_dir,
+            output_dir,
             CheckpointType.AFTER_PRODUCTION,
         )
         simulation.saveCheckpoint(checkpoint_filepath)
@@ -129,7 +133,7 @@ def production(run_dir, config):
         logger.info("========== Production Complete ==========")
 
     except Exception as e:
-        name = utils.get_system_data(run_dir)["name"]
+        name = utils.get_system_data(output_dir)["name"]
         logger.error(f"Failed production for {name}: {e}")
         logger.error(traceback.format_exc())
 
@@ -172,6 +176,7 @@ def main():
             args.system_dir,
             checkpoint_type=CheckpointType.AFTER_EQUILIBRATION,
         )
+        or not utils.prmtop_present(args.system_dir)
     ):
         logger.warning(
             "Skipping, since missing required files!",
@@ -179,14 +184,11 @@ def main():
         return
 
     system_data = utils.get_system_data(args.system_dir)
-    name = system_data["name"]
-    traj_index = system_data["traj_index"]
-    run_dir = os.path.join(args.output_dir, name, f"{name}_{traj_index}")
-    os.makedirs(run_dir, exist_ok=True)
-    utils.copy_system_files(args.system_dir, run_dir)
-    utils.dump_system_data(run_dir, dict(system_data))
+    os.makedirs(args.output_dir, exist_ok=True)
+    utils.dump_system_data(args.output_dir, dict(system_data))
+    utils.copy_prmtop_file(args.system_dir, args.output_dir)
 
-    production(run_dir, config)
+    production(args.system_dir, args.output_dir, config)
 
     logger.info("Production complete.")
 

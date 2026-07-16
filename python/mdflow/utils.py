@@ -9,7 +9,9 @@ import openmm
 import pandas as pd
 import yaml
 from mdflow.filenames import (
+    INPCRD,
     LOG,
+    PRMTOP,
     SYSTEM_DATA,
     TRAJECTORY_STATS,
     CheckpointType,
@@ -18,6 +20,7 @@ from mdflow.filenames import (
 )
 from openmm import XmlSerializer
 from openmm.app import ForceField, PDBFile, Simulation
+from openmm.app.amberprmtopfile import AmberPrmtopFile
 
 
 def load_md_config(config_path):
@@ -69,33 +72,28 @@ def get_forcefield(forcefield_files=None):
 
 
 def simulation_startup(
-    topology,
+    prmtop_path,
     positions,
     temperature=298.15,
     friction=1.0,
     timestep=0.002,
     nonbonded_cutoff=1.0,
-    forcefield_files=None,
+    box_vectors=None,
 ):
     """
     Initialize an OpenMM simulation with the given parameters.
-
-    Args:
-        topology: OpenMM topology object
-        positions: Initial positions
-        temperature: Temperature in Kelvin (default: 298.15)
-        friction: Langevin friction coefficient in 1/ps (default: 1.0)
-        timestep: Integration timestep in picoseconds (default: 0.002)
-        nonbonded_cutoff: Nonbonded cutoff in nanometers (default: 1.0)
-        forcefield_files: List of force field XML files
-                            (default: amber19/ff19SB + tip3p)
-
     Returns:
         tuple: (simulation, system, integrator)
     """
-    forcefield = get_forcefield(forcefield_files)
-    system = forcefield.createSystem(
-        topology,
+    # AMBER stores box info in the inpcrd, not the prmtop - without passing
+    # it through explicitly the topology ends up with no periodic box
+    # vectors, and createSystem(nonbondedMethod=PME, ...) needs them to set
+    # the system's default box.
+    prmtop = AmberPrmtopFile(prmtop_path, periodicBoxVectors=box_vectors)
+
+    topology = prmtop.topology
+
+    system = prmtop.createSystem(
         nonbondedMethod=openmm.app.PME,
         nonbondedCutoff=nonbonded_cutoff * openmm.unit.nanometer,
         constraints=openmm.app.HBonds,
@@ -127,7 +125,7 @@ def copy_system_files(input_dir, output_dir):
         src_path = os.path.join(input_dir, entry)
         dest_path = os.path.join(output_dir, entry)
         if os.path.isdir(src_path):
-            continue  # skip subdirectories #CHANGE AT 04.05.2026 FOR DEBUGGING
+            continue 
         assert os.path.isfile(src_path)
         shutil.copy2(src_path, dest_path)
 
@@ -207,6 +205,16 @@ def trajectory_stats_present(system_dir):
     return os.path.isfile(stats_file)
 
 
+def inpcrd_present(system_dir):
+    stats_file = os.path.join(system_dir, INPCRD)
+    return os.path.isfile(stats_file)
+
+
+def prmtop_present(system_dir):
+    stats_file = os.path.join(system_dir, PRMTOP)
+    return os.path.isfile(stats_file)
+
+
 def load_trajectory_stats(system_dir):
     stats_file = os.path.join(system_dir, TRAJECTORY_STATS)
     return pd.read_csv(stats_file)
@@ -214,6 +222,18 @@ def load_trajectory_stats(system_dir):
 
 def get_pdb_filepath(system_dir, pdb_type: PDBType):
     return os.path.join(system_dir, pdb_type.filename())
+
+
+def get_log_filepath(system_dir):
+    return os.path.join(system_dir, LOG)
+
+
+def get_prmtop_filepath(system_dir):
+    return os.path.join(system_dir, PRMTOP)
+
+
+def get_inpcrd_filepath(system_dir):
+    return os.path.join(system_dir, INPCRD)
 
 
 def get_checkpoint_filepath(system_dir, checkpoint_type: CheckpointType):
@@ -237,6 +257,42 @@ def write_to_pdb_file(system_dir, pdb_type: PDBType, topology, positions):
 def get_from_pdbfile(system_dir, pdb_type: PDBType) -> PDBFile:
     path = os.path.join(system_dir, pdb_type.filename())
     return PDBFile(path)
+
+
+def copy_pdb_files(origin_dir, target_dir):
+    if not os.path.isdir(origin_dir):
+        raise FileNotFoundError(f"Origin directory not found: {origin_dir}")
+    os.makedirs(target_dir, exist_ok=True)
+    for entry in os.listdir(origin_dir):
+        if not entry.endswith(".pdb"):
+            continue
+        src_path = os.path.join(origin_dir, entry)
+        if not os.path.isfile(src_path):
+            continue
+        shutil.copy2(src_path, os.path.join(target_dir, entry))
+
+
+def move_log_file(origin_dir, target_dir):
+    if not os.path.isdir(origin_dir):
+        raise FileNotFoundError(f"Origin directory not found: {origin_dir}")
+    os.makedirs(target_dir, exist_ok=True)
+    if log_file_present(origin_dir):
+        with (
+            open(get_log_filepath(origin_dir)) as file_in,
+            open(get_log_filepath(target_dir), "w") as file_out,
+        ):
+            content = file_in.read()
+            file_out.write(content)
+
+def copy_prmtop_file(origin_dir, target_dir):
+    if not os.path.isdir(origin_dir):
+        raise FileNotFoundError(f"Origin directory not found: {origin_dir}")
+    os.makedirs(target_dir, exist_ok=True)
+    if prmtop_present(origin_dir):
+        shutil.copy2(get_prmtop_filepath(origin_dir), get_prmtop_filepath(target_dir))
+
+
+print("File copied successfully!")
 
 
 def parse_chain_field(value, field_name):

@@ -3,12 +3,15 @@ from enum import Enum
 SYSTEM_DATA = "system_data.pkl"
 LOG = "log.log"
 TRAJECTORY_STATS = "stats.csv"
+PRMTOP = "system.prmtop"
+INPCRD = "system.inpcrd"
 
 
 class PDBType(Enum):
     ORIGINAL = "original"
     FIXED = "after_pdb_fixer"
     RELAXED = "after_fast_relax"
+    PROTONATED = "protonated"
     WITH_HYDROGENS = "with_hydrogens"
     WITH_SOLVENT = "with_solvent"
     ENERGY_MINIMIZED = "energy_minimized"

@@ -1,0 +1,15 @@
+source FORCEFIELD
+source WATER_MODEL
+
+system = loadpdb PDB_IN
+
+set default PBRadii mbondi3
+
+solvatebox system SOLVENT_BOX PADDING
+addions system Na+ 0
+addions system Cl- 0
+
+savepdb system PDB_OUT
+
+quit
+

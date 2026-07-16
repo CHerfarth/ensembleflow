@@ -7,26 +7,28 @@ shared:
   friction: 1.0                # 1/picosecond (Langevin friction coefficient)
   timestep: 0.002              # picoseconds (2 fs)
   nonbonded_cutoff: 1.0        # nanometers
-  forcefield_files:
-    - "amber19/protein.ff19SB.xml"
-    - "amber19/tip3p.xml"
 
 system_setup:
-  # Solvation parameters
-  water_model: "tip3p"
-  solvation_padding: 20.0      # Angstroms 
+  forcefield: "leaprc.protein.ff19SB"
+  water_forcefield: "leaprc.water.opc"
+  solvent_box: "OPCBOX"
+  solvation_padding: 15.0      # Angstroms 
   ionic_strength: 0.15         # Molar
 
   # Energy minimization
   minimization_steps: 1000   
 
   # PyRosetta FastRelax
+  run_fastrelax: false          # set false to skip FastRelax and carry the fixed PDB straight to protonation
   fastrelax_max_iter: 200
   fastrelax_min_type: "lbfgs_armijo_nonmonotone"
   fastrelax_constrain_to_start: true
-  
+
+  # PROPKA protonation state assignment
+  protonation_pH: 7.4
+
   # Number of trajectories for each systems
-  trajs_per_systems: 5
+  trajs_per_systems: 2
 
 equilibration:
   # NVT equilibration
@@ -51,8 +53,8 @@ equilibration:
   reporter_frequency: 500      # steps
 
 production:
-  production_time: 20000        # picoseconds 
-  trajectory_write_frequency: 20  # picoseconds -> 1000 frames in total 
+  production_time: 10000        # picoseconds 
+  trajectory_write_frequency: 10  # picoseconds -> 1000 frames in total 
 
 analysis:
   interface_cutoff: 5.0        # Angstroms (for interface residue selection)

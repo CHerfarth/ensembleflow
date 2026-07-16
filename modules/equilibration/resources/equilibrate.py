@@ -219,20 +219,24 @@ def equilibrate(system_dir, output_dir, config):
             "Input PDB (pre-equilibration)",
             logger,
         )
+        prmtop_path = utils.get_prmtop_filepath(system_dir)
 
         simulation, system, integrator = utils.simulation_startup(
-            pdb.topology,
+            prmtop_path,
             pdb.positions,
             temperature=shared_cfg["temperature"],
             friction=shared_cfg["friction"],
             timestep=shared_cfg["timestep"],
             nonbonded_cutoff=shared_cfg["nonbonded_cutoff"],
-            forcefield_files=shared_cfg["forcefield_files"],
+            box_vectors=pdb.topology.getPeriodicBoxVectors(),
         )
         checkpoint_path = utils.get_checkpoint_filepath(
             system_dir,
             CheckpointType.AFTER_ENERGY_MINIMIZATION,
         )
+        # positions/box vectors above are just placeholders to satisfy
+        # createSystem(nonbondedMethod=PME, ...) - loadCheckpoint overwrites
+        # positions, velocities, and box vectors with the real state.
         simulation.loadCheckpoint(checkpoint_path)
         logger.info(f"Loaded minimization checkpoint from {checkpoint_path}")
         logger.info(
@@ -335,14 +339,8 @@ def main():
 
     if (
         not utils.system_data_present(args.system_dir)
-        or not utils.pdb_present(
-            args.system_dir,
-            pdb_type=PDBType.ENERGY_MINIMIZED,
-        )
-        or not utils.checkpoint_present(
-            args.system_dir,
-            checkpoint_type=CheckpointType.AFTER_ENERGY_MINIMIZATION,
-        )
+        or not utils.pdb_present(args.system_dir, PDBType.ENERGY_MINIMIZED)
+        or not utils.prmtop_present(args.system_dir)
     ):
         logger.warning("Skipping, since missing required files!")
         return
@@ -351,6 +349,7 @@ def main():
     system_data = dict(utils.get_system_data(args.system_dir))
     system_data["traj_index"] = args.traj_index
     utils.dump_system_data(args.output_dir, system_data)
+    utils.copy_prmtop_file(args.system_dir, args.output_dir)
 
     equilibrate(args.system_dir, args.output_dir, config)
 

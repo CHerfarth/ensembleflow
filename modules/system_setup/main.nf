@@ -106,31 +106,6 @@ PY
     """
 }
 
-process system_setup {
-    conda params.conda_env
-    container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
-                 workflow.containerEngine == 'docker' ? params.docker_container :
-                 null }"
-
-    label 'process_medium'
-    label 'process_gpu'
-    input:
-        tuple val(run_id), path(input_csv), path(pdb_files)
-        path py_script
-        path md_config
-
-    output:
-        tuple env('SYSTEM_NAME'), path("system_setup/*")
-
-    script:
-        """
-        mkdir -p system_setup
-
-        python3 ${py_script} --csv_file ${input_csv} --output_dir system_setup --mdconfig ${md_config} --name_output SYSTEM_NAME
-        export SYSTEM_NAME=\$(cat SYSTEM_NAME)
-        """
-}
-
 process stage_pdb_files {
     conda params.conda_env
     container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
@@ -147,6 +122,206 @@ process stage_pdb_files {
     cp "${pdb_file}" "${staged_name}"
     """
 }
+
+process process_row {
+    conda params.conda_env
+    container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
+                 workflow.containerEngine == 'docker' ? params.docker_container :
+                 null }"
+
+    label 'process_low'
+    input:
+        tuple val(run_id), path(input_csv), path(pdb_files)
+        path py_script
+        path md_config
+
+    output:
+        tuple env('SYSTEM_NAME'), path("processed/*")
+
+    script:
+        """
+        mkdir -p processed
+
+        python3 ${py_script} --csv_file ${input_csv} --output_dir processed --mdconfig ${md_config} --name_output SYSTEM_NAME
+        export SYSTEM_NAME=\$(cat SYSTEM_NAME)
+        """
+}
+
+process fix_pdb {
+    conda params.conda_env
+    container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
+                 workflow.containerEngine == 'docker' ? params.docker_container :
+                 null }"
+
+    label 'process_low'
+    input:
+        tuple val(name), path('input/*')
+        path py_script
+        path md_config
+
+    output:
+        tuple val(name), path("fixed/*")
+
+    script:
+        """
+        mkdir -p fixed
+
+        python3 ${py_script} --system_dir input --output_dir fixed --mdconfig ${md_config} 
+        """
+}
+
+process relax_pdb {
+    conda params.conda_env
+    container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
+                 workflow.containerEngine == 'docker' ? params.docker_container :
+                 null }"
+
+    label 'process_medium'
+    input:
+        tuple val(name), path('input/*')
+        path py_script
+        path md_config
+
+    output:
+        tuple val(name), path("relaxed/*")
+
+    script:
+        """
+        mkdir -p relaxed
+
+        python3 ${py_script} --system_dir input --output_dir relaxed --mdconfig ${md_config}
+        """
+}
+
+process skip_relax {
+    conda params.conda_env
+    container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
+                 workflow.containerEngine == 'docker' ? params.docker_container :
+                 null }"
+
+    label 'process_low'
+    input:
+        tuple val(name), path('input/*')
+        path py_script
+        path md_config
+
+    output:
+        tuple val(name), path("relaxed/*")
+
+    script:
+        """
+        mkdir -p relaxed
+
+        python3 ${py_script} --system_dir input --output_dir relaxed --mdconfig ${md_config}
+        """
+}
+
+process protonate {
+    conda params.conda_env
+    container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
+                 workflow.containerEngine == 'docker' ? params.docker_container :
+                 null }"
+
+    label 'process_medium'
+    input:
+        tuple val(name), path('input/*')
+        path py_script
+        path md_config
+
+    output:
+        tuple val(name), path("protonated/*")
+
+    script:
+        """
+        mkdir -p protonated
+
+        python3 ${py_script} --system_dir input --output_dir protonated --mdconfig ${md_config} 
+        """
+}
+
+process clean {
+    conda params.conda_env
+    container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
+                 workflow.containerEngine == 'docker' ? params.docker_container :
+                 null }"
+
+    label 'process_low'
+    input:
+        tuple val(name), path('input/*')
+
+    output:
+        tuple val(name), path("cleaned/*")
+
+    script:
+        """
+        mkdir -p cleaned
+        cp -r input/* cleaned
+        
+        echo "============= Running pdb4amber ==================" >> cleaned/log.log
+
+        pdb4amber -i input/protonated.pdb -o reduced.pdb --reduce --dry >> cleaned/log.log
+        pdb4amber -i reduced.pdb -o cleaned/with_hydrogens.pdb --nohyd >> cleaned/log.log
+
+
+        """
+}
+
+process solvate {
+    conda params.conda_env
+    container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
+                 workflow.containerEngine == 'docker' ? params.docker_container :
+                 null }"
+
+    label 'process_medium'
+    input:
+        tuple val(name), path('input/*')
+        path py_script
+        path tleap_file_1
+        path tleap_file_2
+        path md_config
+
+    output:
+        tuple val(name), path("solvated/*")
+
+    script:
+        """
+        mkdir -p solvated
+        mkdir -p temp
+
+        cp -L ${tleap_file_1} tleap_1.in
+        cp -L ${tleap_file_2} tleap_2.in
+
+        python3 ${py_script} --system_dir input --output_dir temp --stage 1 --tleap_file tleap_1.in --mdconfig ${md_config} 
+        tleap -f tleap_1.in >> temp/log.log
+
+        python3 ${py_script} --system_dir temp --output_dir solvated --stage 2 --tleap_file tleap_2.in --mdconfig ${md_config} 
+        tleap -f tleap_2.in  >> solvated/log.log
+        """
+}
+
+process minimize_energy {
+    conda params.conda_env
+    container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
+                 workflow.containerEngine == 'docker' ? params.docker_container :
+                 null }"
+
+    label 'process_medium'
+    input:
+        tuple val(name), path('input/*')
+        path py_script
+        path md_config
+
+    output:
+        tuple val(name), path("system_setup/*")
+
+    script:
+        """
+        mkdir -p system_setup
+
+        python3 ${py_script} --system_dir input --output_dir system_setup --mdconfig ${md_config} 
+        """
+}
+
 
 workflow SYSTEM_SETUP {
     main:
@@ -168,16 +343,73 @@ workflow SYSTEM_SETUP {
                     .findAll { it != null }
             }
 
-        min_energy_script = file("${moduleDir}/resources/minimize_energy.py")
-
         md_config = file("${projectDir}/conf/md.yaml")
 
-        system_setup(
+        script = file("${moduleDir}/resources/process_row.py")
+        process_row(
             csv_with_id.join(stage_pdb_files(pdb_tuples)),
-            min_energy_script,
+            script,
             md_config
         )        
 
+        script = file("${moduleDir}/resources/fix_pdb.py")
+        fix_pdb(
+            process_row.out,
+            script,
+            md_config
+        )
+
+        md_config_map = new org.yaml.snakeyaml.Yaml().load(file("${projectDir}/conf/md.yaml").text)
+        run_fastrelax = md_config_map["system_setup"]["run_fastrelax"] as Boolean
+
+        if (run_fastrelax) {
+            script = file("${moduleDir}/resources/fastrelax.py")
+            relax_pdb(
+                fix_pdb.out,
+                script,
+                md_config
+            )
+            relaxed = relax_pdb.out
+        } else {
+            script = file("${moduleDir}/resources/skip_relax.py")
+            skip_relax(
+                fix_pdb.out,
+                script,
+                md_config
+            )
+            relaxed = skip_relax.out
+        }
+
+        script = file("${moduleDir}/resources/protonation.py")
+        protonate(
+            relaxed,
+            script,
+            md_config
+        )
+
+        clean(
+            protonate.out
+        )
+
+
+        script = file("${moduleDir}/resources/prepare_tleap.py")
+        tleap_file_1 = file("${moduleDir}/resources/tleap_1_template.in")
+        tleap_file_2 = file("${moduleDir}/resources/tleap_2_template.in")
+        solvate(
+            clean.out,
+            script,
+            tleap_file_1,
+            tleap_file_2,
+            md_config
+        )
+
+        script = file("${moduleDir}/resources/minimize_energy.py")
+        minimize_energy(
+            solvate.out,
+            script,
+            md_config
+        )
+
     emit:
-        system_setup.out
+        minimize_energy.out
 }
