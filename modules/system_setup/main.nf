@@ -306,6 +306,8 @@ process minimize_energy {
                  null }"
 
     label 'process_medium'
+    label 'process_gpu'
+    label 'process_gpu'
     input:
         tuple val(name), path('input/*')
         path py_script
