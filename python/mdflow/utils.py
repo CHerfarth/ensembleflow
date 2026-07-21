@@ -22,6 +22,8 @@ from openmm import XmlSerializer
 from openmm.app import ForceField, PDBFile, Simulation
 from openmm.app.amberprmtopfile import AmberPrmtopFile
 
+logger = logging.getLogger(__name__)
+
 
 def load_md_config(config_path):
     """
@@ -103,7 +105,17 @@ def simulation_startup(
         friction / openmm.unit.picosecond,
         timestep * openmm.unit.picoseconds,
     )
-    simulation = Simulation(topology, system, integrator)
+
+    # OpenMM's implicit "pick the fastest platform" selection gives no
+    # visibility into why it might skip CUDA - request it explicitly and
+    # log the real reason on failure instead of silently landing on CPU.
+    try:
+        platform = openmm.Platform.getPlatformByName("CUDA")
+        simulation = Simulation(topology, system, integrator, platform)
+    except Exception as e:
+        logger.warning(f"CUDA platform unavailable ({e}); falling back to auto-selected platform")
+        simulation = Simulation(topology, system, integrator)
+
     simulation.context.setPositions(positions)
     return simulation, system, integrator
 
