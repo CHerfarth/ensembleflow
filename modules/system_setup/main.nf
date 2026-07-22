@@ -259,8 +259,8 @@ process clean {
         
         echo "============= Running pdb4amber ==================" >> cleaned/log.log
 
-        pdb4amber -i input/protonated.pdb -o reduced.pdb --reduce --dry >> cleaned/log.log
-        pdb4amber -i reduced.pdb -o cleaned/with_hydrogens.pdb --nohyd >> cleaned/log.log
+        pdb4amber -i input/3_post_propka.pdb -o reduced.pdb --reduce --dry >> cleaned/log.log
+        pdb4amber -i reduced.pdb -o cleaned/4_reduced_noH.pdb --nohyd >> cleaned/log.log
 
 
         """
@@ -306,7 +306,6 @@ process minimize_energy {
                  null }"
 
     label 'process_medium'
-    label 'process_gpu'
     label 'process_gpu'
     input:
         tuple val(name), path('input/*')
