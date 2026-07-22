@@ -257,8 +257,8 @@ process clean {
         mkdir -p cleaned
         cp -r input/* cleaned
         
-        pdb4amber -i input/protonated.pdb -o reduced.pdb --reduce --dry
-        pdb4amber -i reduced.pdb -o cleaned/with_hydrogens.pdb --nohyd
+        pdb4amber -i input/3_post_propka.pdb -o reduced.pdb --reduce --dry
+        pdb4amber -i reduced.pdb -o cleaned/4_reduced_noH.pdb --nohyd
 
 
         """
