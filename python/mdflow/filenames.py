@@ -8,16 +8,17 @@ INPCRD = "system.inpcrd"
 
 
 class PDBType(Enum):
-    ORIGINAL = "0_original"
-    FIXED = "1_post_pdb_fixer"
-    RELAXED = "2_post_fast_relax"
-    PROPKA = "3_post_propka"
-    REDUCED = "4_reduced_noH"
-    WITH_SOLVENT = "5_tleap_solvated"
-    ENERGY_MINIMIZED = "6_energy_minimized"
-    AFTER_NVT = "7_after_nvt"
-    AFTER_NPT = "8_after_npt"
-    DRY_PROD = "9_dry_prod"
+    ORIGINAL = "00_original"
+    FIXED = "01_post_pdb_fixer"
+    CAPPED = "02_capped"
+    RELAXED = "03_post_fast_relax"
+    PROPKA = "04_post_propka"
+    REDUCED = "05_reduced_noH"
+    WITH_SOLVENT = "06_tleap_solvated"
+    ENERGY_MINIMIZED = "07_energy_minimized"
+    AFTER_NVT = "08_after_nvt"
+    AFTER_NPT = "09_after_npt"
+    DRY_PROD = "10_dry_prod"
 
     def filename(self):
         return self.value + ".pdb"

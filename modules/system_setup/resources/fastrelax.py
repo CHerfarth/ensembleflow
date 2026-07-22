@@ -70,9 +70,9 @@ def fastrelax(system_dir, output_dir, config):
         ):
             relaxed_pdb_path = relaxed_pdb_file.name
 
-        fixed_pdb_path = utils.get_pdb_filepath(system_dir, PDBType.FIXED)
+        capped_pdb_path = utils.get_pdb_filepath(system_dir, PDBType.CAPPED)
         logger.info("Running PyRosetta FastRelax...")
-        pr_relax(fixed_pdb_path, relaxed_pdb_path, config)
+        pr_relax(capped_pdb_path, relaxed_pdb_path, config)
 
         relaxed_pdb = PDBFile(relaxed_pdb_path)
 
@@ -145,7 +145,7 @@ def main():
 
     if not utils.system_data_present(args.system_dir) or not utils.pdb_present(
         args.system_dir,
-        pdb_type=PDBType.FIXED,
+        pdb_type=PDBType.CAPPED,
     ):
         logger.warning("Skipping, since missing required files!")
         return
