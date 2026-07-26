@@ -146,7 +146,7 @@ def protonate(system_dir, output_dir, config):
 
         utils.write_to_pdb_file(
             output_dir,
-            PDBType.PROTONATED,
+            PDBType.PROPKA,
             protonated_pdb.topology,
             protonated_pdb.positions,
         )

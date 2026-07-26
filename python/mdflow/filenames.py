@@ -8,16 +8,16 @@ INPCRD = "system.inpcrd"
 
 
 class PDBType(Enum):
-    ORIGINAL = "original"
-    FIXED = "after_pdb_fixer"
-    RELAXED = "after_fast_relax"
-    PROTONATED = "protonated"
-    WITH_HYDROGENS = "with_hydrogens"
-    WITH_SOLVENT = "with_solvent"
-    ENERGY_MINIMIZED = "energy_minimized"
-    AFTER_NVT = "after_nvt"
-    AFTER_NPT = "after_npt"
-    DRY_PROD = "dry_prod"
+    ORIGINAL = "0_original"
+    FIXED = "1_post_pdb_fixer"
+    RELAXED = "2_post_fast_relax"
+    PROPKA = "3_post_propka"
+    REDUCED = "4_reduced_noH" #was with hydrogens
+    WITH_SOLVENT = "5_tleap_solvated"
+    ENERGY_MINIMIZED = "6_energy_minimized"
+    AFTER_NVT = "7_after_nvt"
+    AFTER_NPT = "8_after_npt"
+    DRY_PROD = "9_dry_prod" #not applicable currently, we write dcd w water but anyway the prod pdb's initial state is simply the npt pdb
 
     def filename(self):
         return self.value + ".pdb"
