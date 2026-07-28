@@ -21,9 +21,31 @@ def fix(system_dir, output_dir, config):
     )
 
     try:
-        logger.info("Finding and fixing missing residues...")
         pdb_path = utils.get_pdb_filepath(system_dir, PDBType.ORIGINAL)
         fixer = pdbfixer.PDBFixer(filename=pdb_path)
+
+        system_data = utils.get_system_data(system_dir)
+        keep_chains = set(system_data.get("receptor_chains") or []) | set(
+            system_data.get("ligand_chains") or [],
+        )
+        if keep_chains:
+            all_chain_ids = {chain.id for chain in fixer.topology.chains()}
+            remove_chain_ids = sorted(all_chain_ids - keep_chains)
+            if remove_chain_ids:
+                logger.info(
+                    f"Keeping chains {sorted(keep_chains)}; removing {remove_chain_ids}",
+                )
+                fixer.removeChains(chainIds=remove_chain_ids)
+            else:
+                logger.info(
+                    f"All chains already within {sorted(keep_chains)}; nothing to remove",
+                )
+        else:
+            logger.info(
+                "No receptor_chains/ligand_chains specified; keeping all chains",
+            )
+
+        logger.info("Finding and fixing missing residues...")
         fixer.findMissingResidues()
         if fixer.missingResidues:
             for (chain_idx, res_idx), residues in fixer.missingResidues.items():
