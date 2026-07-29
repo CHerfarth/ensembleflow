@@ -335,3 +335,54 @@ def parse_chain_field(value, field_name):
             return [str(x).strip() for x in parsed if str(x).strip()]
         return [str(parsed).strip()] if str(parsed).strip() else []
     return [s]
+
+
+STANDARD_AA = {
+    "ALA", "ARG", "ASN", "ASP", "ASH", "CYS", "CYM", "CYX", "GLN", "GLU",
+    "GLH", "GLY", "HIS", "HID", "HIE", "HIP", "ILE", "LEU", "LYS", "LYN",
+    "MET", "PHE", "PRO", "SER", "THR", "TRP", "TYR", "VAL",
+}
+TERMINAL_OXYGENS = {"OXT", "OT", "OT1", "OT2"}
+
+
+def find_unresolved_termini(topology):
+    """
+    Biskit-style heuristic: a chain's first protein residue is an
+    unresolved N-terminus if its PDB residue number is > 1 (implying
+    upstream residues exist in the real protein but aren't in this
+    structure); its last protein residue is an unresolved C-terminus if it
+    carries no terminal carboxylate oxygen (OXT/OT/OT1/OT2). This is a
+    guess based on numbering/atom presence, not certainty - it flags
+    likely truncated constructs, not genuine biological chain ends vs.
+    fragment boundaries.
+
+    Returns (cap_n, cap_c), each a list of (chain_id, residue) tuples where
+    residue is the topology's own Residue object for the chain currently
+    passed in - callers needing to persist this across a topology rebuild
+    should extract (chain_id, int(residue.id)) rather than keep the
+    residue object itself.
+    """
+    cap_n, cap_c = [], []
+
+    for chain in topology.chains():
+        protein_residues = [
+            r for r in chain.residues() if r.name.upper() in STANDARD_AA
+        ]
+        if not protein_residues:
+            continue
+
+        first = protein_residues[0]
+        if first.name.upper() != "ACE":
+            try:
+                if int(first.id) > 1:
+                    cap_n.append((chain.id, first))
+            except ValueError:
+                pass
+
+        last = protein_residues[-1]
+        if last.name.upper() != "NME":
+            atom_names = {a.name for a in last.atoms()}
+            if not (atom_names & TERMINAL_OXYGENS):
+                cap_c.append((chain.id, last))
+
+    return cap_n, cap_c

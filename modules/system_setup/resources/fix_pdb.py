@@ -81,6 +81,22 @@ def fix(system_dir, output_dir, config):
                 logger.info(
                     f"  PDBFixer missing terminal atoms: {res.name} {res.id} chain {res.chain.id}: {list(atoms)}",
                 )
+
+        # Decide which chain ends look like truncation artifacts (biskit-
+        # style heuristic) rather than real termini. This has to happen
+        # here, before addMissingAtoms(): PDBFixer's missingTerminals
+        # defaults to adding OXT to every chain-ending residue, which
+        # conflicts with an NME cap applied later - a residue can't be both.
+        cap_n, cap_c = utils.find_unresolved_termini(fixer.topology)
+
+        for chain_id, residue in cap_c:
+            if residue in fixer.missingTerminals:
+                logger.info(
+                    f"  Suppressing automatic OXT for chain {chain_id} residue "
+                    f"{residue.id}: flagged for NME capping instead",
+                )
+                del fixer.missingTerminals[residue]
+
         fixer.addMissingAtoms()
         utils.write_to_pdb_file(
             system_dir=output_dir,
@@ -88,6 +104,16 @@ def fix(system_dir, output_dir, config):
             topology=fixer.topology,
             positions=fixer.positions,
         )
+
+        termini_to_cap = [
+            (chain_id, int(residue.id), "N") for chain_id, residue in cap_n
+        ] + [
+            (chain_id, int(residue.id), "C") for chain_id, residue in cap_c
+        ]
+        if termini_to_cap:
+            logger.info(f"Flagged termini for capping downstream: {termini_to_cap}")
+        system_data["termini_to_cap"] = termini_to_cap
+        utils.dump_system_data(output_dir, system_data)
 
     except Exception as e:
         name = utils.get_system_data(system_dir)["name"]

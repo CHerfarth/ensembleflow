@@ -16,50 +16,6 @@ from pyrosetta.rosetta.core.pose import add_variant_type_to_pose_residue
 logger = logging.getLogger(__name__)
 pr.init()
 
-STANDARD_AA = {
-    "ALA", "ARG", "ASN", "ASP", "ASH", "CYS", "CYM", "CYX", "GLN", "GLU",
-    "GLH", "GLY", "HIS", "HID", "HIE", "HIP", "ILE", "LEU", "LYS", "LYN",
-    "MET", "PHE", "PRO", "SER", "THR", "TRP", "TYR", "VAL",
-}
-TERMINAL_OXYGENS = {"OXT", "OT", "OT1", "OT2"}
-
-
-def find_unresolved_termini(topology):
-    """
-    Biskit-style heuristic: a chain's first protein residue is an
-    unresolved N-terminus if its PDB residue number is > 1 (implying
-    upstream residues exist in the real protein but aren't in this
-    structure); its last protein residue is an unresolved C-terminus if it
-    carries no terminal carboxylate oxygen (OXT/OT/OT1/OT2). This is a
-    guess based on numbering/atom presence, not certainty - it flags
-    likely truncated constructs, not genuine biological chain ends vs.
-    fragment boundaries.
-    """
-    cap_n, cap_c = [], []
-
-    for chain in topology.chains():
-        protein_residues = [
-            r for r in chain.residues() if r.name.upper() in STANDARD_AA
-        ]
-        if not protein_residues:
-            continue
-
-        first = protein_residues[0]
-        if first.name.upper() != "ACE":
-            try:
-                if int(first.id) > 1:
-                    cap_n.append((chain.id, first))
-            except ValueError:
-                pass
-
-        last = protein_residues[-1]
-        if last.name.upper() != "NME":
-            atom_names = {a.name for a in last.atoms()}
-            if not (atom_names & TERMINAL_OXYGENS):
-                cap_c.append((chain.id, last))
-
-    return cap_n, cap_c
-
 
 def cap_termini(system_dir, output_dir, config):
     """ """
@@ -71,12 +27,17 @@ def cap_termini(system_dir, output_dir, config):
         fixed_pdb_path = utils.get_pdb_filepath(system_dir, PDBType.FIXED)
         capped_pdb_path = utils.get_pdb_filepath(output_dir, PDBType.CAPPED)
 
-        fixed_pdb = PDBFile(fixed_pdb_path)
-        cap_n, cap_c = find_unresolved_termini(fixed_pdb.topology)
+        # The decision (biskit-style heuristic, or a future explicit
+        # override) is made once, in fix_pdb.py - before addMissingAtoms(),
+        # since that's also where automatic OXT-completion has to be
+        # suppressed for whatever gets flagged here. This step just applies
+        # the recorded decision, it doesn't re-derive it.
+        system_data = utils.get_system_data(system_dir)
+        termini_to_cap = system_data.get("termini_to_cap") or []
 
-        if not cap_n and not cap_c:
+        if not termini_to_cap:
             logger.info(
-                "No unresolved termini detected; carrying structure forward unchanged.",
+                "No unresolved termini flagged; carrying structure forward unchanged.",
             )
             shutil.copy2(fixed_pdb_path, capped_pdb_path)
             return
@@ -84,35 +45,28 @@ def cap_termini(system_dir, output_dir, config):
         pose = pr.pose_from_pdb(fixed_pdb_path)
         pdb_info = pose.pdb_info()
 
-        for chain_id, residue in cap_n:
-            resid = pdb_info.pdb2pose(chain_id, int(residue.id))
+        for chain_id, residue_number, terminus in termini_to_cap:
+            resid = pdb_info.pdb2pose(chain_id, int(residue_number))
             if resid == 0:
                 logger.warning(
-                    f"Could not map N-terminus chain {chain_id} residue "
-                    f"{residue.id} to pose; skipping cap",
+                    f"Could not map {terminus}-terminus chain {chain_id} residue "
+                    f"{residue_number} to pose; skipping cap",
                 )
                 continue
-            logger.info(
-                f"Capping N-terminus (ACE): chain {chain_id} residue {residue.id}",
-            )
-            add_variant_type_to_pose_residue(
-                pose, VariantType.ACETYLATED_NTERMINUS_VARIANT, resid,
-            )
-
-        for chain_id, residue in cap_c:
-            resid = pdb_info.pdb2pose(chain_id, int(residue.id))
-            if resid == 0:
-                logger.warning(
-                    f"Could not map C-terminus chain {chain_id} residue "
-                    f"{residue.id} to pose; skipping cap",
+            if terminus == "N":
+                logger.info(
+                    f"Capping N-terminus (ACE): chain {chain_id} residue {residue_number}",
                 )
-                continue
-            logger.info(
-                f"Capping C-terminus (NME): chain {chain_id} residue {residue.id}",
-            )
-            add_variant_type_to_pose_residue(
-                pose, VariantType.METHYLATED_CTERMINUS_VARIANT, resid,
-            )
+                add_variant_type_to_pose_residue(
+                    pose, VariantType.ACETYLATED_NTERMINUS_VARIANT, resid,
+                )
+            elif terminus == "C":
+                logger.info(
+                    f"Capping C-terminus (NME): chain {chain_id} residue {residue_number}",
+                )
+                add_variant_type_to_pose_residue(
+                    pose, VariantType.METHYLATED_CTERMINUS_VARIANT, resid,
+                )
 
         pose.dump_pdb(capped_pdb_path)
 
