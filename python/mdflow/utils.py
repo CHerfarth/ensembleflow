@@ -262,8 +262,11 @@ def get_trajectory_stats_filepath(system_dir):
 def write_to_pdb_file(system_dir, pdb_type: PDBType, topology, positions):
     path = os.path.join(system_dir, pdb_type.filename())
     with open(path, "w") as f:
-        PDBFile.writeFile(topology, positions, f)
-
+        # keepIds=True - PDBFile.writeFile defaults to renaming chains
+        # purely by position (chr('A' + index)), discarding the topology's
+        # actual chain.id whenever a chain has been removed or reordered
+        # upstream (e.g. fix_pdb's chain filtering).
+        PDBFile.writeFile(topology, positions, f, keepIds=True)
 
 def get_from_pdbfile(system_dir, pdb_type: PDBType) -> PDBFile:
     path = os.path.join(system_dir, pdb_type.filename())

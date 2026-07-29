@@ -121,7 +121,7 @@ def protonate(system_dir, output_dir, config):
         ) as propka_in_file:
             propka_in_path = propka_in_file.name
 
-        PDBFile.writeFile(relaxed_pdb.topology, relaxed_pdb.positions, propka_in_path)
+        PDBFile.writeFile(relaxed_pdb.topology, relaxed_pdb.positions, propka_in_path, keepIds=True)
         protonation_variants = assign_protonation_states(
             propka_in_path, target_pH, logger,
         )
