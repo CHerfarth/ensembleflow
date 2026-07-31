@@ -386,3 +386,91 @@ def find_unresolved_termini(topology):
                 cap_c.append((chain.id, last))
 
     return cap_n, cap_c
+
+
+ARTIFACT_SEQADV_TERMS = ("CLONING ARTIFACT", "EXPRESSION TAG")
+
+
+def parse_dbref_seqadv(pdb_path):
+    """
+    Parse DBREF and SEQADV records directly from the raw PDB text - neither
+    PDBFixer nor OpenMM's PDB reader exposes either. DBREF's column layout
+    here is verified against gemmi's PDB parser; SEQADV's free-text
+    conflict field position is not independently verified against a column
+    boundary, so it's matched by substring search instead, which is robust
+    regardless of exact column uncertainty. Only handles single-line DBREF
+    records, not the DBREF1/DBREF2 continuation format used when the
+    database ID code is too long to fit.
+
+    Returns:
+        dbref_range: {chain_id: (min_seqBegin, max_seqEnd)} - the PDB-numbered
+            range DBREF states is part of the tracked biological sequence,
+            per chain. Multiple DBREF segments for one chain are merged to
+            their overall min/max.
+        artifact_residues: {(chain_id, seq_num)} - residues SEQADV flags as
+            a cloning artifact or expression tag.
+    """
+    dbref_range = {}
+    artifact_residues = set()
+
+    with open(pdb_path) as f:
+        for line in f:
+            record = line[:6]
+
+            if record == "DBREF ":
+                try:
+                    chain_id = line[11:13].strip()
+                    seq_begin = int(line[14:18].strip())
+                    seq_end = int(line[20:24].strip())
+                except (ValueError, IndexError):
+                    continue
+                if chain_id in dbref_range:
+                    lo, hi = dbref_range[chain_id]
+                    dbref_range[chain_id] = (min(lo, seq_begin), max(hi, seq_end))
+                else:
+                    dbref_range[chain_id] = (seq_begin, seq_end)
+
+            elif record == "SEQADV":
+                if any(term in line.upper() for term in ARTIFACT_SEQADV_TERMS):
+                    tokens = line.split()
+                    if len(tokens) >= 5:
+                        chain_id = tokens[3]
+                        try:
+                            seq_num = int(tokens[4])
+                        except ValueError:
+                            continue
+                        artifact_residues.add((chain_id, seq_num))
+
+    return dbref_range, artifact_residues
+
+
+def missing_residue_positions(chain, index, num_missing):
+    """
+    Approximate the PDB residue numbers a PDBFixer missingResidues insertion
+    point covers, from the PDB ids of the residues already present
+    immediately before/after it. Assumes sequential integer numbering
+    across the gap - the same assumption PDBFixer itself relies on when
+    modeling it.
+    """
+    chain_residues = list(chain.residues())
+    before_id = None
+    after_id = None
+    if index > 0:
+        try:
+            before_id = int(chain_residues[index - 1].id)
+        except ValueError:
+            before_id = None
+    if index < len(chain_residues):
+        try:
+            after_id = int(chain_residues[index].id)
+        except ValueError:
+            after_id = None
+
+    if before_id is not None:
+        start = before_id + 1
+    elif after_id is not None:
+        start = after_id - num_missing
+    else:
+        return []
+
+    return list(range(start, start + num_missing))

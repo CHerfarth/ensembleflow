@@ -56,6 +56,49 @@ def fix(system_dir, output_dir, config):
         else:
             logger.info("  PDBFixer: no missing residues")
 
+        # SEQRES (preserved since process_row.py stopped round-tripping the
+        # raw PDB) includes cloning artifacts/expression tags even though
+        # they're not real protein - exclude those from being modeled back
+        # in by addMissingAtoms(). Only terminal (open-ended) gaps are
+        # checked: a tag can only ever be a leading or trailing addition,
+        # never spliced into the middle of the real sequence, and
+        # PDBFixer gives no direct PDB numbering for an internal gap
+        # anyway - only flanking-residue-based reconstruction, which only
+        # applies cleanly when at least one side is a genuine chain end.
+        if fixer.missingResidues:
+            dbref_range, artifact_residues = utils.parse_dbref_seqadv(pdb_path)
+            if dbref_range or artifact_residues:
+                for key in list(fixer.missingResidues.keys()):
+                    chain_idx, index = key
+                    chain = list(fixer.topology.chains())[chain_idx]
+                    chain_residue_count = len(list(chain.residues()))
+                    if index != 0 and index != chain_residue_count:
+                        continue  # internal gap - leave PDBFixer's normal handling alone
+
+                    chain_id = chain.id
+                    residue_names = fixer.missingResidues[key]
+                    positions = utils.missing_residue_positions(
+                        chain, index, len(residue_names),
+                    )
+                    true_range = dbref_range.get(chain_id)
+
+                    should_exclude = any(
+                        (chain_id, pos) in artifact_residues
+                        or (
+                            true_range is not None
+                            and not (true_range[0] <= pos <= true_range[1])
+                        )
+                        for pos in positions
+                    )
+                    if should_exclude:
+                        logger.info(
+                            f"  Excluding terminal missing-residue group chain "
+                            f"{chain_id} positions {positions} ({residue_names}): "
+                            "flagged as cloning artifact/expression tag or "
+                            "outside DBREF's true range",
+                        )
+                        del fixer.missingResidues[key]
+
         logger.info("Finding and fixing nonstandard residues/atoms...")
         fixer.findNonstandardResidues()
         if fixer.nonstandardResidues:
