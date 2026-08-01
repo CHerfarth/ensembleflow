@@ -82,21 +82,47 @@ def fix(system_dir, output_dir, config):
                     )
                     true_range = dbref_range.get(chain_id)
 
-                    should_exclude = any(
+                    flags = [
                         (chain_id, pos) in artifact_residues
                         or (
                             true_range is not None
                             and not (true_range[0] <= pos <= true_range[1])
                         )
                         for pos in positions
+                    ]
+                    if not any(flags):
+                        continue
+
+                    # Excluded positions are always a contiguous run at the
+                    # end of the group nearest the true chain boundary - a
+                    # SEQADV tag or a DBREF out-of-range stretch is never
+                    # spliced into the middle of the genuinely missing
+                    # portion. Trim just that run rather than the whole
+                    # group, since a leading/trailing gap can be a mix of
+                    # real missing residues and an appended tag together.
+                    if index == 0:
+                        keep_from = 0
+                        while keep_from < len(flags) and flags[keep_from]:
+                            keep_from += 1
+                        trimmed_names = residue_names[keep_from:]
+                        trimmed_positions = positions[keep_from:]
+                    else:
+                        keep_to = len(flags)
+                        while keep_to > 0 and flags[keep_to - 1]:
+                            keep_to -= 1
+                        trimmed_names = residue_names[:keep_to]
+                        trimmed_positions = positions[:keep_to]
+
+                    dropped_positions = [p for p, f in zip(positions, flags) if f]
+                    logger.info(
+                        f"  Trimming missing-residue group chain {chain_id}: "
+                        f"dropping positions {dropped_positions} (flagged as "
+                        "cloning artifact/expression tag or outside DBREF's "
+                        f"true range), keeping {trimmed_positions}",
                     )
-                    if should_exclude:
-                        logger.info(
-                            f"  Excluding terminal missing-residue group chain "
-                            f"{chain_id} positions {positions} ({residue_names}): "
-                            "flagged as cloning artifact/expression tag or "
-                            "outside DBREF's true range",
-                        )
+                    if trimmed_names:
+                        fixer.missingResidues[key] = trimmed_names
+                    else:
                         del fixer.missingResidues[key]
 
         logger.info("Finding and fixing nonstandard residues/atoms...")
