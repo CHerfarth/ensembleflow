@@ -444,13 +444,41 @@ def parse_dbref_seqadv(pdb_path):
     return dbref_range, artifact_residues
 
 
+def chain_numbering_is_sequential(fixer, chain_id, dbref_range):
+    """
+    True only if DBREF's declared PDB-numbering span for this chain is
+    exactly as long as its SEQRES residue count. PDBFixer's missingResidues
+    index is a structural position (residues already present before the
+    gap), not a PDB number - missing_residue_positions() turns that back
+    into PDB numbers by assuming the numbering is a plain sequential count,
+    which fails for conventions with built-in gaps unrelated to unresolved
+    density (e.g. trypsin's chymotrypsinogen-based numbering, which skips
+    35-36, 68, 126, 205-208). A DBREF span that's longer than the SEQRES
+    count is the signature of that: some numbers in the span were never
+    meant to be used. Returns False (not "unknown") whenever this can't be
+    confirmed, since acting on unverified positions risks silently
+    mislabeling real missing residues as artifacts or vice versa.
+    """
+    true_range = dbref_range.get(chain_id)
+    if true_range is None:
+        return False
+    seq_len = next(
+        (len(seq.residues) for seq in fixer.sequences if seq.chainId == chain_id),
+        None,
+    )
+    if seq_len is None:
+        return False
+    seq_begin, seq_end = true_range
+    return (seq_end - seq_begin + 1) == seq_len
+
+
 def missing_residue_positions(chain, index, num_missing):
     """
     Approximate the PDB residue numbers a PDBFixer missingResidues insertion
     point covers, from the PDB ids of the residues already present
     immediately before/after it. Assumes sequential integer numbering
-    across the gap - the same assumption PDBFixer itself relies on when
-    modeling it.
+    across the gap - only valid when chain_numbering_is_sequential() has
+    confirmed it for this chain.
     """
     chain_residues = list(chain.residues())
     before_id = None

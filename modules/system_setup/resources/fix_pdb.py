@@ -76,6 +76,19 @@ def fix(system_dir, output_dir, config):
                         continue  # internal gap - leave PDBFixer's normal handling alone
 
                     chain_id = chain.id
+                    if not utils.chain_numbering_is_sequential(
+                        fixer, chain_id, dbref_range,
+                    ):
+                        logger.info(
+                            f"  Chain {chain_id}: DBREF span doesn't match its "
+                            "SEQRES length, so PDB numbering isn't a plain "
+                            "sequential count (e.g. a chymotrypsinogen-style "
+                            "convention); skipping artifact-filtering for its "
+                            "terminal missing-residue group rather than "
+                            "guessing residue numbers.",
+                        )
+                        continue
+
                     residue_names = fixer.missingResidues[key]
                     positions = utils.missing_residue_positions(
                         chain, index, len(residue_names),
