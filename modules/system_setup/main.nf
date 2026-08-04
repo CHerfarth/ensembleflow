@@ -170,6 +170,28 @@ process fix_pdb {
         """
 }
 
+process auto_cap {
+    conda params.conda_env
+    container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
+                 workflow.containerEngine == 'docker' ? params.docker_container :
+                 null }"
+
+    label 'process_low'
+    input:
+        tuple val(name), path('input/*')
+        path py_script
+        path md_config
+
+    output:
+        tuple val(name), path("capped/*")
+
+    script:
+        """
+        mkdir -p capped
+
+        python3 ${py_script} --system_dir input --output_dir capped --mdconfig ${md_config}
+        """
+}
 process relax_pdb {
     conda params.conda_env
     container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
@@ -359,13 +381,20 @@ workflow SYSTEM_SETUP {
             md_config
         )
 
+        script = file("${moduleDir}/resources/auto_cap.py")
+        auto_cap(
+            fix_pdb.out,
+            script,
+            md_config,
+        )
+
         md_config_map = new org.yaml.snakeyaml.Yaml().load(file("${projectDir}/conf/md.yaml").text)
         run_fastrelax = md_config_map["system_setup"]["run_fastrelax"] as Boolean
 
         if (run_fastrelax) {
             script = file("${moduleDir}/resources/fastrelax.py")
             relax_pdb(
-                fix_pdb.out,
+                auto_cap.out,
                 script,
                 md_config
             )
@@ -373,7 +402,7 @@ workflow SYSTEM_SETUP {
         } else {
             script = file("${moduleDir}/resources/skip_relax.py")
             skip_relax(
-                fix_pdb.out,
+                auto_cap.out,
                 script,
                 md_config
             )

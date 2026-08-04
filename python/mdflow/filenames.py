@@ -10,6 +10,7 @@ INPCRD = "system.inpcrd"
 class PDBType(Enum):
     ORIGINAL = "original"
     FIXED = "after_pdb_fixer"
+    CAPPED = "capped"
     RELAXED = "after_fast_relax"
     PROTONATED = "protonated"
     WITH_HYDROGENS = "with_hydrogens"
