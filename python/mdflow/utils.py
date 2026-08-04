@@ -444,32 +444,37 @@ def parse_dbref_seqadv(pdb_path):
     return dbref_range, artifact_residues
 
 
-def chain_numbering_is_sequential(fixer, chain_id, dbref_range):
+def chain_numbering_is_sequential(fixer, chain):
     """
-    True only if DBREF's declared PDB-numbering span for this chain is
-    exactly as long as its SEQRES residue count. PDBFixer's missingResidues
-    index is a structural position (residues already present before the
-    gap), not a PDB number - missing_residue_positions() turns that back
-    into PDB numbers by assuming the numbering is a plain sequential count,
-    which fails for conventions with built-in gaps unrelated to unresolved
-    density (e.g. trypsin's chymotrypsinogen-based numbering, which skips
-    35-36, 68, 126, 205-208). A DBREF span that's longer than the SEQRES
-    count is the signature of that: some numbers in the span were never
-    meant to be used. Returns False (not "unknown") whenever this can't be
-    confirmed, since acting on unverified positions risks silently
-    mislabeling real missing residues as artifacts or vice versa.
+    True only if every internal gap between structurally consecutive
+    present residues in this chain has a PDB-number jump that exactly
+    matches PDBFixer's own missingResidues count at that position (0 where
+    there's no entry). missing_residue_positions() reconstructs a terminal
+    group's PDB numbers by stepping +1 (or -num_missing) from one flanking
+    residue - only valid if "each residue advances the PDB number by
+    exactly 1, and a missing residue also costs exactly 1" actually holds
+    throughout the chain. A numbering convention with built-in gaps
+    unrelated to unresolved density (e.g. trypsin's chymotrypsinogen-based
+    numbering, which skips 35-36, 68, 126, 205-208 with nothing missing
+    there) breaks that pattern, and this catches it directly by checking
+    the chain against itself - no DBREF/SEQRES comparison involved, since
+    DBREF's range is expected to differ from SEQRES's length whenever
+    there's a genuine artifact to filter (that's not a numbering problem).
+    Returns False (not "unknown") whenever it can't be verified, e.g. a
+    non-numeric id from an insertion code.
     """
-    true_range = dbref_range.get(chain_id)
-    if true_range is None:
-        return False
-    seq_len = next(
-        (len(seq.residues) for seq in fixer.sequences if seq.chainId == chain_id),
-        None,
-    )
-    if seq_len is None:
-        return False
-    seq_begin, seq_end = true_range
-    return (seq_end - seq_begin + 1) == seq_len
+    chain_residues = list(chain.residues())
+    for k in range(1, len(chain_residues)):
+        try:
+            before_id = int(chain_residues[k - 1].id)
+            after_id = int(chain_residues[k].id)
+        except ValueError:
+            return False
+        numeric_gap = after_id - before_id - 1
+        missing_count = len(fixer.missingResidues.get((chain.index, k), []))
+        if numeric_gap != missing_count:
+            return False
+    return True
 
 
 def missing_residue_positions(chain, index, num_missing):

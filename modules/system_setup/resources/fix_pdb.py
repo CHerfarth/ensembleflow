@@ -68,6 +68,7 @@ def fix(system_dir, output_dir, config):
         if fixer.missingResidues:
             dbref_range, artifact_residues = utils.parse_dbref_seqadv(pdb_path)
             if dbref_range or artifact_residues:
+                sequential_chains = {}
                 for key in list(fixer.missingResidues.keys()):
                     chain_idx, index = key
                     chain = list(fixer.topology.chains())[chain_idx]
@@ -76,12 +77,13 @@ def fix(system_dir, output_dir, config):
                         continue  # internal gap - leave PDBFixer's normal handling alone
 
                     chain_id = chain.id
-                    if not utils.chain_numbering_is_sequential(
-                        fixer, chain_id, dbref_range,
-                    ):
+                    if chain_idx not in sequential_chains:
+                        sequential_chains[chain_idx] = utils.chain_numbering_is_sequential(
+                            fixer, chain,
+                        )
+                    if not sequential_chains[chain_idx]:
                         logger.info(
-                            f"  Chain {chain_id}: DBREF span doesn't match its "
-                            "SEQRES length, so PDB numbering isn't a plain "
+                            f"  Chain {chain_id}: PDB numbering isn't a plain "
                             "sequential count (e.g. a chymotrypsinogen-style "
                             "convention); skipping artifact-filtering for its "
                             "terminal missing-residue group rather than "
