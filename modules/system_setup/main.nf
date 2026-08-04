@@ -190,6 +190,9 @@ process auto_cap {
         mkdir -p capped
 
         python3 ${py_script} --system_dir input --output_dir capped --mdconfig ${md_config}
+        cat capped/capped.pdb > tmp.pdb
+        rm capped/capped.pdb
+        awk '/NME/{nme=NR} /ACE/ && nme && NR > nme {print "TER"; nme=0} {print}' tmp.pdb > capped/capped.pdb
         """
 }
 process relax_pdb {

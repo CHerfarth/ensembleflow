@@ -141,6 +141,7 @@ def auto_cap(system_dir, output_dir, config):
 
     logger.info("Loading PDB into MDA")
     u = mda.Universe(fixed_pdb_path)
+    u = u.select_atoms("protein and not name H* 1H* 2H* 3H*")
 
     # Access each fragment separately
     res_start = 0
