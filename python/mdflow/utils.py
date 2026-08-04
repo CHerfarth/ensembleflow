@@ -125,7 +125,7 @@ def copy_system_files(input_dir, output_dir):
         src_path = os.path.join(input_dir, entry)
         dest_path = os.path.join(output_dir, entry)
         if os.path.isdir(src_path):
-            continue 
+            continue
         assert os.path.isfile(src_path)
         shutil.copy2(src_path, dest_path)
 
@@ -283,6 +283,7 @@ def move_log_file(origin_dir, target_dir):
         ):
             content = file_in.read()
             file_out.write(content)
+
 
 def copy_prmtop_file(origin_dir, target_dir):
     if not os.path.isdir(origin_dir):

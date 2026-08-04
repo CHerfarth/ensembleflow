@@ -1,17 +1,16 @@
 # Adjusted from script written by Mohd Ibrahim
 # Technical University of Munich
 # Email: ibrahim.mohd@tum.de
-import numpy as np
-import MDAnalysis as mda
+import argparse
+import logging
+import os
+import sys
 import warnings
 
-import logging
-import argparse
-import sys
-
+import MDAnalysis as mda
+import numpy as np
 from mdflow import utils
 from mdflow.filenames import PDBType
-import os
 
 # Suppress specific warnings from MDAnalysis
 warnings.filterwarnings(
@@ -57,22 +56,21 @@ def get_nme_pos(end_residue):
 
         return N_position, C_position
 
-    else:
-        # find midpoint of O and CA
-        index_o = np.where(end_residue.names == "O")[0][0]
-        index_ca = np.where(end_residue.names == "CA")[0][0]
+    # find midpoint of O and CA
+    index_o = np.where(end_residue.names == "O")[0][0]
+    index_ca = np.where(end_residue.names == "CA")[0][0]
 
-        mid_point = (
-            end_residue.positions[index_o] + end_residue.positions[index_ca]
-        ) / 2
+    mid_point = (
+        end_residue.positions[index_o] + end_residue.positions[index_ca]
+    ) / 2
 
-        # find vector connecting mid_point and C
-        index_c = np.where(end_residue.names == "C")[0][0]
-        vector = end_residue.positions[index_c] - mid_point
-        vector /= np.sqrt(sum(vector**2))
-        N_position = end_residue.positions[index_c] + 1.36 * vector
-        ##
-        C_position = N_position + 1.36 * vector
+    # find vector connecting mid_point and C
+    index_c = np.where(end_residue.names == "C")[0][0]
+    vector = end_residue.positions[index_c] - mid_point
+    vector /= np.sqrt(sum(vector**2))
+    N_position = end_residue.positions[index_c] + 1.36 * vector
+    ##
+    C_position = N_position + 1.36 * vector
 
     return N_position, C_position
 
@@ -93,7 +91,7 @@ def get_ace_pos(end_residue):
     # create an arbritray orientaiton for the ACE residue
     # does not really matter
     orientation = np.array(
-        [2 * np.random.rand() - 1, 2 * np.random.rand() - 1, 2 * np.random.rand() - 1]
+        [2 * np.random.rand() - 1, 2 * np.random.rand() - 1, 2 * np.random.rand() - 1],
     )
     nx, ny, nz = orientation / np.sqrt(sum(orientation**2))
 
@@ -206,7 +204,7 @@ def auto_cap(system_dir, output_dir, config):
         # to renumber residues
         resids_ace = [res_start + 1, res_start + 1, res_start + 1]
         resids_pro = np.arange(
-            resids_ace[0] + 1, Chain.residues.n_residues + resids_ace[0] + 1
+            resids_ace[0] + 1, Chain.residues.n_residues + resids_ace[0] + 1,
         )
         resids_nme = [resids_pro[-1] + 1, resids_pro[-1] + 1]
 

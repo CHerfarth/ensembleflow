@@ -59,13 +59,15 @@ def fastrelax(system_dir, output_dir, config):
     shared_cfg = config["shared"]
 
     file_handler = utils.add_system_specific_logger(
-        logger=logger, system_dir=output_dir,
+        logger=logger,
+        system_dir=output_dir,
     )
 
     try:
         with (
             tempfile.NamedTemporaryFile(
-                delete=False, suffix=".pdb",
+                delete=False,
+                suffix=".pdb",
             ) as relaxed_pdb_file,
         ):
             relaxed_pdb_path = relaxed_pdb_file.name
