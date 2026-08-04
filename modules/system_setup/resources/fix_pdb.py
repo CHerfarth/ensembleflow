@@ -56,6 +56,24 @@ def fix(system_dir, output_dir, config):
         else:
             logger.info("  PDBFixer: no missing residues")
 
+        # findMissingResidues() aligns SEQRES against a chain by sliding it
+        # across an array spanning the chain's min-to-max PDB residue
+        # number - if that span is longer than SEQRES itself (a numbering
+        # convention with built-in gaps, e.g. trypsin's chymotrypsinogen-
+        # based numbering, or enough insertion codes), the alignment is
+        # arithmetically impossible and PDBFixer silently drops the chain
+        # from missingResidues entirely. That's indistinguishable from "we
+        # checked and nothing's missing" in the log above - flag it here so
+        # it isn't read as a confirmed clean bill of health.
+        for chain_id, span, seqres_len in utils.unalignable_seqres_chains(fixer):
+            logger.warning(
+                f"  Chain {chain_id}: PDB-numbering span ({span} positions, "
+                f"insertion codes included) exceeds its SEQRES length "
+                f"({seqres_len} residues) - PDBFixer cannot align this "
+                "chain to SEQRES at all, so 'no missing residues' above "
+                "does not mean this chain was actually checked.",
+            )
+
         # SEQRES (preserved since process_row.py stopped round-tripping the
         # raw PDB) includes cloning artifacts/expression tags even though
         # they're not real protein - exclude those from being modeled back

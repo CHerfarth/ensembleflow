@@ -388,6 +388,59 @@ def find_unresolved_termini(topology):
     return cap_n, cap_c
 
 
+def chain_seqres_span(chain):
+    """
+    Replicates the residue-number span PDBFixer's findMissingResidues()
+    computes internally (its "chainWithGaps" array) before trying to align
+    SEQRES against it: max(id) - min(id) + 1 over the chain's residues,
+    with insertion codes "unfolded" the same way PDBFixer's own algorithm
+    does - each insertion-coded residue shifts every residue from that
+    point on up by one, since PDBFixer's OpenMM-parsed residue.id is just
+    the bare number (insertion code stored separately), so two residues
+    like "184" and "184A" would otherwise collide on the same id.
+    """
+    residues = list(chain.residues())
+    ids = [int(r.id) for r in residues]
+    for i, res in enumerate(residues):
+        if res.insertionCode not in ("", " "):
+            for j in range(i, len(residues)):
+                ids[j] += 1
+    return max(ids) - min(ids) + 1
+
+
+def unalignable_seqres_chains(fixer):
+    """
+    Flags chains where PDBFixer's findMissingResidues() cannot possibly
+    align SEQRES to the structure, because the chain's PDB-numbering span
+    (see chain_seqres_span) is longer than SEQRES itself - the length
+    PDBFixer slides SEQRES across would be negative, so its alignment loop
+    body never executes and the chain is silently dropped from
+    self.missingResidues entirely, indistinguishable from a chain that was
+    checked and genuinely has nothing missing. This only catches the
+    length-mismatch failure mode (e.g. a numbering convention with
+    built-in gaps, like trypsin's chymotrypsinogen-based numbering, or
+    enough insertion codes to widen the span past SEQRES); a chain whose
+    span fits but whose content doesn't actually match SEQRES at any
+    offset would fail alignment too and isn't caught by this check.
+
+    Returns a list of (chain_id, span, seqres_length) for flagged chains.
+    """
+    flagged = []
+    for chain in fixer.topology.chains():
+        residues = list(chain.residues())
+        if not residues:
+            continue
+        sequence = next(
+            (s for s in fixer.sequences if s.chainId == chain.id), None,
+        )
+        if sequence is None:
+            continue
+        span = chain_seqres_span(chain)
+        if span > len(sequence.residues):
+            flagged.append((chain.id, span, len(sequence.residues)))
+    return flagged
+
+
 ARTIFACT_SEQADV_TERMS = ("CLONING ARTIFACT", "EXPRESSION TAG")
 
 
