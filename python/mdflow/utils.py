@@ -423,12 +423,24 @@ def unalignable_seqres_chains(fixer):
     span fits but whose content doesn't actually match SEQRES at any
     offset would fail alignment too and isn't caught by this check.
 
+    Only polymer chains (containing at least one standard amino acid) are
+    considered. A PDB chain letter isn't unique to one Topology Chain
+    object - OpenMM starts a new Chain after each TER record, so a
+    solvent block deposited under the same one-letter ID as its adjacent
+    polymer (e.g. waters numbered under chain "I" after protein chain
+    "I") is a second, separate chain object with a matching .id. Without
+    this filter, that solvent chain's own (unrelated, often huge) residue
+    numbering span would be compared against the polymer's SEQRES length
+    and could be flagged in the polymer chain's place.
+
     Returns a list of (chain_id, span, seqres_length) for flagged chains.
     """
     flagged = []
     for chain in fixer.topology.chains():
         residues = list(chain.residues())
         if not residues:
+            continue
+        if not any(r.name.upper() in STANDARD_AA for r in residues):
             continue
         sequence = next(
             (s for s in fixer.sequences if s.chainId == chain.id), None,
