@@ -27,11 +27,12 @@ def cap_termini(system_dir, output_dir, config):
         fixed_pdb_path = utils.get_pdb_filepath(system_dir, PDBType.FIXED)
         capped_pdb_path = utils.get_pdb_filepath(output_dir, PDBType.CAPPED)
 
-        # The decision (biskit-style heuristic, or a future explicit
-        # override) is made once, in fix_pdb.py - before addMissingAtoms(),
-        # since that's also where automatic OXT-completion has to be
-        # suppressed for whatever gets flagged here. This step just applies
-        # the recorded decision, it doesn't re-derive it.
+        # The decision (comparing each chain's first/last present residue
+        # against SEQRES's first/last entry, or a future explicit override)
+        # is made once, in fix_pdb.py - before addMissingAtoms(), since
+        # that's also where automatic OXT-completion has to be suppressed
+        # for whatever gets flagged here. This step just applies the
+        # recorded decision, it doesn't re-derive it.
         system_data = utils.get_system_data(system_dir)
         termini_to_cap = system_data.get("termini_to_cap") or []
 

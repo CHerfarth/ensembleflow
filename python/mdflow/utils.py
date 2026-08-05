@@ -342,48 +342,52 @@ STANDARD_AA = {
     "GLH", "GLY", "HIS", "HID", "HIE", "HIP", "ILE", "LEU", "LYS", "LYN",
     "MET", "PHE", "PRO", "SER", "THR", "TRP", "TYR", "VAL",
 }
-TERMINAL_OXYGENS = {"OXT", "OT", "OT1", "OT2"}
 
 
-def find_unresolved_termini(topology):
+def chains_needing_caps(fixer):
     """
-    Biskit-style heuristic: a chain's first protein residue is an
-    unresolved N-terminus if its PDB residue number is > 1 (implying
-    upstream residues exist in the real protein but aren't in this
-    structure); its last protein residue is an unresolved C-terminus if it
-    carries no terminal carboxylate oxygen (OXT/OT/OT1/OT2). This is a
-    guess based on numbering/atom presence, not certainty - it flags
-    likely truncated constructs, not genuine biological chain ends vs.
-    fragment boundaries.
+    Compares each chain's actual first/last present residue directly
+    against SEQRES's first/last entry. A mismatch means something is
+    missing at that end (whether an artifact, a disordered stretch, or
+    anything else) - since terminal gaps are never filled back in (see
+    fix_pdb.py), that end is flagged for capping instead. A match means
+    nothing is missing there: it's a genuine terminus.
 
-    Returns (cap_n, cap_c), each a list of (chain_id, residue) tuples where
-    residue is the topology's own Residue object for the chain currently
-    passed in - callers needing to persist this across a topology rebuild
-    should extract (chain_id, int(residue.id)) rather than keep the
-    residue object itself.
+    Deliberately doesn't go through fixer.missingResidues/chainOffset -
+    PDBFixer's own SEQRES alignment can fail to populate missingResidues
+    for a chain at all (see unalignable_seqres_chains), which would make
+    "no entry for this chain" indistinguishable from "checked, nothing
+    missing". Comparing the raw first/last residue names directly doesn't
+    depend on that alignment succeeding.
+
+    Only polymer chains are considered (skips chains with no standard
+    amino acid, e.g. a solvent block sharing a polymer's chain letter -
+    see unalignable_seqres_chains for why that matters).
+
+    Returns (cap_n, cap_c), each a list of (chain_id, residue) tuples for
+    the chain's actual first/last present residue.
     """
     cap_n, cap_c = [], []
 
-    for chain in topology.chains():
-        protein_residues = [
-            r for r in chain.residues() if r.name.upper() in STANDARD_AA
-        ]
-        if not protein_residues:
+    for chain in fixer.topology.chains():
+        residues = list(chain.residues())
+        if not residues:
+            continue
+        if not any(r.name.upper() in STANDARD_AA for r in residues):
+            continue
+        sequence = next(
+            (s for s in fixer.sequences if s.chainId == chain.id), None,
+        )
+        if sequence is None or not sequence.residues:
             continue
 
-        first = protein_residues[0]
-        if first.name.upper() != "ACE":
-            try:
-                if int(first.id) > 1:
-                    cap_n.append((chain.id, first))
-            except ValueError:
-                pass
+        first = residues[0]
+        if first.name.upper() != sequence.residues[0].upper():
+            cap_n.append((chain.id, first))
 
-        last = protein_residues[-1]
-        if last.name.upper() != "NME":
-            atom_names = {a.name for a in last.atoms()}
-            if not (atom_names & TERMINAL_OXYGENS):
-                cap_c.append((chain.id, last))
+        last = residues[-1]
+        if last.name.upper() != sequence.residues[-1].upper():
+            cap_c.append((chain.id, last))
 
     return cap_n, cap_c
 
@@ -451,124 +455,3 @@ def unalignable_seqres_chains(fixer):
         if span > len(sequence.residues):
             flagged.append((chain.id, span, len(sequence.residues)))
     return flagged
-
-
-ARTIFACT_SEQADV_TERMS = ("CLONING ARTIFACT", "EXPRESSION TAG")
-
-
-def parse_dbref_seqadv(pdb_path):
-    """
-    Parse DBREF and SEQADV records directly from the raw PDB text - neither
-    PDBFixer nor OpenMM's PDB reader exposes either. DBREF's column layout
-    here is verified against gemmi's PDB parser; SEQADV's free-text
-    conflict field position is not independently verified against a column
-    boundary, so it's matched by substring search instead, which is robust
-    regardless of exact column uncertainty. Only handles single-line DBREF
-    records, not the DBREF1/DBREF2 continuation format used when the
-    database ID code is too long to fit.
-
-    Returns:
-        dbref_range: {chain_id: (min_seqBegin, max_seqEnd)} - the PDB-numbered
-            range DBREF states is part of the tracked biological sequence,
-            per chain. Multiple DBREF segments for one chain are merged to
-            their overall min/max.
-        artifact_residues: {(chain_id, seq_num)} - residues SEQADV flags as
-            a cloning artifact or expression tag.
-    """
-    dbref_range = {}
-    artifact_residues = set()
-
-    with open(pdb_path) as f:
-        for line in f:
-            record = line[:6]
-
-            if record == "DBREF ":
-                try:
-                    chain_id = line[11:13].strip()
-                    seq_begin = int(line[14:18].strip())
-                    seq_end = int(line[20:24].strip())
-                except (ValueError, IndexError):
-                    continue
-                if chain_id in dbref_range:
-                    lo, hi = dbref_range[chain_id]
-                    dbref_range[chain_id] = (min(lo, seq_begin), max(hi, seq_end))
-                else:
-                    dbref_range[chain_id] = (seq_begin, seq_end)
-
-            elif record == "SEQADV":
-                if any(term in line.upper() for term in ARTIFACT_SEQADV_TERMS):
-                    tokens = line.split()
-                    if len(tokens) >= 5:
-                        chain_id = tokens[3]
-                        try:
-                            seq_num = int(tokens[4])
-                        except ValueError:
-                            continue
-                        artifact_residues.add((chain_id, seq_num))
-
-    return dbref_range, artifact_residues
-
-
-def chain_numbering_is_sequential(fixer, chain):
-    """
-    True only if every internal gap between structurally consecutive
-    present residues in this chain has a PDB-number jump that exactly
-    matches PDBFixer's own missingResidues count at that position (0 where
-    there's no entry). missing_residue_positions() reconstructs a terminal
-    group's PDB numbers by stepping +1 (or -num_missing) from one flanking
-    residue - only valid if "each residue advances the PDB number by
-    exactly 1, and a missing residue also costs exactly 1" actually holds
-    throughout the chain. A numbering convention with built-in gaps
-    unrelated to unresolved density (e.g. trypsin's chymotrypsinogen-based
-    numbering, which skips 35-36, 68, 126, 205-208 with nothing missing
-    there) breaks that pattern, and this catches it directly by checking
-    the chain against itself - no DBREF/SEQRES comparison involved, since
-    DBREF's range is expected to differ from SEQRES's length whenever
-    there's a genuine artifact to filter (that's not a numbering problem).
-    Returns False (not "unknown") whenever it can't be verified, e.g. a
-    non-numeric id from an insertion code.
-    """
-    chain_residues = list(chain.residues())
-    for k in range(1, len(chain_residues)):
-        try:
-            before_id = int(chain_residues[k - 1].id)
-            after_id = int(chain_residues[k].id)
-        except ValueError:
-            return False
-        numeric_gap = after_id - before_id - 1
-        missing_count = len(fixer.missingResidues.get((chain.index, k), []))
-        if numeric_gap != missing_count:
-            return False
-    return True
-
-
-def missing_residue_positions(chain, index, num_missing):
-    """
-    Approximate the PDB residue numbers a PDBFixer missingResidues insertion
-    point covers, from the PDB ids of the residues already present
-    immediately before/after it. Assumes sequential integer numbering
-    across the gap - only valid when chain_numbering_is_sequential() has
-    confirmed it for this chain.
-    """
-    chain_residues = list(chain.residues())
-    before_id = None
-    after_id = None
-    if index > 0:
-        try:
-            before_id = int(chain_residues[index - 1].id)
-        except ValueError:
-            before_id = None
-    if index < len(chain_residues):
-        try:
-            after_id = int(chain_residues[index].id)
-        except ValueError:
-            after_id = None
-
-    if before_id is not None:
-        start = before_id + 1
-    elif after_id is not None:
-        start = after_id - num_missing
-    else:
-        return []
-
-    return list(range(start, start + num_missing))

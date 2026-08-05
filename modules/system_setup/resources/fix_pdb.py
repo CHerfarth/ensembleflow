@@ -11,6 +11,8 @@ from mdflow.filenames import PDBType
 
 logger = logging.getLogger(__name__)
 
+MAX_FILLABLE_GAP = 10
+
 
 def fix(system_dir, output_dir, config):
     """ """
@@ -74,89 +76,50 @@ def fix(system_dir, output_dir, config):
                 "does not mean this chain was actually checked.",
             )
 
-        # SEQRES (preserved since process_row.py stopped round-tripping the
-        # raw PDB) includes cloning artifacts/expression tags even though
-        # they're not real protein - exclude those from being modeled back
-        # in by addMissingAtoms(). Only terminal (open-ended) gaps are
-        # checked: a tag can only ever be a leading or trailing addition,
-        # never spliced into the middle of the real sequence, and
-        # PDBFixer gives no direct PDB numbering for an internal gap
-        # anyway - only flanking-residue-based reconstruction, which only
-        # applies cleanly when at least one side is a genuine chain end.
-        if fixer.missingResidues:
-            dbref_range, artifact_residues = utils.parse_dbref_seqadv(pdb_path)
-            if dbref_range or artifact_residues:
-                sequential_chains = {}
-                for key in list(fixer.missingResidues.keys()):
-                    chain_idx, index = key
-                    chain = list(fixer.topology.chains())[chain_idx]
-                    chain_residue_count = len(list(chain.residues()))
-                    if index != 0 and index != chain_residue_count:
-                        continue  # internal gap - leave PDBFixer's normal handling alone
+        # Termini are never filled in by addMissingAtoms() - a chain end
+        # that isn't SEQRES's actual first/last residue gets capped
+        # instead (see below), so there's never anything to model there.
+        # Internal gaps are filled only if short enough to guess a
+        # conformation for; long gaps are left unresolved rather than
+        # modeling in an arbitrary loop.
+        for key in list(fixer.missingResidues.keys()):
+            chain_idx, index = key
+            chain = list(fixer.topology.chains())[chain_idx]
+            chain_residue_count = len(list(chain.residues()))
+            residue_names = fixer.missingResidues[key]
 
-                    chain_id = chain.id
-                    if chain_idx not in sequential_chains:
-                        sequential_chains[chain_idx] = utils.chain_numbering_is_sequential(
-                            fixer, chain,
-                        )
-                    if not sequential_chains[chain_idx]:
-                        logger.info(
-                            f"  Chain {chain_id}: PDB numbering isn't a plain "
-                            "sequential count (e.g. a chymotrypsinogen-style "
-                            "convention); skipping artifact-filtering for its "
-                            "terminal missing-residue group rather than "
-                            "guessing residue numbers.",
-                        )
-                        continue
+            if index == 0 or index == chain_residue_count:
+                logger.info(
+                    f"  Chain {chain.id}: leaving terminal gap of "
+                    f"{len(residue_names)} residue(s) unfilled - terminal "
+                    "gaps are never modeled in, flagged for capping instead.",
+                )
+                del fixer.missingResidues[key]
+            elif len(residue_names) >= MAX_FILLABLE_GAP:
+                logger.warning(
+                    f"  Chain {chain.id}: internal gap at position {index} "
+                    f"is {len(residue_names)} residues long "
+                    f"(>= {MAX_FILLABLE_GAP}) - too long to model reliably, "
+                    "leaving unfilled rather than guessing a loop conformation.",
+                )
+                del fixer.missingResidues[key]
 
-                    residue_names = fixer.missingResidues[key]
-                    positions = utils.missing_residue_positions(
-                        chain, index, len(residue_names),
-                    )
-                    true_range = dbref_range.get(chain_id)
-
-                    flags = [
-                        (chain_id, pos) in artifact_residues
-                        or (
-                            true_range is not None
-                            and not (true_range[0] <= pos <= true_range[1])
-                        )
-                        for pos in positions
-                    ]
-                    if not any(flags):
-                        continue
-
-                    # Excluded positions are always a contiguous run at the
-                    # end of the group nearest the true chain boundary - a
-                    # SEQADV tag or a DBREF out-of-range stretch is never
-                    # spliced into the middle of the genuinely missing
-                    # portion. Trim just that run rather than the whole
-                    # group, since a leading/trailing gap can be a mix of
-                    # real missing residues and an appended tag together.
-                    if index == 0:
-                        keep_from = 0
-                        while keep_from < len(flags) and flags[keep_from]:
-                            keep_from += 1
-                        trimmed_names = residue_names[keep_from:]
-                        trimmed_positions = positions[keep_from:]
-                    else:
-                        keep_to = len(flags)
-                        while keep_to > 0 and flags[keep_to - 1]:
-                            keep_to -= 1
-                        trimmed_names = residue_names[:keep_to]
-                        trimmed_positions = positions[:keep_to]
-
-                    dropped_positions = [p for p, f in zip(positions, flags) if f]
-                    logger.info(
-                        f"  Trimming missing-residue group chain {chain_id}: "
-                        f"dropping positions {dropped_positions} (flagged as "
-                        "cloning artifact/expression tag or outside DBREF's "
-                        f"true range), keeping {trimmed_positions}",
-                    )
-                    if trimmed_names:
-                        fixer.missingResidues[key] = trimmed_names
-                    else:
-                        del fixer.missingResidues[key]
+        # Decided from the chain's current (pre-replaceNonstandardResidues)
+        # residue names against raw SEQRES entries, so both sides use the
+        # same vocabulary (e.g. a selenomethionine SEQRES entry "MSE"
+        # wouldn't yet have been renamed to "MET" in the topology).
+        # Converted to plain (chain_id, residue_id) pairs immediately,
+        # rather than held as residue objects: replaceNonstandardResidues()
+        # rebuilds fixer.topology into a new object when it has anything to
+        # replace, which would silently invalidate object-identity
+        # comparisons (e.g. `residue in fixer.missingTerminals`) later.
+        cap_n_residues, cap_c_residues = utils.chains_needing_caps(fixer)
+        cap_n_ids = {(chain_id, r.id) for chain_id, r in cap_n_residues}
+        cap_c_ids = {(chain_id, r.id) for chain_id, r in cap_c_residues}
+        if cap_n_ids or cap_c_ids:
+            logger.info(
+                f"  Termini flagged for capping: N={cap_n_ids} C={cap_c_ids}",
+            )
 
         logger.info("Finding and fixing nonstandard residues/atoms...")
         fixer.findNonstandardResidues()
@@ -184,18 +147,16 @@ def fix(system_dir, output_dir, config):
                     f"  PDBFixer missing terminal atoms: {res.name} {res.id} chain {res.chain.id}: {list(atoms)}",
                 )
 
-        # Decide which chain ends look like truncation artifacts (biskit-
-        # style heuristic) rather than real termini. This has to happen
-        # here, before addMissingAtoms(): PDBFixer's missingTerminals
-        # defaults to adding OXT to every chain-ending residue, which
-        # conflicts with an NME cap applied later - a residue can't be both.
-        cap_n, cap_c = utils.find_unresolved_termini(fixer.topology)
-
-        for chain_id, residue in cap_c:
-            if residue in fixer.missingTerminals:
+        # PDBFixer's missingTerminals defaults to adding OXT to every
+        # chain-ending residue, which conflicts with an NME cap applied
+        # later - a residue can't be both. Matched by (chain_id, residue_id)
+        # rather than object identity, since these residue objects come
+        # from the topology as rebuilt by replaceNonstandardResidues().
+        for residue in list(fixer.missingTerminals.keys()):
+            if (residue.chain.id, residue.id) in cap_c_ids:
                 logger.info(
-                    f"  Suppressing automatic OXT for chain {chain_id} residue "
-                    f"{residue.id}: flagged for NME capping instead",
+                    f"  Suppressing automatic OXT for chain {residue.chain.id} "
+                    f"residue {residue.id}: flagged for NME capping instead",
                 )
                 del fixer.missingTerminals[residue]
 
@@ -208,9 +169,9 @@ def fix(system_dir, output_dir, config):
         )
 
         termini_to_cap = [
-            (chain_id, int(residue.id), "N") for chain_id, residue in cap_n
+            (chain_id, int(residue_id), "N") for chain_id, residue_id in cap_n_ids
         ] + [
-            (chain_id, int(residue.id), "C") for chain_id, residue in cap_c
+            (chain_id, int(residue_id), "C") for chain_id, residue_id in cap_c_ids
         ]
         if termini_to_cap:
             logger.info(f"Flagged termini for capping downstream: {termini_to_cap}")
