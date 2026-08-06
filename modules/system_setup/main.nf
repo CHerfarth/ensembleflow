@@ -259,8 +259,8 @@ process clean {
         
         echo "============= Running pdb4amber ==================" >> cleaned/log.log
 
-        pdb4amber -i input/protonated.pdb -o reduced.pdb --reduce --dry >> cleaned/log.log
-        pdb4amber -i reduced.pdb -o cleaned/with_hydrogens.pdb --nohyd >> cleaned/log.log
+        pdb4amber -i input/protonated.pdb -o reduced.pdb --dry --nohyd >> cleaned/log.log
+        pdb4amber -i reduced.pdb -o cleaned/with_hydrogens.pdb --reduce >> cleaned/log.log
 
 
         """
