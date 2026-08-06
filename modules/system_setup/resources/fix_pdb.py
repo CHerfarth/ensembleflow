@@ -141,11 +141,6 @@ def fix(system_dir, output_dir, config):
                 )
         else:
             logger.info("  PDBFixer: no missing heavy atoms")
-        if fixer.missingTerminals:
-            for res, atoms in fixer.missingTerminals.items():
-                logger.info(
-                    f"  PDBFixer missing terminal atoms: {res.name} {res.id} chain {res.chain.id}: {list(atoms)}",
-                )
 
         # PDBFixer's missingTerminals defaults to adding OXT to every
         # chain-ending residue, which conflicts with an NME cap applied
