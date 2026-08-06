@@ -13,7 +13,7 @@ class PDBType(Enum):
     CAPPED = "02_capped"
     RELAXED = "03_post_fast_relax"
     PROPKA = "04_post_propka"
-    REDUCED = "05_reduced_noH"
+    REDUCED = "05_reduced"
     WITH_SOLVENT = "06_tleap_solvated"
     ENERGY_MINIMIZED = "07_energy_minimized"
     AFTER_NVT = "08_after_nvt"
