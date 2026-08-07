@@ -293,7 +293,7 @@ def equilibrate(system_dir, output_dir, config):
             positions=npt_positions,
             add_chain_info=True,
             system_dir_with_chain_info=system_dir,
-            pdb_with_chain_info_type=PDBType.AFTER_NVT,
+            pdb_with_chain_info_type=PDBType.ENERGY_MINIMIZED,
             prmtop_path=prmtop_path,
         )
 
