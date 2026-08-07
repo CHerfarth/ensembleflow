@@ -16,7 +16,7 @@ system_setup:
   ionic_strength: 0.15         # Molar
 
   # Energy minimization
-  minimization_steps: 1000   
+  minimization_steps: 1000
 
   # PyRosetta FastRelax
   run_fastrelax: false          # set false to skip FastRelax and carry the fixed PDB straight to protonation

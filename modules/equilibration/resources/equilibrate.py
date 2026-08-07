@@ -264,6 +264,10 @@ def equilibrate(system_dir, output_dir, config):
             pdb_type=PDBType.AFTER_NVT,
             topology=simulation.topology,
             positions=nvt_positions,
+            add_chain_info=True,
+            system_dir_with_chain_info=system_dir,
+            pdb_with_chain_info_type=PDBType.ENERGY_MINIMIZED,
+            prmtop_path=prmtop_path,
         )
 
         npt_with_restraints(
@@ -287,6 +291,10 @@ def equilibrate(system_dir, output_dir, config):
             pdb_type=PDBType.AFTER_NPT,
             topology=simulation.topology,
             positions=npt_positions,
+            add_chain_info=True,
+            system_dir_with_chain_info=system_dir,
+            pdb_with_chain_info_type=PDBType.AFTER_NVT,
+            prmtop_path=prmtop_path,
         )
 
         logger.info("Saving equilibrated system...")
