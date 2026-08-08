@@ -279,8 +279,22 @@ def cap_termini(system_dir, output_dir, config):
 
         pieces = []
         for seg in u.segments:
-            chain = u.select_atoms(f"segid {seg.segid}")
-            if seg.segid in caps_by_chain:
+            # A PDB chain letter isn't unique to one MDAnalysis Segment -
+            # MDAnalysis starts a new segment at each TER record, same as
+            # OpenMM does for Topology.Chain, so a solvent block deposited
+            # under the same one-letter ID as its adjacent polymer (e.g.
+            # 2OOB's waters numbered under chain "A"/"B", after those
+            # chains' own protein residues) is a *different* segment object
+            # that happens to share the same .segid string. Use each
+            # segment's own .atoms (not u.select_atoms(f"segid {segid}"),
+            # which searches the whole universe by string and would merge
+            # this segment back together with any other same-lettered one)
+            # and only treat it as a chain to cap if it's actually protein.
+            chain = seg.atoms
+            is_protein = any(
+                name.upper() in utils.STANDARD_AA for name in chain.residues.resnames
+            )
+            if is_protein and seg.segid in caps_by_chain:
                 flags = caps_by_chain[seg.segid]
                 logger.info(
                     f"  Capping chain {seg.segid}: "
