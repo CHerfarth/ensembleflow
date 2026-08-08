@@ -164,10 +164,17 @@ def cap_chain(chain, chain_id, cap_n, cap_c):
     working_chain = chain
     last_residue_atoms = chain.select_atoms(f"resid {last_resid}")
     if cap_c and "OXT" in last_residue_atoms.names:
-        # Shouldn't normally happen - fix_pdb.py suppresses PDBFixer's
-        # automatic OXT for any residue flagged for capping - but a
+        # fix_pdb.py only suppresses PDBFixer's automatic OXT-completion
+        # for a flagged residue - it can't remove an OXT that was already
+        # present in the deposited structure, since that atom was never
+        # "missing" and so was never in missingTerminals to begin with.
+        # That's the expected case here, not a rare one: crystallographers
+        # commonly model a complete carboxylate on whatever residue is
+        # last visible in the density, independent of whether it's the
+        # real biological terminus - exactly the kind of residue this
+        # pipeline flags for capping (e.g. a construct boundary). A
         # residue can't have both a full carboxylate and an NME cap, so
-        # drop it defensively if present.
+        # drop the OXT here.
         oxt_atom_index = last_residue_atoms[
             np.where(last_residue_atoms.names == "OXT")[0][0]
         ].index
