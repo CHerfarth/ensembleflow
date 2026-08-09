@@ -166,7 +166,6 @@ def fix(system_dir, output_dir, config):
                 )
                 del fixer.missingTerminals[residue]
 
-
         fixer.addMissingAtoms()
         utils.write_to_pdb_file(
             system_dir=output_dir,
@@ -174,6 +173,17 @@ def fix(system_dir, output_dir, config):
             topology=fixer.topology,
             positions=fixer.positions,
         )
+
+        #-5--- Write out the list of termini to cap for downstream processing ---
+        termini_to_cap = [
+            (chain_id, int(residue_id), "N") for chain_id, residue_id in cap_n_ids
+        ] + [
+            (chain_id, int(residue_id), "C") for chain_id, residue_id in cap_c_ids
+        ]
+        if termini_to_cap:
+            logger.info(f"Flagged termini for capping downstream: {termini_to_cap}")
+        system_data["termini_to_cap"] = termini_to_cap
+        utils.dump_system_data(output_dir, system_data)
 
     except Exception as e:
         name = utils.get_system_data(system_dir)["name"]

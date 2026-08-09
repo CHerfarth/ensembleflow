@@ -166,7 +166,30 @@ process fix_pdb {
         """
         mkdir -p fixed
 
-        python3 ${py_script} --system_dir input --output_dir fixed --mdconfig ${md_config} 
+        python3 ${py_script} --system_dir input --output_dir fixed --mdconfig ${md_config}
+        """
+}
+
+process cap_termini {
+    conda params.conda_env
+    container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
+                 workflow.containerEngine == 'docker' ? params.docker_container :
+                 null }"
+
+    label 'process_low'
+    input:
+        tuple val(name), path('input/*')
+        path py_script
+        path md_config
+
+    output:
+        tuple val(name), path("capped/*")
+
+    script:
+        """
+        mkdir -p capped
+
+        python3 ${py_script} --system_dir input --output_dir capped --mdconfig ${md_config}
         """
 }
 
@@ -257,10 +280,8 @@ process clean {
         mkdir -p cleaned
         cp -r input/* cleaned
         
-        echo "============= Running pdb4amber ==================" >> cleaned/log.log
-
-        pdb4amber -i input/3_post_propka.pdb -o reduced.pdb --reduce --dry >> cleaned/log.log
-        pdb4amber -i reduced.pdb -o cleaned/4_reduced_noH.pdb --nohyd >> cleaned/log.log
+        pdb4amber -i input/04_post_propka.pdb -o reduced.pdb --reduce --dry
+        pdb4amber -i reduced.pdb -o cleaned/05_reduced.pdb --nohyd
 
 
         """
@@ -292,10 +313,10 @@ process solvate {
         cp -L ${tleap_file_2} tleap_2.in
 
         python3 ${py_script} --system_dir input --output_dir temp --stage 1 --tleap_file tleap_1.in --mdconfig ${md_config} 
-        tleap -f tleap_1.in >> temp/log.log
+        tleap -f tleap_1.in
 
         python3 ${py_script} --system_dir temp --output_dir solvated --stage 2 --tleap_file tleap_2.in --mdconfig ${md_config} 
-        tleap -f tleap_2.in  >> solvated/log.log
+        tleap -f tleap_2.in 
         """
 }
 
@@ -360,13 +381,20 @@ workflow SYSTEM_SETUP {
             md_config
         )
 
+        script = file("${moduleDir}/resources/cap_termini.py")
+        cap_termini(
+            fix_pdb.out,
+            script,
+            md_config
+        )
+
         md_config_map = new org.yaml.snakeyaml.Yaml().load(file("${projectDir}/conf/md.yaml").text)
         run_fastrelax = md_config_map["system_setup"]["run_fastrelax"] as Boolean
 
         if (run_fastrelax) {
             script = file("${moduleDir}/resources/fastrelax.py")
             relax_pdb(
-                fix_pdb.out,
+                cap_termini.out,
                 script,
                 md_config
             )
@@ -374,7 +402,7 @@ workflow SYSTEM_SETUP {
         } else {
             script = file("${moduleDir}/resources/skip_relax.py")
             skip_relax(
-                fix_pdb.out,
+                cap_termini.out,
                 script,
                 md_config
             )
