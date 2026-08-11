@@ -18,7 +18,7 @@ import MDAnalysis as mda
 import numpy as np
 from mdflow import utils
 from mdflow.filenames import PDBType
-from work.bc.cbeb53aa780c9fa0d4de7211647363 import fix_pdb
+import hashlib
 
 warnings.filterwarnings("ignore")
 
@@ -46,7 +46,7 @@ def create_universe(n_atoms, name, resname, positions, resids, segid):
 
 
 def get_nme_pos(end_residue):
-    """Places NME's N (aligned with any OXT, or extrapolated from O/CA/C) and CH3."""
+    """Places NME's N (aligned with any OXT, or extrapolated from O/CA/C) and C."""
     if "OXT" in end_residue.names:
         index = np.where(end_residue.names == "OXT")[0][0]
         N_position = end_residue.positions[index]
@@ -92,10 +92,18 @@ def get_ace_pos(end_residue):
     # arbitrary unit vector: creates an arbitrary orientation for the ACE
     # residue's O/methyl plane. The orientation doesn't matter chemically -
     # it gets relaxed/minimized downstream - only the carbonyl position
-    # (C1) and bond lengths matter at this stage.
-    orientation = np.array(
-        [2 * np.random.rand() - 1, 2 * np.random.rand() - 1, 2 * np.random.rand() - 1],
-    )
+    
+    # (C1) and bond lengths matter at this stage. Seeded from the residue's
+    # own chain/resid (not left to global RNG state) so the same input
+    # always produces byte-identical output - otherwise every re-run of
+    # this step (including ones forced by an unrelated upstream cache
+    # invalidation) silently perturbs the capped geometry, which then
+    # cascades into a changed content hash for every downstream Nextflow
+    # task even when nothing meaningful changed.
+    seed_key = f"{end_residue.chainIDs[0]}_{end_residue.resids[0]}"
+    seed = int(hashlib.sha256(seed_key.encode()).hexdigest(), 16) % (2**32)
+    rng = np.random.default_rng(seed)
+    orientation = rng.uniform(-1, 1, size=3)
     nx, ny, nz = orientation / np.sqrt(sum(orientation**2))
 
     # The carbon and oxygen are placed on the vertices of an equilateral
@@ -137,7 +145,7 @@ def build_ace_universe(end_residue, resid, segid):
 
 def build_nme_universe(end_residue, resid, segid):
     positions = np.array(get_nme_pos(end_residue))
-    names = ["N", "CH3"]
+    names = ["N", "C"]
     return create_universe(
         n_atoms=2, name=names, resname=2 * ["NME"],
         positions=positions, resids=resid * np.ones(2), segid=segid,
