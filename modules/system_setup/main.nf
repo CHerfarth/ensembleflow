@@ -310,11 +310,13 @@ process solvate {
         cp -L ${tleap_file_1} tleap_1.in
         cp -L ${tleap_file_2} tleap_2.in
 
-        python3 ${py_script} --system_dir input --output_dir temp --stage 1 --tleap_file tleap_1.in --mdconfig ${md_config} 
-        tleap -f tleap_1.in
+        python3 ${py_script} --system_dir input --output_dir temp --stage 1 --tleap_file tleap_1.in --mdconfig ${md_config}
+        echo "============= Running tleap (stage 1) ==================" >> temp/log.log
+        tleap -f tleap_1.in >> temp/log.log 2>&1
 
-        python3 ${py_script} --system_dir temp --output_dir solvated --stage 2 --tleap_file tleap_2.in --mdconfig ${md_config} 
-        tleap -f tleap_2.in 
+        python3 ${py_script} --system_dir temp --output_dir solvated --stage 2 --tleap_file tleap_2.in --mdconfig ${md_config}
+        echo "============= Running tleap (stage 2) ==================" >> solvated/log.log
+        tleap -f tleap_2.in >> solvated/log.log 2>&1
         """
 }
 
