@@ -166,7 +166,7 @@ process fix_pdb {
         """
         mkdir -p fixed
 
-        python3 ${py_script} --system_dir input --output_dir fixed --mdconfig ${md_config}
+        python3 ${py_script} --system_dir input --output_dir fixed --mdconfig ${md_config} 
         """
 }
 

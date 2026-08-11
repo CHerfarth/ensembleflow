@@ -55,7 +55,12 @@ def minimize_energy(system_dir, output_dir, config):
             pdb_type=PDBType.ENERGY_MINIMIZED,
             topology=simulation.topology,
             positions=positions,
+            add_chain_info=True,
+            system_dir_with_chain_info=system_dir,
+            pdb_with_chain_info_type=PDBType.REDUCED,
+            prmtop_path=prmtop_path,
         )
+
         utils.log_coordinate_stats(positions, "post-minimization", logger)
         checkpoint_filepath = utils.get_checkpoint_filepath(
             output_dir,

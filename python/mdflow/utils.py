@@ -7,6 +7,7 @@ import shutil
 import numpy as np
 import openmm
 import pandas as pd
+import parmed as pmd
 import yaml
 from mdflow.filenames import (
     INPCRD,
@@ -259,14 +260,42 @@ def get_trajectory_stats_filepath(system_dir):
     return os.path.join(system_dir, TRAJECTORY_STATS)
 
 
-def write_to_pdb_file(system_dir, pdb_type: PDBType, topology, positions):
+def write_to_pdb_file(
+    system_dir,
+    pdb_type: PDBType,
+    topology,
+    positions,
+    add_chain_info=False,
+    system_dir_with_chain_info=None,
+    pdb_with_chain_info_type: PDBType | None = None,
+    prmtop_path=None,
+):
+    if add_chain_info:
+        assert system_dir_with_chain_info is not None
+        assert pdb_with_chain_info_type is not None
+        assert prmtop_path is not None
+
     path = os.path.join(system_dir, pdb_type.filename())
     with open(path, "w") as f:
-        # keepIds=True - PDBFile.writeFile defaults to renaming chains
-        # purely by position (chr('A' + index)), discarding the topology's
-        # actual chain.id whenever a chain has been removed or reordered
-        # upstream (e.g. fix_pdb's chain filtering).
         PDBFile.writeFile(topology, positions, f, keepIds=True)
+
+    if add_chain_info:
+        pdb_with_chain_info_path = os.path.join(
+            system_dir_with_chain_info, pdb_with_chain_info_type.filename(),
+        )
+        add_chain_info_to_pdb(
+            prmtop_path=prmtop_path,
+            target_pdb_path=path,
+            pdb_with_chain_info_path=pdb_with_chain_info_path,
+        )
+
+
+def add_chain_info_to_pdb(prmtop_path, target_pdb_path, pdb_with_chain_info_path):
+    parm_sys = pmd.load_file(prmtop_path, xyz=target_pdb_path)
+    action = pmd.tools.addPDB(parm_sys, pdb_with_chain_info_path)
+    action.execute()
+    parm_sys.save(target_pdb_path, overwrite=True)
+
 
 def get_from_pdbfile(system_dir, pdb_type: PDBType) -> PDBFile:
     path = os.path.join(system_dir, pdb_type.filename())
