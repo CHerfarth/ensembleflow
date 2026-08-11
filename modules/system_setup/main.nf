@@ -280,8 +280,7 @@ process clean {
         mkdir -p cleaned
         cp -r input/* cleaned
         
-        pdb4amber -i input/04_post_propka.pdb -o reduced.pdb --reduce --dry
-        pdb4amber -i reduced.pdb -o cleaned/05_reduced.pdb --nohyd
+        pdb4amber -i input/04_post_propka.pdb -o cleaned/05_reduced.pdb --reduce 
 
 
         """
