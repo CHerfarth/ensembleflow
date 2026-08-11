@@ -46,7 +46,7 @@ def create_universe(n_atoms, name, resname, positions, resids, segid):
 
 
 def get_nme_pos(end_residue):
-    """Places NME's N (aligned with any OXT, or extrapolated from O/CA/C) and CH3."""
+    """Places NME's N (aligned with any OXT, or extrapolated from O/CA/C) and C (its methyl carbon)."""
     if "OXT" in end_residue.names:
         index = np.where(end_residue.names == "OXT")[0][0]
         N_position = end_residue.positions[index]
@@ -144,7 +144,12 @@ def build_ace_universe(end_residue, resid, segid):
 
 def build_nme_universe(end_residue, resid, segid):
     positions = np.array(get_nme_pos(end_residue))
-    names = ["N", "CH3"]
+    # AMBER's ff14SB NME template names this atom "C" (bonded to H1/H2/H3),
+    # not "CH3" - confirmed against protein.ff14SB.xml generated straight
+    # from AmberTools 24.8 (the version pinned in envs/env.yml). ACE's own
+    # methyl carbon really is "CH3" (bonded to the *other* "C", the
+    # carbonyl carbon) - the two residues don't share a naming convention.
+    names = ["N", "C"]
     return create_universe(
         n_atoms=2, name=names, resname=2 * ["NME"],
         positions=positions, resids=resid * np.ones(2), segid=segid,
