@@ -280,10 +280,8 @@ process clean {
         mkdir -p cleaned
         cp -r input/* cleaned
 
-        pdb4amber -i input/04_post_propka.pdb -o reduced.pdb --reduce
-        pdb4amber -i reduced.pdb -o cleaned/05_reduced.pdb
-
-
+        echo "============= Running pdb4amber ==================" >> cleaned/log.log
+        pdb4amber -i input/04_post_propka.pdb -o cleaned/05_reduced.pdb --reduce >> cleaned/log.log 2>&1
         """
 }
 
