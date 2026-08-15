@@ -10,9 +10,9 @@ shared:
 
 system_setup:
   forcefield: "leaprc.protein.ff19SB"
-  water_forcefield: "leaprc.water.opc"
-  solvent_box: "OPCBOX"
-  solvation_padding: 15.0      # Angstroms 
+  water_forcefield: "leaprc.water.tip3p"
+  solvent_box: "TIP3PBOX"
+  solvation_padding: 20.0      # Angstroms 
   ionic_strength: 0.15         # Molar
 
   # Energy minimization

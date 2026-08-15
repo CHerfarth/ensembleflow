@@ -7,6 +7,7 @@ import shutil
 import numpy as np
 import openmm
 import pandas as pd
+import parmed as pmd
 import yaml
 from mdflow.filenames import (
     INPCRD,
@@ -21,6 +22,8 @@ from mdflow.filenames import (
 from openmm import XmlSerializer
 from openmm.app import ForceField, PDBFile, Simulation
 from openmm.app.amberprmtopfile import AmberPrmtopFile
+
+logger = logging.getLogger(__name__)
 
 
 def load_md_config(config_path):
@@ -85,10 +88,6 @@ def simulation_startup(
     Returns:
         tuple: (simulation, system, integrator)
     """
-    # AMBER stores box info in the inpcrd, not the prmtop - without passing
-    # it through explicitly the topology ends up with no periodic box
-    # vectors, and createSystem(nonbondedMethod=PME, ...) needs them to set
-    # the system's default box.
     prmtop = AmberPrmtopFile(prmtop_path, periodicBoxVectors=box_vectors)
 
     topology = prmtop.topology
@@ -103,7 +102,16 @@ def simulation_startup(
         friction / openmm.unit.picosecond,
         timestep * openmm.unit.picoseconds,
     )
-    simulation = Simulation(topology, system, integrator)
+
+    try:
+        platform = openmm.Platform.getPlatformByName("CUDA")
+        simulation = Simulation(topology, system, integrator, platform)
+    except Exception as e:
+        logger.warning(
+            f"CUDA platform unavailable ({e}); falling back to auto-selected platform",
+        )
+        simulation = Simulation(topology, system, integrator)
+
     simulation.context.setPositions(positions)
     return simulation, system, integrator
 
@@ -125,7 +133,8 @@ def copy_system_files(input_dir, output_dir):
         src_path = os.path.join(input_dir, entry)
         dest_path = os.path.join(output_dir, entry)
         if os.path.isdir(src_path):
-            continue 
+            continue
+            continue
         assert os.path.isfile(src_path)
         shutil.copy2(src_path, dest_path)
 
@@ -209,10 +218,10 @@ def inpcrd_present(system_dir):
     stats_file = os.path.join(system_dir, INPCRD)
     return os.path.isfile(stats_file)
 
-
 def prmtop_present(system_dir):
     stats_file = os.path.join(system_dir, PRMTOP)
     return os.path.isfile(stats_file)
+
 
 
 def load_trajectory_stats(system_dir):
@@ -248,10 +257,42 @@ def get_trajectory_stats_filepath(system_dir):
     return os.path.join(system_dir, TRAJECTORY_STATS)
 
 
-def write_to_pdb_file(system_dir, pdb_type: PDBType, topology, positions):
+def write_to_pdb_file(
+    system_dir,
+    pdb_type: PDBType,
+    topology,
+    positions,
+    add_chain_info=False,
+    system_dir_with_chain_info=None,
+    pdb_with_chain_info_type: PDBType | None = None,
+    prmtop_path=None,
+):
+    if add_chain_info:
+        assert system_dir_with_chain_info is not None
+        assert pdb_with_chain_info_type is not None
+        assert prmtop_path is not None
+
     path = os.path.join(system_dir, pdb_type.filename())
     with open(path, "w") as f:
-        PDBFile.writeFile(topology, positions, f)
+        PDBFile.writeFile(topology, positions, f, keepIds=True)
+
+    if add_chain_info:
+        pdb_with_chain_info_path = os.path.join(
+            system_dir_with_chain_info,
+            pdb_with_chain_info_type.filename(),
+        )
+        add_chain_info_to_pdb(
+            prmtop_path=prmtop_path,
+            target_pdb_path=path,
+            pdb_with_chain_info_path=pdb_with_chain_info_path,
+        )
+
+
+def add_chain_info_to_pdb(prmtop_path, target_pdb_path, pdb_with_chain_info_path):
+    parm_sys = pmd.load_file(prmtop_path, xyz=target_pdb_path)
+    action = pmd.tools.addPDB(parm_sys, pdb_with_chain_info_path)
+    action.execute()
+    parm_sys.save(target_pdb_path, overwrite=True)
 
 
 def get_from_pdbfile(system_dir, pdb_type: PDBType) -> PDBFile:
@@ -284,15 +325,13 @@ def move_log_file(origin_dir, target_dir):
             content = file_in.read()
             file_out.write(content)
 
+
 def copy_prmtop_file(origin_dir, target_dir):
     if not os.path.isdir(origin_dir):
         raise FileNotFoundError(f"Origin directory not found: {origin_dir}")
     os.makedirs(target_dir, exist_ok=True)
     if prmtop_present(origin_dir):
         shutil.copy2(get_prmtop_filepath(origin_dir), get_prmtop_filepath(target_dir))
-
-
-print("File copied successfully!")
 
 
 def parse_chain_field(value, field_name):
@@ -319,3 +358,92 @@ def parse_chain_field(value, field_name):
             return [str(x).strip() for x in parsed if str(x).strip()]
         return [str(parsed).strip()] if str(parsed).strip() else []
     return [s]
+
+
+STANDARD_AA = {
+    "ALA",
+    "ARG",
+    "ASN",
+    "ASP",
+    "ASH",
+    "CYS",
+    "CYM",
+    "CYX",
+    "GLN",
+    "GLU",
+    "GLH",
+    "GLY",
+    "HIS",
+    "HID",
+    "HIE",
+    "HIP",
+    "ILE",
+    "LEU",
+    "LYS",
+    "LYN",
+    "MET",
+    "PHE",
+    "PRO",
+    "SER",
+    "THR",
+    "TRP",
+    "TYR",
+    "VAL",
+}
+
+
+def chains_needing_caps(fixer):
+    cap_n, cap_c = [], []
+
+    for chain in fixer.topology.chains():
+        residues = list(chain.residues())
+        if not residues:
+            continue
+        if not any(r.name.upper() in STANDARD_AA for r in residues):
+            continue
+        sequence = next(
+            (s for s in fixer.sequences if s.chainId == chain.id),
+            None,
+        )
+        if sequence is None or not sequence.residues:
+            continue
+
+        first = residues[0]
+        if first.name.upper() != sequence.residues[0].upper():
+            cap_n.append((chain.id, first))
+
+        last = residues[-1]
+        if last.name.upper() != sequence.residues[-1].upper():
+            cap_c.append((chain.id, last))
+
+    return cap_n, cap_c
+
+
+def chain_seqres_span(chain):
+    residues = list(chain.residues())
+    ids = [int(r.id) for r in residues]
+    for i, res in enumerate(residues):
+        if res.insertionCode not in ("", " "):
+            for j in range(i, len(residues)):
+                ids[j] += 1
+    return max(ids) - min(ids) + 1
+
+
+def unalignable_seqres_chains(fixer):
+    flagged = []
+    for chain in fixer.topology.chains():
+        residues = list(chain.residues())
+        if not residues:
+            continue
+        if not any(r.name.upper() in STANDARD_AA for r in residues):
+            continue
+        sequence = next(
+            (s for s in fixer.sequences if s.chainId == chain.id),
+            None,
+        )
+        if sequence is None:
+            continue
+        span = chain_seqres_span(chain)
+        if span > len(sequence.residues):
+            flagged.append((chain.id, span, len(sequence.residues)))
+    return flagged

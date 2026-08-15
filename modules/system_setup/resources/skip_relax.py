@@ -13,18 +13,19 @@ logger = logging.getLogger(__name__)
 
 
 def skip_relax(system_dir, output_dir, config):
-    """Passthrough used when FastRelax is disabled: carries the fixed PDB
+    """Passthrough used when FastRelax is disabled: carries the capped PDB
     forward unchanged as the RELAXED PDB, so downstream steps (PROPKA
     protonation) don't need to know whether FastRelax ran."""
     file_handler = utils.add_system_specific_logger(
-        logger=logger, system_dir=output_dir,
+        logger=logger,
+        system_dir=output_dir,
     )
 
     try:
-        logger.info("FastRelax disabled, carrying fixed PDB forward unchanged...")
-        fixed_pdb_path = utils.get_pdb_filepath(system_dir, PDBType.FIXED)
+        logger.info("FastRelax disabled, carrying capped PDB forward unchanged...")
+        capped_pdb_path = utils.get_pdb_filepath(system_dir, PDBType.CAPPED)
         relaxed_pdb_path = utils.get_pdb_filepath(output_dir, PDBType.RELAXED)
-        shutil.copy2(fixed_pdb_path, relaxed_pdb_path)
+        shutil.copy2(capped_pdb_path, relaxed_pdb_path)
 
     except Exception as e:
         name = utils.get_system_data(system_dir)["name"]
@@ -69,7 +70,7 @@ def main():
 
     if not utils.system_data_present(args.system_dir) or not utils.pdb_present(
         args.system_dir,
-        pdb_type=PDBType.FIXED,
+        pdb_type=PDBType.CAPPED,
     ):
         logger.warning("Skipping, since missing required files!")
         return
