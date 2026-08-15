@@ -3,10 +3,17 @@ import argparse
 import csv
 import logging
 import os
+<<<<<<< HEAD
 import shutil
 import sys
 import traceback
 
+=======
+import sys
+import traceback
+
+import pdbfixer
+>>>>>>> main
 from mdflow import utils
 from mdflow.filenames import PDBType
 
@@ -32,8 +39,18 @@ def process_pdb_row(row, output_dir, config):
         logger.info(f"Input PDB: {pdb_path}")
         logger.info(f"Output Directory: {output_dir}")
 
+<<<<<<< HEAD
         original_pdb_path = utils.get_pdb_filepath(output_dir, PDBType.ORIGINAL)
         shutil.copy2(pdb_path, original_pdb_path)
+=======
+        fixer = pdbfixer.PDBFixer(filename=pdb_path)
+        utils.write_to_pdb_file(
+            system_dir=output_dir,
+            pdb_type=PDBType.ORIGINAL,
+            topology=fixer.topology,
+            positions=fixer.positions,
+        )
+>>>>>>> main
 
         system_data = {}
         for key in row:

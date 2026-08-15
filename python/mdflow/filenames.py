@@ -8,6 +8,7 @@ INPCRD = "system.inpcrd"
 
 
 class PDBType(Enum):
+<<<<<<< HEAD
     ORIGINAL = "00_original"
     FIXED = "01_post_pdb_fixer"
     CAPPED = "02_capped"
@@ -19,6 +20,18 @@ class PDBType(Enum):
     AFTER_NVT = "08_after_nvt"
     AFTER_NPT = "09_after_npt"
     DRY_PROD = "10_dry_prod"
+=======
+    ORIGINAL = "original"
+    FIXED = "after_pdb_fixer"
+    RELAXED = "after_fast_relax"
+    PROTONATED = "protonated"
+    WITH_HYDROGENS = "with_hydrogens"
+    WITH_SOLVENT = "with_solvent"
+    ENERGY_MINIMIZED = "energy_minimized"
+    AFTER_NVT = "after_nvt"
+    AFTER_NPT = "after_npt"
+    DRY_PROD = "dry_prod"
+>>>>>>> main
 
     def filename(self):
         return self.value + ".pdb"

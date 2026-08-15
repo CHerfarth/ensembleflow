@@ -42,6 +42,9 @@ def production(system_dir, output_dir, config):
             system_dir,
             CheckpointType.AFTER_EQUILIBRATION,
         )
+        # positions/box vectors above are just placeholders to satisfy
+        # createSystem(nonbondedMethod=PME, ...) - loadCheckpoint overwrites
+        # positions, velocities, and box vectors with the real state.
         simulation.loadCheckpoint(checkpoint_filepath)
         logger.info(f"Loaded checkpoint from {checkpoint_filepath}")
 

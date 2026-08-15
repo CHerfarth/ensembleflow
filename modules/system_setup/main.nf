@@ -370,6 +370,8 @@ workflow SYSTEM_SETUP {
 
         script = file("${moduleDir}/resources/process_row.py")
         process_row(
+        script = file("${moduleDir}/resources/process_row.py")
+        process_row(
             csv_with_id.join(stage_pdb_files(pdb_tuples)),
             script,
             md_config
@@ -439,7 +441,9 @@ workflow SYSTEM_SETUP {
             script,
             md_config
         )
+        )
 
     emit:
+        minimize_energy.out
         minimize_energy.out
 }

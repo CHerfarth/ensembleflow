@@ -235,6 +235,9 @@ def equilibrate(system_dir, output_dir, config):
             system_dir,
             CheckpointType.AFTER_ENERGY_MINIMIZATION,
         )
+        # positions/box vectors above are just placeholders to satisfy
+        # createSystem(nonbondedMethod=PME, ...) - loadCheckpoint overwrites
+        # positions, velocities, and box vectors with the real state.
         simulation.loadCheckpoint(checkpoint_path)
         logger.info(f"Loaded minimization checkpoint from {checkpoint_path}")
         logger.info(

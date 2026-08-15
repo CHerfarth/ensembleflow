@@ -11,7 +11,9 @@ import parmed as pmd
 import yaml
 from mdflow.filenames import (
     INPCRD,
+    INPCRD,
     LOG,
+    PRMTOP,
     PRMTOP,
     SYSTEM_DATA,
     TRAJECTORY_STATS,
@@ -76,11 +78,13 @@ def get_forcefield(forcefield_files=None):
 
 def simulation_startup(
     prmtop_path,
+    prmtop_path,
     positions,
     temperature=298.15,
     friction=1.0,
     timestep=0.002,
     nonbonded_cutoff=1.0,
+    box_vectors=None,
     box_vectors=None,
 ):
     """
@@ -131,6 +135,7 @@ def copy_system_files(input_dir, output_dir):
         src_path = os.path.join(input_dir, entry)
         dest_path = os.path.join(output_dir, entry)
         if os.path.isdir(src_path):
+            continue 
             continue 
         assert os.path.isfile(src_path)
         shutil.copy2(src_path, dest_path)
@@ -221,6 +226,16 @@ def prmtop_present(system_dir):
     return os.path.isfile(stats_file)
 
 
+def inpcrd_present(system_dir):
+    stats_file = os.path.join(system_dir, INPCRD)
+    return os.path.isfile(stats_file)
+
+
+def prmtop_present(system_dir):
+    stats_file = os.path.join(system_dir, PRMTOP)
+    return os.path.isfile(stats_file)
+
+
 def load_trajectory_stats(system_dir):
     stats_file = os.path.join(system_dir, TRAJECTORY_STATS)
     return pd.read_csv(stats_file)
@@ -228,6 +243,18 @@ def load_trajectory_stats(system_dir):
 
 def get_pdb_filepath(system_dir, pdb_type: PDBType):
     return os.path.join(system_dir, pdb_type.filename())
+
+
+def get_log_filepath(system_dir):
+    return os.path.join(system_dir, LOG)
+
+
+def get_prmtop_filepath(system_dir):
+    return os.path.join(system_dir, PRMTOP)
+
+
+def get_inpcrd_filepath(system_dir):
+    return os.path.join(system_dir, INPCRD)
 
 
 def get_log_filepath(system_dir):

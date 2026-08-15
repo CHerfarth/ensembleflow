@@ -27,8 +27,12 @@ system_setup:
   # PROPKA protonation state assignment
   protonation_pH: 7.4
 
+
+  # PROPKA protonation state assignment
+  protonation_pH: 7.4
+
   # Number of trajectories for each systems
-  trajs_per_systems: 5
+  trajs_per_systems: 2
 
 equilibration:
   # NVT equilibration
@@ -53,8 +57,8 @@ equilibration:
   reporter_frequency: 500      # steps
 
 production:
-  production_time: 20000        # picoseconds 
-  trajectory_write_frequency: 20  # picoseconds -> 1000 frames in total 
+  production_time: 10000        # picoseconds 
+  trajectory_write_frequency: 10  # picoseconds -> 1000 frames in total 
 
 analysis:
   interface_cutoff: 5.0        # Angstroms (for interface residue selection)

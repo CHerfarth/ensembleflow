@@ -29,17 +29,17 @@ workflow {
         analyzed = ANALYSE(produced)
 
      publish:
-        replicated = replicated 
+        system_setup = system_setup 
         equilibrated = equilibrated
         produced = produced
         analyzed = analyzed
  }
 
 output {
-    replicated {
+    system_setup {
         mode params.publish_dir_mode
-        path { meta, size, files ->
-            files >> "${meta.name}/traj_${meta.traj_index}/" }
+        path { id, files ->
+            files >> "${id}/" }
     }
     equilibrated {
         mode params.publish_dir_mode
