@@ -278,10 +278,12 @@ process clean {
     script:
         """
         mkdir -p cleaned
+        mkdir -p temp
         cp -r input/* cleaned
 
         echo "============= Running pdb4amber ==================" >> cleaned/log.log
-        pdb4amber -i input/04_post_propka.pdb -o cleaned/05_reduced.pdb --reduce >> cleaned/log.log 2>&1
+        pdb4amber -i input/04_post_propka.pdb -o temp/temp.pdb --dry --nohyd -- >> cleaned/log.log 2>&1
+        pdb4amber -i temp/temp.pdb -o cleaned/05_reduced.pdb --reduce -- >> cleaned/log.log 2>&1
         """
 }
 
@@ -370,8 +372,6 @@ workflow SYSTEM_SETUP {
 
         script = file("${moduleDir}/resources/process_row.py")
         process_row(
-        script = file("${moduleDir}/resources/process_row.py")
-        process_row(
             csv_with_id.join(stage_pdb_files(pdb_tuples)),
             script,
             md_config
@@ -441,9 +441,7 @@ workflow SYSTEM_SETUP {
             script,
             md_config
         )
-        )
 
     emit:
-        minimize_energy.out
         minimize_energy.out
 }

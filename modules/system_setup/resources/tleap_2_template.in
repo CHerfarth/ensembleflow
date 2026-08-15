@@ -3,11 +3,7 @@ source WATER_MODEL
 
 system = loadpdb PDB_IN
 
-<<<<<<< HEAD
 set default PBRadii mbondi
-=======
-set default PBRadii mbondi3
->>>>>>> main
 
 solvatebox system SOLVENT_BOX PADDING
 addions system Na+ 0
