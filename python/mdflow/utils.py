@@ -88,10 +88,6 @@ def simulation_startup(
     Returns:
         tuple: (simulation, system, integrator)
     """
-    # AMBER stores box info in the inpcrd, not the prmtop - without passing
-    # it through explicitly the topology ends up with no periodic box
-    # vectors, and createSystem(nonbondedMethod=PME, ...) needs them to set
-    # the system's default box.
     prmtop = AmberPrmtopFile(prmtop_path, periodicBoxVectors=box_vectors)
 
     topology = prmtop.topology
@@ -107,9 +103,6 @@ def simulation_startup(
         timestep * openmm.unit.picoseconds,
     )
 
-    # OpenMM's implicit "pick the fastest platform" selection gives no
-    # visibility into why it might skip CUDA - request it explicitly and
-    # log the real reason on failure instead of silently landing on CPU.
     try:
         platform = openmm.Platform.getPlatformByName("CUDA")
         simulation = Simulation(topology, system, integrator, platform)
@@ -278,13 +271,6 @@ def write_to_pdb_file(
 
     path = os.path.join(system_dir, pdb_type.filename())
     with open(path, "w") as f:
-        # keepIds=True - PDBFile.writeFile defaults to renaming chains
-        # purely by position (chr('A' + index)), discarding the topology's
-        # actual chain.id whenever a chain has been removed or reordered
-        # upstream (e.g. fix_pdb's chain filtering). Independent of
-        # add_chain_info below - AmberPrmtopFile topologies have no real
-        # chain concept to lose, but every other (non-AMBER) write still
-        # depends on this.
         PDBFile.writeFile(topology, positions, f, keepIds=True)
 
     if add_chain_info:
@@ -299,16 +285,6 @@ def write_to_pdb_file(
 
 
 def add_chain_info_to_pdb(prmtop_path, target_pdb_path, pdb_with_chain_info_path):
-    """
-    AmberPrmtopFile topologies (used for every write after solvate/tleap)
-    have no chain concept, so their PDB output loses chain letters
-    entirely. Recovers them from an earlier, chain-correct PDB that has
-    the exact same atom count/order - pmd.tools.addPDB matches atoms
-    positionally, not by residue/atom ID, so pdb_with_chain_info_path
-    must be a post-solvation file (PDBType.WITH_SOLVENT), not the
-    pre-solvation PDBType.REDUCED - the latter is missing the water/ion
-    atoms the prmtop includes and would fail to line up.
-    """
     parm_sys = pmd.load_file(prmtop_path, xyz=target_pdb_path)
     action = pmd.tools.addPDB(parm_sys, pdb_with_chain_info_path)
     action.execute()
@@ -353,8 +329,6 @@ def copy_prmtop_file(origin_dir, target_dir):
         shutil.copy2(get_prmtop_filepath(origin_dir), get_prmtop_filepath(target_dir))
 
 
-print("File copied successfully!")
-
 
 def parse_chain_field(value, field_name):
     """
@@ -390,28 +364,6 @@ STANDARD_AA = {
 
 
 def chains_needing_caps(fixer):
-    """
-    Compares each chain's actual first/last present residue directly
-    against SEQRES's first/last entry. A mismatch means something is
-    missing at that end (whether an artifact, a disordered stretch, or
-    anything else) - since terminal gaps are never filled back in (see
-    fix_pdb.py), that end is flagged for capping instead. A match means
-    nothing is missing there: it's a genuine terminus.
-
-    Deliberately doesn't go through fixer.missingResidues/chainOffset -
-    PDBFixer's own SEQRES alignment can fail to populate missingResidues
-    for a chain at all (see unalignable_seqres_chains), which would make
-    "no entry for this chain" indistinguishable from "checked, nothing
-    missing". Comparing the raw first/last residue names directly doesn't
-    depend on that alignment succeeding.
-
-    Only polymer chains are considered (skips chains with no standard
-    amino acid, e.g. a solvent block sharing a polymer's chain letter -
-    see unalignable_seqres_chains for why that matters).
-
-    Returns (cap_n, cap_c), each a list of (chain_id, residue) tuples for
-    the chain's actual first/last present residue.
-    """
     cap_n, cap_c = [], []
 
     for chain in fixer.topology.chains():
@@ -438,16 +390,6 @@ def chains_needing_caps(fixer):
 
 
 def chain_seqres_span(chain):
-    """
-    Replicates the residue-number span PDBFixer's findMissingResidues()
-    computes internally (its "chainWithGaps" array) before trying to align
-    SEQRES against it: max(id) - min(id) + 1 over the chain's residues,
-    with insertion codes "unfolded" the same way PDBFixer's own algorithm
-    does - each insertion-coded residue shifts every residue from that
-    point on up by one, since PDBFixer's OpenMM-parsed residue.id is just
-    the bare number (insertion code stored separately), so two residues
-    like "184" and "184A" would otherwise collide on the same id.
-    """
     residues = list(chain.residues())
     ids = [int(r.id) for r in residues]
     for i, res in enumerate(residues):
@@ -458,32 +400,6 @@ def chain_seqres_span(chain):
 
 
 def unalignable_seqres_chains(fixer):
-    """
-    Flags chains where PDBFixer's findMissingResidues() cannot possibly
-    align SEQRES to the structure, because the chain's PDB-numbering span
-    (see chain_seqres_span) is longer than SEQRES itself - the length
-    PDBFixer slides SEQRES across would be negative, so its alignment loop
-    body never executes and the chain is silently dropped from
-    self.missingResidues entirely, indistinguishable from a chain that was
-    checked and genuinely has nothing missing. This only catches the
-    length-mismatch failure mode (e.g. a numbering convention with
-    built-in gaps, like trypsin's chymotrypsinogen-based numbering, or
-    enough insertion codes to widen the span past SEQRES); a chain whose
-    span fits but whose content doesn't actually match SEQRES at any
-    offset would fail alignment too and isn't caught by this check.
-
-    Only polymer chains (containing at least one standard amino acid) are
-    considered. A PDB chain letter isn't unique to one Topology Chain
-    object - OpenMM starts a new Chain after each TER record, so a
-    solvent block deposited under the same one-letter ID as its adjacent
-    polymer (e.g. waters numbered under chain "I" after protein chain
-    "I") is a second, separate chain object with a matching .id. Without
-    this filter, that solvent chain's own (unrelated, often huge) residue
-    numbering span would be compared against the polymer's SEQRES length
-    and could be flagged in the polymer chain's place.
-
-    Returns a list of (chain_id, span, seqres_length) for flagged chains.
-    """
     flagged = []
     for chain in fixer.topology.chains():
         residues = list(chain.residues())

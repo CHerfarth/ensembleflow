@@ -26,13 +26,13 @@ workflow {
 
         equilibrated = EQUILIBRATE(replicated)
         produced = RUN_PRODUCTION(equilibrated)
-        //analyzed = ANALYSE(produced)
+        analyzed = ANALYSE(produced)
 
      publish:
         replicated = replicated 
         equilibrated = equilibrated
         produced = produced
-        //analyzed = analyzed
+        analyzed = analyzed
  }
 
 output {

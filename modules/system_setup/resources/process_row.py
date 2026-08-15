@@ -32,9 +32,6 @@ def process_pdb_row(row, output_dir, config):
         logger.info(f"Input PDB: {pdb_path}")
         logger.info(f"Output Directory: {output_dir}")
 
-        # Copy the raw PDB through untouched - an OpenMM/PDBFixer round-trip
-        # here would drop SEQRES before fix_pdb.py's PDBFixer ever gets to
-        # use it for missing-residue detection.
         original_pdb_path = utils.get_pdb_filepath(output_dir, PDBType.ORIGINAL)
         shutil.copy2(pdb_path, original_pdb_path)
 

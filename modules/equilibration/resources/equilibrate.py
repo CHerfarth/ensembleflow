@@ -230,13 +230,11 @@ def equilibrate(system_dir, output_dir, config):
             nonbonded_cutoff=shared_cfg["nonbonded_cutoff"],
             box_vectors=pdb.topology.getPeriodicBoxVectors(),
         )
+
         checkpoint_path = utils.get_checkpoint_filepath(
             system_dir,
             CheckpointType.AFTER_ENERGY_MINIMIZATION,
         )
-        # positions/box vectors above are just placeholders to satisfy
-        # createSystem(nonbondedMethod=PME, ...) - loadCheckpoint overwrites
-        # positions, velocities, and box vectors with the real state.
         simulation.loadCheckpoint(checkpoint_path)
         logger.info(f"Loaded minimization checkpoint from {checkpoint_path}")
         logger.info(
