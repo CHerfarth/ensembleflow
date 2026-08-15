@@ -11,22 +11,19 @@ from mdflow.filenames import PDBType
 
 logger = logging.getLogger(__name__)
 
-<<<<<<< HEAD
 MAX_FILLABLE_GAP = 10
 
-=======
->>>>>>> main
 
 def fix(system_dir, output_dir, config):
     """ """
     shared_cfg = config["shared"]
 
     file_handler = utils.add_system_specific_logger(
-        logger=logger, system_dir=output_dir,
+        logger=logger,
+        system_dir=output_dir,
     )
 
     try:
-<<<<<<< HEAD
         pdb_path = utils.get_pdb_filepath(system_dir, PDBType.ORIGINAL)
         fixer = pdbfixer.PDBFixer(filename=pdb_path)
 
@@ -52,11 +49,6 @@ def fix(system_dir, output_dir, config):
             )
 
         logger.info("Finding and fixing missing residues...")
-=======
-        logger.info("Finding and fixing missing residues...")
-        pdb_path = utils.get_pdb_filepath(system_dir, PDBType.ORIGINAL)
-        fixer = pdbfixer.PDBFixer(filename=pdb_path)
->>>>>>> main
         fixer.findMissingResidues()
         if fixer.missingResidues:
             for (chain_idx, res_idx), residues in fixer.missingResidues.items():
@@ -67,7 +59,6 @@ def fix(system_dir, output_dir, config):
         else:
             logger.info("  PDBFixer: no missing residues")
 
-<<<<<<< HEAD
         # findMissingResidues() aligns SEQRES against a chain by sliding it
         # across an array spanning the chain's min-to-max PDB residue
         # number - if that span is longer than SEQRES itself (a numbering
@@ -131,8 +122,6 @@ def fix(system_dir, output_dir, config):
                 f"  Termini flagged for capping: N={cap_n_ids} C={cap_c_ids}",
             )
 
-=======
->>>>>>> main
         logger.info("Finding and fixing nonstandard residues/atoms...")
         fixer.findNonstandardResidues()
         if fixer.nonstandardResidues:
@@ -153,7 +142,6 @@ def fix(system_dir, output_dir, config):
                 )
         else:
             logger.info("  PDBFixer: no missing heavy atoms")
-<<<<<<< HEAD
 
         # PDBFixer's missingTerminals defaults to adding OXT to every
         # chain-ending residue, which conflicts with an NME cap applied
@@ -168,13 +156,6 @@ def fix(system_dir, output_dir, config):
                 )
                 del fixer.missingTerminals[residue]
 
-=======
-        if fixer.missingTerminals:
-            for res, atoms in fixer.missingTerminals.items():
-                logger.info(
-                    f"  PDBFixer missing terminal atoms: {res.name} {res.id} chain {res.chain.id}: {list(atoms)}",
-                )
->>>>>>> main
         fixer.addMissingAtoms()
         utils.write_to_pdb_file(
             system_dir=output_dir,
@@ -183,19 +164,14 @@ def fix(system_dir, output_dir, config):
             positions=fixer.positions,
         )
 
-<<<<<<< HEAD
         termini_to_cap = [
             (chain_id, int(residue_id), "N") for chain_id, residue_id in cap_n_ids
-        ] + [
-            (chain_id, int(residue_id), "C") for chain_id, residue_id in cap_c_ids
-        ]
+        ] + [(chain_id, int(residue_id), "C") for chain_id, residue_id in cap_c_ids]
         if termini_to_cap:
             logger.info(f"Flagged termini for capping downstream: {termini_to_cap}")
         system_data["termini_to_cap"] = termini_to_cap
         utils.dump_system_data(output_dir, system_data)
 
-=======
->>>>>>> main
     except Exception as e:
         name = utils.get_system_data(system_dir)["name"]
         logger.error(f"Failed processing {name}: {e}")

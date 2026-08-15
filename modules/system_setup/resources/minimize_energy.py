@@ -6,7 +6,7 @@ import sys
 import traceback
 
 from mdflow import utils
-from mdflow.filenames import PDBType, CheckpointType
+from mdflow.filenames import CheckpointType, PDBType
 from openmm.app.amberinpcrdfile import AmberInpcrdFile
 
 logger = logging.getLogger(__name__)
@@ -18,7 +18,8 @@ def minimize_energy(system_dir, output_dir, config):
     setup_cfg = config["system_setup"]
 
     file_handler = utils.add_system_specific_logger(
-        logger=logger, system_dir=output_dir,
+        logger=logger,
+        system_dir=output_dir,
     )
 
     try:
@@ -116,7 +117,7 @@ def main():
     ):
         logger.warning("Skipping, since missing required files!")
         return
-    
+
     utils.copy_prmtop_file(args.system_dir, args.output_dir)
 
     minimize_energy(args.system_dir, args.output_dir, config)

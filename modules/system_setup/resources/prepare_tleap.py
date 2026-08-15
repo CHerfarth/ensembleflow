@@ -46,11 +46,7 @@ def stage_1(system_dir, output_dir, tleap_file, config):
     solvent_box = setup_cfg["solvent_box"]
     padding = setup_cfg["solvation_padding"]
 
-<<<<<<< HEAD
     pdb_in = utils.get_pdb_filepath(system_dir, PDBType.REDUCED)
-=======
-    pdb_in = utils.get_pdb_filepath(system_dir, PDBType.WITH_HYDROGENS)
->>>>>>> main
     pdb_out = utils.get_pdb_filepath(output_dir, PDBType.WITH_SOLVENT)
 
     render_tleap_file(
@@ -75,11 +71,7 @@ def stage_2(system_dir, output_dir, tleap_file, config):
     padding = setup_cfg["solvation_padding"]
     ionic_strength = setup_cfg["ionic_strength"]
 
-<<<<<<< HEAD
     pdb_in = utils.get_pdb_filepath(system_dir, PDBType.REDUCED)
-=======
-    pdb_in = utils.get_pdb_filepath(system_dir, PDBType.WITH_HYDROGENS)
->>>>>>> main
     pdb_out = utils.get_pdb_filepath(output_dir, PDBType.WITH_SOLVENT)
     prmtop = utils.get_prmtop_filepath(output_dir)
     inpcrd = utils.get_inpcrd_filepath(output_dir)
@@ -146,11 +138,7 @@ def main():
     if args.stage == 1:
         if not utils.system_data_present(args.system_dir) or not utils.pdb_present(
             args.system_dir,
-<<<<<<< HEAD
             pdb_type=PDBType.REDUCED,
-=======
-            pdb_type=PDBType.WITH_HYDROGENS,
->>>>>>> main
         ):
             logger.warning("Skipping, since missing required files!")
             return

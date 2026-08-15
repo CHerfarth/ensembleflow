@@ -63,9 +63,7 @@ def get_nme_pos(end_residue):
     index_o = np.where(end_residue.names == "O")[0][0]
     index_ca = np.where(end_residue.names == "CA")[0][0]
 
-    mid_point = (
-        end_residue.positions[index_o] + end_residue.positions[index_ca]
-    ) / 2
+    mid_point = (end_residue.positions[index_o] + end_residue.positions[index_ca]) / 2
 
     # find vector connecting mid_point and C
     index_c = np.where(end_residue.names == "C")[0][0]
@@ -137,8 +135,12 @@ def build_ace_universe(end_residue, resid, segid):
     positions = np.array(get_ace_pos(end_residue))
     names = ["C", "CH3", "O"]
     return create_universe(
-        n_atoms=3, name=names, resname=3 * ["ACE"],
-        positions=positions, resids=resid * np.ones(3), segid=segid,
+        n_atoms=3,
+        name=names,
+        resname=3 * ["ACE"],
+        positions=positions,
+        resids=resid * np.ones(3),
+        segid=segid,
     )
 
 
@@ -151,8 +153,12 @@ def build_nme_universe(end_residue, resid, segid):
     # carbonyl carbon) - the two residues don't share a naming convention.
     names = ["N", "C"]
     return create_universe(
-        n_atoms=2, name=names, resname=2 * ["NME"],
-        positions=positions, resids=resid * np.ones(2), segid=segid,
+        n_atoms=2,
+        name=names,
+        resname=2 * ["NME"],
+        positions=positions,
+        resids=resid * np.ones(2),
+        segid=segid,
     )
 
 
@@ -268,7 +274,8 @@ def insert_ter_and_renumber(pdb_path):
 def cap_termini(system_dir, output_dir, config):
     """ """
     file_handler = utils.add_system_specific_logger(
-        logger=logger, system_dir=output_dir,
+        logger=logger,
+        system_dir=output_dir,
     )
 
     try:
@@ -293,7 +300,9 @@ def cap_termini(system_dir, output_dir, config):
 
         caps_by_chain = {}
         for chain_id, residue_number, terminus in termini_to_cap:
-            caps_by_chain.setdefault(chain_id, {"N": False, "C": False})[terminus] = True
+            caps_by_chain.setdefault(chain_id, {"N": False, "C": False})[terminus] = (
+                True
+            )
 
         u = mda.Universe(fixed_pdb_path)
 

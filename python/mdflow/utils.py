@@ -11,9 +11,7 @@ import parmed as pmd
 import yaml
 from mdflow.filenames import (
     INPCRD,
-    INPCRD,
     LOG,
-    PRMTOP,
     PRMTOP,
     SYSTEM_DATA,
     TRAJECTORY_STATS,
@@ -78,13 +76,11 @@ def get_forcefield(forcefield_files=None):
 
 def simulation_startup(
     prmtop_path,
-    prmtop_path,
     positions,
     temperature=298.15,
     friction=1.0,
     timestep=0.002,
     nonbonded_cutoff=1.0,
-    box_vectors=None,
     box_vectors=None,
 ):
     """
@@ -111,7 +107,9 @@ def simulation_startup(
         platform = openmm.Platform.getPlatformByName("CUDA")
         simulation = Simulation(topology, system, integrator, platform)
     except Exception as e:
-        logger.warning(f"CUDA platform unavailable ({e}); falling back to auto-selected platform")
+        logger.warning(
+            f"CUDA platform unavailable ({e}); falling back to auto-selected platform",
+        )
         simulation = Simulation(topology, system, integrator)
 
     simulation.context.setPositions(positions)
@@ -135,8 +133,8 @@ def copy_system_files(input_dir, output_dir):
         src_path = os.path.join(input_dir, entry)
         dest_path = os.path.join(output_dir, entry)
         if os.path.isdir(src_path):
-            continue 
-            continue 
+            continue
+            continue
         assert os.path.isfile(src_path)
         shutil.copy2(src_path, dest_path)
 
@@ -220,20 +218,10 @@ def inpcrd_present(system_dir):
     stats_file = os.path.join(system_dir, INPCRD)
     return os.path.isfile(stats_file)
 
-
 def prmtop_present(system_dir):
     stats_file = os.path.join(system_dir, PRMTOP)
     return os.path.isfile(stats_file)
 
-
-def inpcrd_present(system_dir):
-    stats_file = os.path.join(system_dir, INPCRD)
-    return os.path.isfile(stats_file)
-
-
-def prmtop_present(system_dir):
-    stats_file = os.path.join(system_dir, PRMTOP)
-    return os.path.isfile(stats_file)
 
 
 def load_trajectory_stats(system_dir):
@@ -243,18 +231,6 @@ def load_trajectory_stats(system_dir):
 
 def get_pdb_filepath(system_dir, pdb_type: PDBType):
     return os.path.join(system_dir, pdb_type.filename())
-
-
-def get_log_filepath(system_dir):
-    return os.path.join(system_dir, LOG)
-
-
-def get_prmtop_filepath(system_dir):
-    return os.path.join(system_dir, PRMTOP)
-
-
-def get_inpcrd_filepath(system_dir):
-    return os.path.join(system_dir, INPCRD)
 
 
 def get_log_filepath(system_dir):
@@ -302,7 +278,8 @@ def write_to_pdb_file(
 
     if add_chain_info:
         pdb_with_chain_info_path = os.path.join(
-            system_dir_with_chain_info, pdb_with_chain_info_type.filename(),
+            system_dir_with_chain_info,
+            pdb_with_chain_info_type.filename(),
         )
         add_chain_info_to_pdb(
             prmtop_path=prmtop_path,
@@ -348,13 +325,13 @@ def move_log_file(origin_dir, target_dir):
             content = file_in.read()
             file_out.write(content)
 
+
 def copy_prmtop_file(origin_dir, target_dir):
     if not os.path.isdir(origin_dir):
         raise FileNotFoundError(f"Origin directory not found: {origin_dir}")
     os.makedirs(target_dir, exist_ok=True)
     if prmtop_present(origin_dir):
         shutil.copy2(get_prmtop_filepath(origin_dir), get_prmtop_filepath(target_dir))
-
 
 
 def parse_chain_field(value, field_name):
@@ -384,9 +361,34 @@ def parse_chain_field(value, field_name):
 
 
 STANDARD_AA = {
-    "ALA", "ARG", "ASN", "ASP", "ASH", "CYS", "CYM", "CYX", "GLN", "GLU",
-    "GLH", "GLY", "HIS", "HID", "HIE", "HIP", "ILE", "LEU", "LYS", "LYN",
-    "MET", "PHE", "PRO", "SER", "THR", "TRP", "TYR", "VAL",
+    "ALA",
+    "ARG",
+    "ASN",
+    "ASP",
+    "ASH",
+    "CYS",
+    "CYM",
+    "CYX",
+    "GLN",
+    "GLU",
+    "GLH",
+    "GLY",
+    "HIS",
+    "HID",
+    "HIE",
+    "HIP",
+    "ILE",
+    "LEU",
+    "LYS",
+    "LYN",
+    "MET",
+    "PHE",
+    "PRO",
+    "SER",
+    "THR",
+    "TRP",
+    "TYR",
+    "VAL",
 }
 
 
@@ -400,7 +402,8 @@ def chains_needing_caps(fixer):
         if not any(r.name.upper() in STANDARD_AA for r in residues):
             continue
         sequence = next(
-            (s for s in fixer.sequences if s.chainId == chain.id), None,
+            (s for s in fixer.sequences if s.chainId == chain.id),
+            None,
         )
         if sequence is None or not sequence.residues:
             continue
@@ -435,7 +438,8 @@ def unalignable_seqres_chains(fixer):
         if not any(r.name.upper() in STANDARD_AA for r in residues):
             continue
         sequence = next(
-            (s for s in fixer.sequences if s.chainId == chain.id), None,
+            (s for s in fixer.sequences if s.chainId == chain.id),
+            None,
         )
         if sequence is None:
             continue
