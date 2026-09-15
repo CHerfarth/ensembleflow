@@ -144,58 +144,128 @@ def build_ace_universe(end_residue, resid, segid):
 
 
 def build_nme_universe(end_residue, resid, segid):
+    """
+    Amber's NME template names the methyl carbon "CH3", not "C" - the
+    latter (a backbone carbonyl carbon name) matches no atom in the
+    template. tleap's loadpdb matches a residue's atoms to its template by
+    name; a mismatch here doesn't error, but tleap silently concludes NME
+    isn't a valid continuation of the chain and falls back to treating the
+    preceding residue as the real C-terminus (adding its own OXT there) -
+    so the structure ends up uncapped even though this residue was written
+    out looking exactly like an NME cap.
+    """
     positions = np.array(get_nme_pos(end_residue))
-    names = ["N", "C"]
+    names = ["N", "CH3"]
     return create_universe(
         n_atoms=2, name=names, resname=2 * ["NME"],
         positions=positions, resids=resid * np.ones(2), segid=segid,
     )
 
 
-def cap_chain(chain, chain_id, cap_n, cap_c):
+def cap_chain(chain, chain_id, cap_n_resids, cap_c_resids):
     """
     Returns the AtomGroup for one chain with ACE/NME added at whichever
     ends are flagged, original PDB numbering preserved for the chain's own
     residues - only the two new cap residues get fresh numbers
     (first_resid - 1 for ACE, last_resid + 1 for NME).
+
+    Returns the AtomGroup for one chain with ACE/NME added at every
+    fragment boundary flagged in cap_n_resids/cap_c_resids (sets of
+    residue numbers, in this chain's current PDB numbering) - not just
+    the chain's overall first/last residue. A chain with one or more
+    internal breaks (see utils.internal_chain_breaks, and how fix_pdb.py
+    folds those into the same cap_n_ids/cap_c_ids as real termini) ends
+    up as multiple contiguous fragments here, each independently capped
+    at whichever of its own two ends was flagged; a chain with no
+    internal breaks behaves exactly as before - one fragment, capped only
+    at its real first/last residue if flagged. Original PDB numbering is
+    preserved for the chain's own residues - only the new cap residues
+    get fresh numbers (first_resid - 1 for ACE, last_resid + 1 for NME),
+    scoped to each fragment's own first/last residue.
+
+        Fragments are built by walking protein_chain's residues in file
+    order (not sorted by number - a numbering convention can be
+    non-monotonic, e.g. an insertion-coded residue) and starting a new
+    fragment at any residue flagged in cap_n_resids, ending the current
+    one right after any residue flagged in cap_c_resids.
+
+    Terminus position and cap-placement geometry come from each
+    fragment's own boundary Residue object directly, not re-selected
+    from the universe by a resid string - PDBFixer's residue.id is the
+    bare number with insertion code stored separately (see
+    chain_seqres_span), so two residues sharing one bare number could
+    otherwise ambiguously match the same resid-based selection.
+
+    Restricting to STANDARD_AA resnames up front, and carrying any
+    non-protein atoms sharing this chain's segment through unmodified as
+    their own trailing piece, mirrors the same reasoning as before:
+    PDBFixer doesn't reliably split a chain-ID-sharing ion/HETATM/water
+    block into its own MDAnalysis segment (see the comment in
+    cap_termini() below), and naively including those in a fragment's
+    terminus math can land on a water molecule instead of the real
+    protein terminus (no CA atom - crashes get_nme_pos).
     """
-    residues = chain.residues
-    first_resid = residues.resids[0]
-    last_resid = residues.resids[-1]
+    protein_chain = chain.select_atoms(
+        "resname " + " ".join(sorted(utils.STANDARD_AA)),
+    )
+    non_protein_atoms = chain.select_atoms(
+        "not resname " + " ".join(sorted(utils.STANDARD_AA)),
+    )
+    residues = list(protein_chain.residues)
+
+    fragments = [[]]
+    for res in residues:
+        if res.resid in cap_n_resids and fragments[-1]:
+            fragments.append([])
+        fragments[-1].append(res)
+        if res.resid in cap_c_resids:
+            fragments.append([])
+    fragments = [f for f in fragments if f]
 
     pieces = []
+    for frag_residues in fragments:
+        first_res, last_res = frag_residues[0], frag_residues[-1]
+        cap_n = first_res.resid in cap_n_resids
+        cap_c = last_res.resid in cap_c_resids
 
-    if cap_n:
-        first_residue_atoms = chain.select_atoms(f"resid {first_resid}")
-        ace_uni = build_ace_universe(first_residue_atoms, first_resid - 1, chain_id)
-        pieces.append(ace_uni.atoms)
+        # Plain AtomGroup concatenation (not mda.Merge) - stays a view
+        # into the original universe, so last_res's atom .index values
+        # (used below for OXT removal) stay valid against it.
+        frag_atoms = frag_residues[0].atoms
+        for res in frag_residues[1:]:
+            frag_atoms = frag_atoms + res.atoms
 
-    working_chain = chain
-    last_residue_atoms = chain.select_atoms(f"resid {last_resid}")
-    if cap_c and "OXT" in last_residue_atoms.names:
-        # fix_pdb.py only suppresses PDBFixer's automatic OXT-completion
-        # for a flagged residue - it can't remove an OXT that was already
-        # present in the deposited structure, since that atom was never
-        # "missing" and so was never in missingTerminals to begin with.
-        # That's the expected case here, not a rare one: crystallographers
-        # commonly model a complete carboxylate on whatever residue is
-        # last visible in the density, independent of whether it's the
-        # real biological terminus - exactly the kind of residue this
-        # pipeline flags for capping (e.g. a construct boundary). A
-        # residue can't have both a full carboxylate and an NME cap, so
-        # drop it defensively if present.
-        # drop the OXT here.
-        oxt_atom_index = last_residue_atoms[
-            np.where(last_residue_atoms.names == "OXT")[0][0]
-        ].index
-        working_chain = chain.select_atoms(f"not index {oxt_atom_index}")
-        last_residue_atoms = last_residue_atoms.select_atoms("not name OXT")
+        if cap_n:
+            ace_uni = build_ace_universe(first_res.atoms, first_res.resid - 1, chain_id)
+            pieces.append(ace_uni.atoms)
 
-    pieces.append(working_chain)
+        last_res_atoms = last_res.atoms
+        if cap_c and "OXT" in last_res_atoms.names:
+            # fix_pdb.py only suppresses PDBFixer's automatic OXT-completion
+            # for a flagged residue - it can't remove an OXT that was already
+            # present in the deposited structure, since that atom was never
+            # "missing" and so was never in missingTerminals to begin with.
+            # That's the expected case here, not a rare one: crystallographers
+            # commonly model a complete carboxylate on whatever residue is
+            # last visible in the density, independent of whether it's the
+            # real biological terminus - exactly the kind of residue this
+            # pipeline flags for capping (e.g. a construct boundary). A
+            # residue can't have both a full carboxylate and an NME cap, so
+            # drop it defensively if present.
+            oxt_atom_index = last_res_atoms[
+                np.where(last_res_atoms.names == "OXT")[0][0]
+            ].index
+            frag_atoms = frag_atoms.select_atoms(f"not index {oxt_atom_index}")
+            last_res_atoms = last_res_atoms.select_atoms("not name OXT")
 
-    if cap_c:
-        nme_uni = build_nme_universe(last_residue_atoms, last_resid + 1, chain_id)
-        pieces.append(nme_uni.atoms)
+        pieces.append(frag_atoms)
+
+        if cap_c:
+            nme_uni = build_nme_universe(last_res_atoms, last_res.resid + 1, chain_id)
+            pieces.append(nme_uni.atoms)
+
+    if len(non_protein_atoms) > 0:
+        pieces.append(non_protein_atoms)
 
     return mda.Merge(*pieces).atoms
 
@@ -273,11 +343,15 @@ def cap_termini(system_dir, output_dir, config):
         capped_pdb_path = utils.get_pdb_filepath(output_dir, PDBType.CAPPED)
 
         # The decision (comparing each chain's first/last present residue
-        # against SEQRES's first/last entry, or a future explicit override)
-        # is made once, in fix_pdb.py - before addMissingAtoms(), since
-        # that's also where automatic OXT-completion has to be suppressed
-        # for whatever gets flagged here. This step just applies the
-        # recorded decision, it doesn't re-derive it.
+        # against SEQRES's first/last entry, plus any internal break
+        # found - see utils.internal_chain_breaks) is made once, in
+        # fix_pdb.py - before addMissingAtoms(), since that's also where
+        # automatic OXT-completion has to be suppressed for whatever gets
+        # flagged here. This step just applies the recorded decision, it
+        # doesn't re-derive it. A chain can have more than one entry per
+        # terminus type now (one real terminus plus one side of each
+        # internal break), so these accumulate into sets of residue
+        # numbers rather than a single bool per terminus.
         system_data = utils.get_system_data(system_dir)
         termini_to_cap = system_data.get("termini_to_cap") or []
         logger.info(f"Termini flagged for capping: {termini_to_cap}")
@@ -290,8 +364,9 @@ def cap_termini(system_dir, output_dir, config):
 
         caps_by_chain = {}
         for chain_id, residue_number, terminus in termini_to_cap:
-            caps_by_chain.setdefault(chain_id, {"N": False, "C": False})[terminus] = True
-
+            caps_by_chain.setdefault(chain_id, {"N": set(), "C": set()})[terminus].add(
+                residue_number,
+            )
         u = mda.Universe(fixed_pdb_path)
 
         pieces = []
@@ -315,8 +390,8 @@ def cap_termini(system_dir, output_dir, config):
                 flags = caps_by_chain[seg.segid]
                 logger.info(
                     f"  Capping chain {seg.segid}: "
-                    f"N={'ACE' if flags['N'] else 'none'} "
-                    f"C={'NME' if flags['C'] else 'none'}",
+                    f"ACE before residue(s)={sorted(flags['N'])} "
+                    f"NME after residue(s)={sorted(flags['C'])}",
                 )
                 pieces.append(cap_chain(chain, seg.segid, flags["N"], flags["C"]))
             else:

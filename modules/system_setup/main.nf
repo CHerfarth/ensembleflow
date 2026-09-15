@@ -1,3 +1,5 @@
+include { LIGAND_PARAMETERIZATION } from '../ligand_parameterization/main.nf'
+
 process split_input_csv {
     conda params.conda_env
     container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
@@ -271,17 +273,19 @@ process clean {
     label 'process_low'
     input:
         tuple val(name), path('input/*')
+        path py_script
+        path md_config
 
     output:
         tuple val(name), path("cleaned/*")
 
     script:
         """
-        mkdir -p cleaned
-        cp -r input/* cleaned
-        
-        echo "============= Running pdb4amber ==================" >> cleaned/log.log        
-        pdb4amber -i input/04_post_propka.pdb -o cleaned/05_reduced.pdb --reduce >> cleaned/log.log 2>&1
+
+        python3 ${py_script} --system_dir input --output_dir cleaned --mdconfig ${md_config}
+
+        echo "============= Running pdb4amber ==================" >> cleaned/log.log
+        pdb4amber -i cleaned/04b_renumbered.pdb -o cleaned/05_reduced.pdb --reduce >> cleaned/log.log 2>&1
 
 
         """
@@ -295,7 +299,7 @@ process solvate {
 
     label 'process_medium'
     input:
-        tuple val(name), path('input/*')
+        tuple val(name), path('input/*'), path('ligand/*')
         path py_script
         path tleap_file_1
         path tleap_file_2
@@ -312,11 +316,11 @@ process solvate {
         cp -L ${tleap_file_1} tleap_1.in
         cp -L ${tleap_file_2} tleap_2.in
 
-        python3 ${py_script} --system_dir input --output_dir temp --stage 1 --tleap_file tleap_1.in --mdconfig ${md_config}
+        python3 ${py_script} --system_dir input --ligand_dir ligand --output_dir temp --stage 1 --tleap_file tleap_1.in --mdconfig ${md_config}
         echo "============= Running tleap (stage 1) ==================" >> temp/log.log
         tleap -f tleap_1.in >> temp/log.log 2>&1
 
-        python3 ${py_script} --system_dir temp --output_dir solvated --stage 2 --tleap_file tleap_2.in --mdconfig ${md_config}
+        python3 ${py_script} --system_dir temp --ligand_dir ligand --output_dir solvated --stage 2 --tleap_file tleap_2.in --mdconfig ${md_config}
         echo "============= Running tleap (stage 2) ==================" >> solvated/log.log
         tleap -f tleap_2.in >> solvated/log.log 2>&1
         """
@@ -376,6 +380,9 @@ workflow SYSTEM_SETUP {
             md_config
         )        
 
+        LIGAND_PARAMETERIZATION(process_row.out)
+        ligand_out = LIGAND_PARAMETERIZATION.out
+
         script = file("${moduleDir}/resources/fix_pdb.py")
         fix_pdb(
             process_row.out,
@@ -418,8 +425,11 @@ workflow SYSTEM_SETUP {
             md_config
         )
 
+        script = file("${moduleDir}/resources/renumber_residues.py")
         clean(
-            protonate.out
+            protonate.out,
+            script,
+            md_config
         )
 
 
@@ -427,7 +437,7 @@ workflow SYSTEM_SETUP {
         tleap_file_1 = file("${moduleDir}/resources/tleap_1_template.in")
         tleap_file_2 = file("${moduleDir}/resources/tleap_2_template.in")
         solvate(
-            clean.out,
+            clean.out.join(ligand_out),
             script,
             tleap_file_1,
             tleap_file_2,

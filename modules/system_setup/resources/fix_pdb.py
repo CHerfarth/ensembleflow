@@ -23,7 +23,35 @@ def fix(system_dir, output_dir, config):
 
     try:
         logger.info("PDBFixing")
+        system_data = utils.get_system_data(system_dir)
         pdb_path = utils.get_pdb_filepath(system_dir, PDBType.ORIGINAL)
+
+        # A small-molecule ligand (system_data["ligand_resname"]) is handled
+        # by the ligand_parameterization module instead - PDBFixer's
+        # nonstandard-residue handling and the propka/pdb4amber steps that
+        # follow are all built around the 20 standard amino acids and would
+        # mishandle it. Strip it out before PDBFixer ever loads the file;
+        # ligand_parameterization reads it from this same ORIGINAL pdb.
+        ligand_resname = system_data.get("ligand_resname")
+        if ligand_resname:
+            pdb_path = utils.strip_hetatm_residue(pdb_path, ligand_resname, output_dir)
+            logger.info(
+                f"Stripped ligand residue {ligand_resname!r} before PDBFixer; "
+                "it is parameterized separately by ligand_parameterization",
+            )
+            
+        # Any other HETATM residue - a crystallization additive (glycerol,
+        # PEG, a disulfide reagent...), not the declared ligand - has no
+        # tleap template and would otherwise reach tleap's final parameter
+        # check before failing (see strip_unwanted_hetatms). Strip those
+        # too, now that the declared ligand (if any) is already out.
+        keep_resnames = (
+            utils.STANDARD_AA | utils.WATER_RESNAMES | utils.KNOWN_IONS
+        )
+        pdb_path = utils.strip_unwanted_hetatms(
+            pdb_path, keep_resnames, output_dir, logger=logger,
+        )
+
         fixer = pdbfixer.PDBFixer(filename=pdb_path)
 
         #-1--- Choose chains ---
@@ -167,6 +195,27 @@ def fix(system_dir, output_dir, config):
                 del fixer.missingTerminals[residue]
 
         fixer.addMissingAtoms()
+
+        #-4.1-- Detect internal breaks and flag both sides for capping ---
+
+        # Runs after addMissingAtoms() specifically: a short gap PDBFixer
+        # decided to fill in above is now real, bonded residues and
+        # correctly won't be flagged here; only a gap still physically
+        # absent at this point - either too long to fill (step 2.2) or in
+        # a chain unalignable_seqres_chains() already flagged (PDBFixer
+        # never even attempted it) - is a genuine break needing capping.
+        # See utils.internal_chain_breaks for why this is a separate
+        # concern from renumber_chains_sequential() downstream.
+        for chain_id, prev_res, next_res in utils.internal_chain_breaks(fixer):
+            cap_c_ids.add((chain_id, prev_res.id))
+            cap_n_ids.add((chain_id, next_res.id))
+            logger.warning(
+                f"  Chain {chain_id}: internal break between residue "
+                f"{prev_res.id} and {next_res.id} (no C-N bond within "
+                "2.0 A) - flagging "
+                f"{prev_res.id} for NME and {next_res.id} for ACE capping.",
+            )
+
         utils.write_to_pdb_file(
             system_dir=output_dir,
             pdb_type=PDBType.FIXED,
