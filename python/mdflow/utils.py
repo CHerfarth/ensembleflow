@@ -264,6 +264,138 @@ def get_ligand_frcmod_filepath(system_dir):
     return os.path.join(system_dir, LIGAND_FRCMOD)
 
 
+def get_ligand_template(templates_dir, resname, logger=None):
+    """
+    Looks up resname in templates_dir's manifest.json (see
+    modules/ligand_parameterization/resources/ligand_templates/) - a
+    small, static, checked-in set of published AMBER residue templates
+    (a .prep file plus whatever .frcmodation to
+    cache here the way there is for antechamb file(s) it needs) for ligands
+    someone has already parameterized, e.g. GTP from
+    amber.manchester.ac.uk. There's no charge/atom-type derivation output (see
+    ligand_param_cache.py): these files are the finished parameters,
+    reused as-is on every run, not computed once and memoized.
+
+    Returns None (a plain miss, not an error) if templates_dir is falsy,
+    doesn't exist, or has no manifest entry for resname - callers fall
+    back to the antechamber/AM1-BCC track for any ligand without a
+    template on file. Otherwise returns
+    {"prep": <abs path>, "prep_unit_name": <str>, "frcmods": [<abs path>, ...]}.
+    prep_unit_name is the residue name the .prep file itself declares
+    (often lowercase, e.g. "gtp" for a PDB residue named "GTP") - tleap
+    registers the unit under exactly that name, so the caller needs it
+    to alias the unit to the PDB's own (usually uppercase) residue name.
+
+    A resname genuinely not covered by the manifest is a normal, silent
+    miss (most ligands fall back to antechamber). But the other two miss
+    reasons - no templates_dir passed in at all, or a templates_dir that
+    doesn't actually contain a manifest.json - usually mean a wiring/
+    staging problem (e.g. a Nextflow process missing the
+    ligand_templates_dir input, or its directory not resolving inside a
+    container) rather than "this ligand has no template", so those are
+    worth a caller-visible log line to tell the two situations apart.
+    """
+    if not templates_dir:
+        if logger is not None:
+            logger.warning(
+                "get_ligand_template: no templates_dir was provided - "
+                "treating this as a cache miss and falling back to the "
+                "antechamber/AM1-BCC track. If a template was expected "
+                "here, check that this process's ligand_templates_dir "
+                "input is actually wired up.",
+            )
+        return None
+    manifest_path = os.path.join(templates_dir, "manifest.json")
+    if not os.path.isfile(manifest_path):
+        if logger is not None:
+            logger.warning(
+                f"get_ligand_template: no manifest.json found under "
+                f"templates_dir={templates_dir!r} - treating this as a "
+                "cache miss and falling back to the antechamber/AM1-BCC "
+                "track. If a template was expected here, check that "
+                "ligand_templates_dir staged/resolved correctly.",
+            )
+        return None
+    with open(manifest_path) as f:
+        manifest = json.load(f)
+    entry = manifest.get(resname)
+    if entry is None:
+        if logger is not None:
+            logger.info(
+                f"get_ligand_template: no manifest entry for resname="
+                f"{resname!r} in {manifest_path!r} - falling back to the "
+                "antechamber/AM1-BCC track for this ligand.",
+            )
+        return None
+    return {
+        "prep": os.path.join(templates_dir, entry["prep"]),
+        "prep_unit_name": entry["prep_unit_name"],
+        "frcmods": [os.path.join(templates_dir, f) for f in entry["frcmods"]],
+    }
+
+
+def detect_templated_ligand_resname(pdb_path, templates_dir, logger=None):
+    """
+    Scans pdb_path's HETATM records for a resname covered by
+    templates_dir's manifest.json (see get_ligand_template above), for
+    CSV rows that leave ligand_resname blank. This only works for the
+    static-template track: recognizing "this HETATM has a template" needs
+    nothing but its resname, unlike the antechamber/AM1-BCC fallback
+    track, which still needs an explicit ligand_resname (and
+    ligand_smiles) since a protonation state/bond-order assignment can't
+    be inferred from coordinates alone - see protonate_ligand.py.
+
+    Returns None (not an error, just nothing to auto-detect) if
+    templates_dir is falsy, has no manifest, or no HETATM resname in the
+    file (after excluding water/standard amino acids/tleap's own known
+    monatomic ions - none of those need this pipeline's ligand handling)
+    matches a manifest entry. Raises ValueError if more than one distinct
+    HETATM resname matches - this pipeline parameterizes a single ligand
+    per row, so an ambiguous auto-detection needs the CSV's
+    ligand_resname to disambiguate explicitly rather than silently
+    guessing which one was meant.
+    """
+    if not templates_dir:
+        return None
+    manifest_path = os.path.join(templates_dir, "manifest.json")
+    if not os.path.isfile(manifest_path):
+        return None
+    with open(manifest_path) as f:
+        manifest = json.load(f)
+    if not manifest:
+        return None
+
+    excluded = STANDARD_AA | WATER_RESNAMES | KNOWN_IONS
+    found = set()
+    with open(pdb_path) as f:
+        for line in f:
+            if not line.startswith("HETATM") or len(line) < 20:
+                continue
+            resname = line[17:20].strip()
+            if resname in excluded:
+                continue
+            if resname in manifest:
+                found.add(resname)
+
+    if not found:
+        return None
+    if len(found) > 1:
+        raise ValueError(
+            f"Multiple HETATM residues with a static AMBER template were "
+            f"found in {pdb_path!r} ({sorted(found)}) - set ligand_resname "
+            "explicitly in the CSV to disambiguate; auto-detection only "
+            "applies when exactly one templated ligand is present.",
+        )
+    (resname,) = found
+    if logger is not None:
+        logger.info(
+            f"Auto-detected ligand_resname={resname!r} from a static AMBER "
+            "template match (no ligand_resname was set in the CSV for "
+            "this row).",
+        )
+    return resname
+
+
 def ligand_params_present(system_dir):
     return os.path.isfile(get_ligand_mol2_filepath(system_dir)) and os.path.isfile(
         get_ligand_frcmod_filepath(system_dir),
@@ -355,9 +487,6 @@ def copy_prmtop_file(origin_dir, target_dir):
     os.makedirs(target_dir, exist_ok=True)
     if prmtop_present(origin_dir):
         shutil.copy2(get_prmtop_filepath(origin_dir), get_prmtop_filepath(target_dir))
-
-
-print("File copied successfully!")
 
 
 def parse_chain_field(value, field_name):

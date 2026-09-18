@@ -1,7 +1,10 @@
 source FORCEFIELD
 source WATER_MODEL
+LIGAND_SOURCE_BLOCK
 
-system = loadpdb PDB_IN
+protein = loadpdb PDB_IN
+LIGAND_LOAD_BLOCK
+SYSTEM_ASSEMBLY_LINE
 
 set default PBRadii mbondi3
 

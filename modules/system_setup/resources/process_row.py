@@ -13,7 +13,7 @@ from mdflow.filenames import PDBType
 logger = logging.getLogger(__name__)
 
 
-def process_pdb_row(row, output_dir, config):
+def process_pdb_row(row, output_dir, config, ligand_templates_dir=None):
     """
     Processes a single row from the CSV.
     """
@@ -51,6 +51,34 @@ def process_pdb_row(row, output_dir, config):
                 system_data["receptor_chains"],
                 "receptor_chains",
             )
+        # Small-molecule ligand (e.g. a bound drug/cofactor), as opposed to
+        # ligand_chains above which names a protein binder chain. Both are
+        # optional and independent of each other.
+        if "ligand_resname" in system_data:
+            system_data["ligand_resname"] = (
+                system_data["ligand_resname"] or ""
+            ).strip() or None
+        if "ligand_smiles" in system_data:
+            system_data["ligand_smiles"] = (
+                system_data["ligand_smiles"] or ""
+            ).strip() or None
+
+        # A row with no ligand_resname might still carry a co-crystallized
+        # ligand that already has a static AMBER template (see
+        # ligand_templates/manifest.json) - detecting that needs nothing
+        # from the CSV beyond the resname itself, so it's worth trying
+        # before treating the row as protein-only. Done here, at the one
+        # point both the protein track and LIGAND_PARAMETERIZATION branch
+        # off from, so whichever resname is used is consistent across
+        # both (LIGAND_PARAMETERIZATION alone setting it wouldn't reach
+        # prepare_tleap.py's read of the protein track's system_data).
+        if not system_data.get("ligand_resname"):
+            detected = utils.detect_templated_ligand_resname(
+                original_pdb_path, ligand_templates_dir, logger=logger,
+            )
+            if detected:
+                system_data["ligand_resname"] = detected
+
         utils.dump_system_data(system_dir=output_dir, system_data=system_data)
 
     except Exception as e:
@@ -86,6 +114,17 @@ def main():
         ),
         default="SYSTEM_NAME",
     )
+    parser.add_argument(
+        "--ligand_templates_dir",
+        help=(
+            "Directory of static published AMBER templates (see "
+            "ligand_templates/manifest.json), used to auto-detect "
+            "ligand_resname for a row that leaves it blank. Omit to "
+            "disable auto-detection (ligand_resname must then be set "
+            "explicitly in the CSV for any row with a ligand)."
+        ),
+        default=None,
+    )
     args = parser.parse_args()
 
     config = utils.load_md_config(args.mdconfig)
@@ -98,7 +137,10 @@ def main():
     with open(args.csv_file, encoding="utf-8-sig") as f:
         reader = csv.DictReader(f)
         for row in reader:
-            process_pdb_row(row, args.output_dir, config)
+            process_pdb_row(
+                row, args.output_dir, config,
+                ligand_templates_dir=args.ligand_templates_dir,
+            )
             system_data = utils.get_system_data(system_dir=args.output_dir)
             with open(f"{args.name_output}", "w") as name_file:
                 name_file.write(system_data["name"])
