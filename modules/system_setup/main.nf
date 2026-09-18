@@ -136,6 +136,7 @@ process process_row {
         tuple val(run_id), path(input_csv), path(pdb_files)
         path py_script
         path md_config
+        path ligand_templates_dir
 
     output:
         tuple env('SYSTEM_NAME'), path("processed/*")
@@ -144,7 +145,7 @@ process process_row {
         """
         mkdir -p processed
 
-        python3 ${py_script} --csv_file ${input_csv} --output_dir processed --mdconfig ${md_config} --name_output SYSTEM_NAME
+        python3 ${py_script} --csv_file ${input_csv} --output_dir processed --mdconfig ${md_config} --name_output SYSTEM_NAME --ligand_templates_dir ${ligand_templates_dir}
         export SYSTEM_NAME=\$(cat SYSTEM_NAME)
         """
 }
@@ -304,6 +305,7 @@ process solvate {
         path tleap_file_1
         path tleap_file_2
         path md_config
+        path ligand_templates_dir
 
     output:
         tuple val(name), path("solvated/*")
@@ -316,11 +318,11 @@ process solvate {
         cp -L ${tleap_file_1} tleap_1.in
         cp -L ${tleap_file_2} tleap_2.in
 
-        python3 ${py_script} --system_dir input --ligand_dir ligand --output_dir temp --stage 1 --tleap_file tleap_1.in --mdconfig ${md_config}
+        python3 ${py_script} --system_dir input --ligand_dir ligand --output_dir temp --stage 1 --tleap_file tleap_1.in --mdconfig ${md_config} --ligand_templates_dir ${ligand_templates_dir}
         echo "============= Running tleap (stage 1) ==================" >> temp/log.log
         tleap -f tleap_1.in >> temp/log.log 2>&1
 
-        python3 ${py_script} --system_dir temp --ligand_dir ligand --output_dir solvated --stage 2 --tleap_file tleap_2.in --mdconfig ${md_config}
+        python3 ${py_script} --system_dir temp --ligand_dir ligand --output_dir solvated --stage 2 --tleap_file tleap_2.in --mdconfig ${md_config} --ligand_templates_dir ${ligand_templates_dir}
         echo "============= Running tleap (stage 2) ==================" >> solvated/log.log
         tleap -f tleap_2.in >> solvated/log.log 2>&1
         """
@@ -372,12 +374,14 @@ workflow SYSTEM_SETUP {
             }
 
         md_config = file("${projectDir}/conf/md.yaml")
-
+        ligand_templates_dir = file("${moduleDir}/../ligand_parameterization/resources/ligand_templates")
+        
         script = file("${moduleDir}/resources/process_row.py")
         process_row(
             csv_with_id.join(stage_pdb_files(pdb_tuples)),
             script,
-            md_config
+            md_config,
+            ligand_templates_dir
         )        
 
         LIGAND_PARAMETERIZATION(process_row.out)
@@ -441,7 +445,8 @@ workflow SYSTEM_SETUP {
             script,
             tleap_file_1,
             tleap_file_2,
-            md_config
+            md_config,
+            ligand_templates_dir
         )
 
         script = file("${moduleDir}/resources/minimize_energy.py")

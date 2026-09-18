@@ -30,6 +30,20 @@ system_setup:
   # Number of trajectories for each systems
   trajs_per_systems: 2
 
+ligand_parameterization:
+  # Only used for rows whose CSV `ligand_resname` column is set - a
+  # protein-only row skips this section entirely.
+  forcefield: "leaprc.gaff2"     # tleap source line for the ligand's general force field
+  charge_method: "bcc"           # antechamber -c (bcc = AM1-BCC, the standard choice)
+  atom_type: "gaff2"             # antechamber -at / parmchk2 -s
+  protonate: false                # set false to skip dimorphite-dl and use ligand_smiles
+                                  # as-is (no pH adjustment) - lets you test the rest of
+                                  # this module (extraction/antechamber/tleap merge)
+                                  # without dimorphite-dl installed
+  protonation_pH: 7.4            # dimorphite-dl target pH; keep in sync with system_setup.protonation_pH
+  net_charge_override: null      # escape hatch: force antechamber's -nc instead of the
+                                  # charge auto-derived from the dimorphite-dl protonation state
+                                  
 equilibration:
   # NVT equilibration
   nvt_time: 200                # picoseconds (per temperature stage)
@@ -53,8 +67,8 @@ equilibration:
   reporter_frequency: 500      # steps
 
 production:
-  production_time: 10000        # picoseconds 
-  trajectory_write_frequency: 10  # picoseconds -> 1000 frames in total 
+  production_time: 1        # picoseconds 
+  trajectory_write_frequency: 1  # picoseconds -> 1000 frames in total 
 
 analysis:
   interface_cutoff: 5.0        # Angstroms (for interface residue selection)
