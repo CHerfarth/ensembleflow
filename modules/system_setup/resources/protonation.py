@@ -161,9 +161,6 @@ def protonate(system_dir, output_dir, config):
         logger.error(f"Failed processing {name}: {e}")
         logger.error(traceback.format_exc())
 
-    finally:
-        file_handler.close()
-        logger.removeHandler(file_handler)
 
 
 def main():
