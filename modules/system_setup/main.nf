@@ -145,7 +145,7 @@ process process_row {
         """
         mkdir -p processed
 
-        python3 ${py_script} --csv_file ${input_csv} --output_dir processed --mdconfig ${md_config} --name_output SYSTEM_NAME --ligand_templates_dir ${ligand_templates_dir}
+        python3 ${py_script} --csv_file ${input_csv} --output_dir processed --mdconfig ${md_config} --name_output SYSTEM_NAME --ligand_templates_dir "${ligand_templates_dir}"
         export SYSTEM_NAME=\$(cat SYSTEM_NAME)
         """
 }
@@ -275,6 +275,7 @@ process clean {
     input:
         tuple val(name), path('input/*')
         path py_script
+        path fixup_script
         path md_config
 
     output:
@@ -282,13 +283,13 @@ process clean {
 
     script:
         """
-
         python3 ${py_script} --system_dir input --output_dir cleaned --mdconfig ${md_config}
 
         echo "============= Running pdb4amber ==================" >> cleaned/log.log
         pdb4amber -i cleaned/04b_renumbered.pdb -o cleaned/05_reduced.pdb --reduce >> cleaned/log.log 2>&1
 
-
+        echo "============= Fixing LYN/CYM titratable hydrogens ==================" >> cleaned/log.log
+        python3 ${fixup_script} --system_dir cleaned >> cleaned/log.log 2>&1
         """
 }
 
@@ -318,11 +319,11 @@ process solvate {
         cp -L ${tleap_file_1} tleap_1.in
         cp -L ${tleap_file_2} tleap_2.in
 
-        python3 ${py_script} --system_dir input --ligand_dir ligand --output_dir temp --stage 1 --tleap_file tleap_1.in --mdconfig ${md_config} --ligand_templates_dir ${ligand_templates_dir}
+        python3 ${py_script} --system_dir input --ligand_dir ligand --output_dir temp --stage 1 --tleap_file tleap_1.in --mdconfig ${md_config} --ligand_templates_dir "${ligand_templates_dir}"
         echo "============= Running tleap (stage 1) ==================" >> temp/log.log
         tleap -f tleap_1.in >> temp/log.log 2>&1
 
-        python3 ${py_script} --system_dir temp --ligand_dir ligand --output_dir solvated --stage 2 --tleap_file tleap_2.in --mdconfig ${md_config} --ligand_templates_dir ${ligand_templates_dir}
+        python3 ${py_script} --system_dir temp --ligand_dir ligand --output_dir solvated --stage 2 --tleap_file tleap_2.in --mdconfig ${md_config} --ligand_templates_dir "${ligand_templates_dir}"
         echo "============= Running tleap (stage 2) ==================" >> solvated/log.log
         tleap -f tleap_2.in >> solvated/log.log 2>&1
         """
@@ -375,14 +376,14 @@ workflow SYSTEM_SETUP {
 
         md_config = file("${projectDir}/conf/md.yaml")
         ligand_templates_dir = file("${moduleDir}/../ligand_parameterization/resources/ligand_templates")
-        
+
         script = file("${moduleDir}/resources/process_row.py")
         process_row(
             csv_with_id.join(stage_pdb_files(pdb_tuples)),
             script,
             md_config,
             ligand_templates_dir
-        )        
+        )
 
         LIGAND_PARAMETERIZATION(process_row.out)
         ligand_out = LIGAND_PARAMETERIZATION.out
@@ -430,9 +431,11 @@ workflow SYSTEM_SETUP {
         )
 
         script = file("${moduleDir}/resources/renumber_residues.py")
+        fixup_script = file("${moduleDir}/resources/fix_titratable_hydrogens.py")
         clean(
             protonate.out,
             script,
+            fixup_script,
             md_config
         )
 

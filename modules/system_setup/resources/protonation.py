@@ -131,10 +131,25 @@ def protonate(system_dir, output_dir, config):
         except Exception as e:
             logger.warning(f"Temporary file removal failed: {e}")
 
+        # ASH/GLH are renamed now, before pdb4amber --reduce ever sees this
+        # residue - reduce builds the correct extra carboxyl hydrogen for
+        # those names just fine. LYN/CYM are deliberately NOT renamed here:
+        # reduce doesn't reliably hydrogenate a pre-renamed LYN/CYM
+        # residue (see fix_titratable_hydrogens() in utils.py), so those
+        # stay as plain LYS/CYS through --reduce and get fixed up
+        # afterward in the `clean` process instead. The full variants
+        # dict (LYN/CYM included) is persisted below so that later step
+        # knows which residues to touch.
+        early_variants = {
+            key: variant
+            for key, variant in protonation_variants.items()
+            if variant in ("ASH", "GLH")
+        }
+
         with open(relaxed_pdb_filepath) as f:
             reduce_pdb_text = f.read()
         renamed_pdb_text = apply_propka_renaming(
-            reduce_pdb_text, protonation_variants, logger,
+            reduce_pdb_text, early_variants, logger,
         )
         with tempfile.NamedTemporaryFile(
             delete=False, suffix=".pdb", mode="w",
@@ -155,6 +170,13 @@ def protonate(system_dir, output_dir, config):
             os.remove(propka_renamed_path)
         except Exception as e:
             logger.warning(f"Temporary file removal failed: {e}")
+
+        # Persisted so the `clean` process can apply the deferred LYN/CYM
+        # fixup (fix_titratable_hydrogens) after pdb4amber --reduce runs -
+        # see the comment above on why those two aren't renamed here.
+        system_data = dict(utils.get_system_data(system_dir))
+        system_data["propka_variants"] = protonation_variants
+        utils.dump_system_data(output_dir, system_data)
 
     except Exception as e:
         name = utils.get_system_data(system_dir)["name"]
