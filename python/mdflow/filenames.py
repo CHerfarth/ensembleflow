@@ -8,6 +8,7 @@ INPCRD = "system.inpcrd"
 LIGAND_MOL2 = "ligand.mol2"
 LIGAND_FRCMOD = "ligand.frcmod"
 
+
 class PDBType(Enum):
     ORIGINAL = "00_original"
     FIXED = "01_post_pdb_fixer"

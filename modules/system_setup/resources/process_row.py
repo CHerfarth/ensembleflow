@@ -3,9 +3,9 @@ import argparse
 import csv
 import logging
 import os
+import shutil
 import sys
 import traceback
-import shutil 
 
 from mdflow import utils
 from mdflow.filenames import PDBType
@@ -74,7 +74,9 @@ def process_pdb_row(row, output_dir, config, ligand_templates_dir=None):
         # prepare_tleap.py's read of the protein track's system_data).
         if not system_data.get("ligand_resname"):
             detected = utils.detect_templated_ligand_resname(
-                original_pdb_path, ligand_templates_dir, logger=logger,
+                original_pdb_path,
+                ligand_templates_dir,
+                logger=logger,
             )
             if detected:
                 system_data["ligand_resname"] = detected
@@ -138,7 +140,9 @@ def main():
         reader = csv.DictReader(f)
         for row in reader:
             process_pdb_row(
-                row, args.output_dir, config,
+                row,
+                args.output_dir,
+                config,
                 ligand_templates_dir=args.ligand_templates_dir,
             )
             system_data = utils.get_system_data(system_dir=args.output_dir)

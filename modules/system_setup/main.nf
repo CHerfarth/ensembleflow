@@ -169,7 +169,7 @@ process fix_pdb {
         """
         mkdir -p fixed
 
-        python3 ${py_script} --system_dir input --output_dir fixed --mdconfig ${md_config} 
+        python3 ${py_script} --system_dir input --output_dir fixed --mdconfig ${md_config}
         """
 }
 
@@ -336,6 +336,7 @@ process minimize_energy {
 
     label 'process_medium'
     label 'process_gpu'
+
     input:
         tuple val(name), path('input/*')
         path py_script

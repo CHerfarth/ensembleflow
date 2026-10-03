@@ -11,14 +11,16 @@ from mdflow.filenames import PDBType
 
 logger = logging.getLogger(__name__)
 
-max_fillable_gap = 10 
+MAX_FILLABLE_GAP = 10
+
 
 def fix(system_dir, output_dir, config):
     """ """
     shared_cfg = config["shared"]
 
     file_handler = utils.add_system_specific_logger(
-        logger=logger, system_dir=output_dir,
+        logger=logger,
+        system_dir=output_dir,
     )
 
     try:
@@ -39,22 +41,23 @@ def fix(system_dir, output_dir, config):
                 f"Stripped ligand residue {ligand_resname!r} before PDBFixer; "
                 "it is parameterized separately by ligand_parameterization",
             )
-            
+
         # Any other HETATM residue - a crystallization additive (glycerol,
         # PEG, a disulfide reagent...), not the declared ligand - has no
         # tleap template and would otherwise reach tleap's final parameter
         # check before failing (see strip_unwanted_hetatms). Strip those
         # too, now that the declared ligand (if any) is already out.
-        keep_resnames = (
-            utils.STANDARD_AA | utils.WATER_RESNAMES | utils.KNOWN_IONS
-        )
+        keep_resnames = utils.STANDARD_AA | utils.WATER_RESNAMES | utils.KNOWN_IONS
         pdb_path = utils.strip_unwanted_hetatms(
-            pdb_path, keep_resnames, output_dir, logger=logger,
+            pdb_path,
+            keep_resnames,
+            output_dir,
+            logger=logger,
         )
 
         fixer = pdbfixer.PDBFixer(filename=pdb_path)
 
-        #-1--- Choose chains ---
+        # -1--- Choose chains ---
         system_data = utils.get_system_data(system_dir)
         keep_chains = set(system_data.get("receptor_chains") or []) | set(
             system_data.get("ligand_chains") or [],
@@ -76,7 +79,7 @@ def fix(system_dir, output_dir, config):
                 "No receptor_chains/ligand_chains specified; keeping all chains",
             )
 
-        #-2.-- Find missing residues and build a filtered dictionary ---
+        # -2.-- Find missing residues and build a filtered dictionary ---
         logger.info("Finding and fixing missing residues...")
         fixer.findMissingResidues()
         if fixer.missingResidues:
@@ -88,8 +91,8 @@ def fix(system_dir, output_dir, config):
         else:
             logger.info("  PDBFixer: no missing residues")
 
-        #-2.1-- Check for unalignable chains and log --
-        
+        # -2.1-- Check for unalignable chains and log --
+
         # findMissingResidues() aligns SEQRES against a chain by sliding it
         # across an array spanning the chain's min-to-max PDB residue
         # number - if that span is longer than SEQRES itself (a numbering
@@ -97,7 +100,8 @@ def fix(system_dir, output_dir, config):
         # based numbering, or enough insertion codes), the alignment is
         # arithmetically impossible and PDBFixer silently drops the chain
         # from missingResidues entirely. That's indistinguishable from "we
-        # checked and nothing's missing" in the log above - flag it here.
+        # checked and nothing's missing" in the log above - flag it here so
+        # it isn't read as a confirmed clean bill of health.
         for chain_id, span, seqres_len in utils.unalignable_seqres_chains(fixer):
             logger.warning(
                 f"  Chain {chain_id}: PDB-numbering span ({span} positions, "
@@ -107,7 +111,7 @@ def fix(system_dir, output_dir, config):
                 "does not mean this chain was actually checked.",
             )
 
-        #-2.2-- Filter out missing residues that won't be filled in (missing_termini + n(missing_internal) > 10) ---
+        # -2.2-- Filter out missing residues that won't be filled in (missing_termini + n(missing_internal) > 10) ---
 
         # Termini are never filled in by addMissingAtoms() - a chain end
         # that isn't SEQRES's actual first/last residue gets capped
@@ -126,9 +130,9 @@ def fix(system_dir, output_dir, config):
                     f"  Chain {chain.id}: leaving terminal gap of "
                     f"{len(residue_names)} residue(s) unfilled - terminal "
                     "gaps are never modeled in, flagged for capping instead.",
-                )           
+                )
                 del fixer.missingResidues[key]
-            elif len(residue_names) >= max_fillable_gap:         
+            elif len(residue_names) >= MAX_FILLABLE_GAP:
                 logger.warning(
                     f"  Chain {chain.id}: internal gap at position {index} "
                     f"is {len(residue_names)} residues long "
@@ -137,13 +141,12 @@ def fix(system_dir, output_dir, config):
                 )
                 del fixer.missingResidues[key]
 
-        #-2.3-- Decide if termini need capping and flag ---
+        # -2.3-- Decide if termini need capping and flag ---
 
         # Decided from the chain's current (pre-replaceNonstandardResidues)
         # residue names against raw SEQRES entries, so both sides use the
         # same vocabulary (e.g. a selenomethionine SEQRES entry "MSE"
         # wouldn't yet have been renamed to "MET" in the topology).
-
         # Converted to plain (chain_id, residue_id) pairs immediately,
         # rather than held as residue objects: replaceNonstandardResidues()
         # rebuilds fixer.topology into a new object when it has anything to
@@ -157,7 +160,7 @@ def fix(system_dir, output_dir, config):
                 f"  Termini flagged for capping: N={cap_n_ids} C={cap_c_ids}",
             )
 
-        #-3--- Find  and replace nonstandard residues---
+        # -3--- Find  and replace nonstandard residues---
         logger.info("Finding and fixing nonstandard residues/atoms...")
         fixer.findNonstandardResidues()
         if fixer.nonstandardResidues:
@@ -169,8 +172,7 @@ def fix(system_dir, output_dir, config):
             logger.info("  PDBFixer: no nonstandard residues")
         fixer.replaceNonstandardResidues()
 
-
-        #-4--- Find missing atoms ---
+        # -4--- Find missing atoms ---
         logger.info("Finding and fixing missing atoms...")
         fixer.findMissingAtoms()
         if fixer.missingAtoms:
@@ -189,14 +191,15 @@ def fix(system_dir, output_dir, config):
         # from the topology as rebuilt by replaceNonstandardResidues().
         for residue in list(fixer.missingTerminals.keys()):
             if (residue.chain.id, residue.id) in cap_c_ids:
-                logger.info(f"  Suppressing automatic OXT for chain {residue.chain.id} "
+                logger.info(
+                    f"  Suppressing automatic OXT for chain {residue.chain.id} "
                     f"residue {residue.id}: flagged for NME capping instead",
                 )
                 del fixer.missingTerminals[residue]
 
         fixer.addMissingAtoms()
 
-        #-4.1-- Detect internal breaks and flag both sides for capping ---
+        # -4.1-- Detect internal breaks and flag both sides for capping ---
 
         # Runs after addMissingAtoms() specifically: a short gap PDBFixer
         # decided to fill in above is now real, bonded residues and
@@ -223,12 +226,9 @@ def fix(system_dir, output_dir, config):
             positions=fixer.positions,
         )
 
-        #-5--- Write out the list of termini to cap for downstream processing ---
         termini_to_cap = [
             (chain_id, int(residue_id), "N") for chain_id, residue_id in cap_n_ids
-        ] + [
-            (chain_id, int(residue_id), "C") for chain_id, residue_id in cap_c_ids
-        ]
+        ] + [(chain_id, int(residue_id), "C") for chain_id, residue_id in cap_c_ids]
         if termini_to_cap:
             logger.info(f"Flagged termini for capping downstream: {termini_to_cap}")
         system_data["termini_to_cap"] = termini_to_cap

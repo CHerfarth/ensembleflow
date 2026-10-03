@@ -39,7 +39,11 @@ def render_tleap_file(tleap_file, replacements):
 
 
 def build_ligand_replacements(
-    system_dir, ligand_dir, ligand_cfg, logger, ligand_templates_dir=None,
+    system_dir,
+    ligand_dir,
+    ligand_cfg,
+    logger,
+    ligand_templates_dir=None,
 ):
     """
     Returns the LIGAND_SOURCE_BLOCK / LIGAND_LOAD_BLOCK / SYSTEM_ASSEMBLY_LINE
@@ -96,9 +100,7 @@ def build_ligand_replacements(
             f"Including ligand {resname!r} via its static AMBER template "
             f"({template['prep']}) in the tleap build",
         )
-        loadparams = "\n".join(
-            f"loadamberparams {f}" for f in template["frcmods"]
-        )
+        loadparams = "\n".join(f"loadamberparams {f}" for f in template["frcmods"])
         # The community .prep file registers its unit under its own name
         # (often lowercase, e.g. "gtp"), not the PDB's residue name (e.g.
         # "GTP") - alias it so LIGAND_LOAD_BLOCK's `loadpdb` (which reads
@@ -106,9 +108,7 @@ def build_ligand_replacements(
         alias = f"{resname} = {template['prep_unit_name']}"
         return {
             "LIGAND_SOURCE_BLOCK": (
-                f"{loadparams}\n"
-                f"loadamberprep {template['prep']}\n"
-                f"{alias}"
+                f"{loadparams}\nloadamberprep {template['prep']}\n{alias}"
             ),
             "LIGAND_LOAD_BLOCK": f"LIG = loadpdb {raw_pdb_path}",
             "SYSTEM_ASSEMBLY_LINE": "system = combine {protein LIG}",
@@ -134,8 +134,7 @@ def build_ligand_replacements(
 
     return {
         "LIGAND_SOURCE_BLOCK": (
-            f"source {ligand_cfg['forcefield']}\n"
-            f"loadamberparams {frcmod_path}"
+            f"source {ligand_cfg['forcefield']}\nloadamberparams {frcmod_path}"
         ),
         "LIGAND_LOAD_BLOCK": f"LIG = loadmol2 {mol2_path}",
         "SYSTEM_ASSEMBLY_LINE": "system = combine {protein LIG}",
@@ -143,7 +142,11 @@ def build_ligand_replacements(
 
 
 def stage_1(
-    system_dir, output_dir, tleap_file, config, ligand_dir=None,
+    system_dir,
+    output_dir,
+    tleap_file,
+    config,
+    ligand_dir=None,
     ligand_templates_dir=None,
 ):
 
@@ -167,7 +170,10 @@ def stage_1(
     }
     replacements.update(
         build_ligand_replacements(
-            system_dir, ligand_dir, ligand_cfg, logger,
+            system_dir,
+            ligand_dir,
+            ligand_cfg,
+            logger,
             ligand_templates_dir=ligand_templates_dir,
         ),
     )
@@ -176,7 +182,11 @@ def stage_1(
 
 
 def stage_2(
-    system_dir, output_dir, tleap_file, config, ligand_dir=None,
+    system_dir,
+    output_dir,
+    tleap_file,
+    config,
+    ligand_dir=None,
     ligand_templates_dir=None,
 ):
 
@@ -209,7 +219,10 @@ def stage_2(
     }
     replacements.update(
         build_ligand_replacements(
-            system_dir, ligand_dir, ligand_cfg, logger,
+            system_dir,
+            ligand_dir,
+            ligand_cfg,
+            logger,
             ligand_templates_dir=ligand_templates_dir,
         ),
     )
@@ -284,7 +297,10 @@ def main():
             logger.warning("Skipping, since missing required files!")
             return
         stage_1(
-            args.system_dir, args.output_dir, args.tleap_file, config,
+            args.system_dir,
+            args.output_dir,
+            args.tleap_file,
+            config,
             ligand_dir=args.ligand_dir,
             ligand_templates_dir=args.ligand_templates_dir,
         )
@@ -296,7 +312,10 @@ def main():
             logger.warning("Skipping, since missing required files!")
             return
         stage_2(
-            args.system_dir, args.output_dir, args.tleap_file, config,
+            args.system_dir,
+            args.output_dir,
+            args.tleap_file,
+            config,
             ligand_dir=args.ligand_dir,
             ligand_templates_dir=args.ligand_templates_dir,
         )

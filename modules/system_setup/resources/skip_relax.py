@@ -17,7 +17,8 @@ def skip_relax(system_dir, output_dir, config):
     forward unchanged as the RELAXED PDB, so downstream steps (PROPKA
     protonation) don't need to know whether FastRelax ran."""
     file_handler = utils.add_system_specific_logger(
-        logger=logger, system_dir=output_dir,
+        logger=logger,
+        system_dir=output_dir,
     )
 
     try:

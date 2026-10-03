@@ -7,6 +7,7 @@
 # previous approach here), these are genuine separate ACE/NME PDB residues
 # tleap's own force field templates recognize directly.
 import argparse
+import hashlib
 import logging
 import os
 import shutil
@@ -18,7 +19,6 @@ import MDAnalysis as mda
 import numpy as np
 from mdflow import utils
 from mdflow.filenames import PDBType
-import hashlib
 
 warnings.filterwarnings("ignore")
 
@@ -46,7 +46,7 @@ def create_universe(n_atoms, name, resname, positions, resids, segid):
 
 
 def get_nme_pos(end_residue):
-    """Places NME's N (aligned with any OXT, or extrapolated from O/CA/C) and C."""
+    """Places NME's N (aligned with any OXT, or extrapolated from O/CA/C) and C (its methyl carbon)."""
     if "OXT" in end_residue.names:
         index = np.where(end_residue.names == "OXT")[0][0]
         N_position = end_residue.positions[index]
@@ -63,9 +63,7 @@ def get_nme_pos(end_residue):
     index_o = np.where(end_residue.names == "O")[0][0]
     index_ca = np.where(end_residue.names == "CA")[0][0]
 
-    mid_point = (
-        end_residue.positions[index_o] + end_residue.positions[index_ca]
-    ) / 2
+    mid_point = (end_residue.positions[index_o] + end_residue.positions[index_ca]) / 2
 
     # find vector connecting mid_point and C
     index_c = np.where(end_residue.names == "C")[0][0]
@@ -92,7 +90,6 @@ def get_ace_pos(end_residue):
     # arbitrary unit vector: creates an arbitrary orientation for the ACE
     # residue's O/methyl plane. The orientation doesn't matter chemically -
     # it gets relaxed/minimized downstream - only the carbonyl position
-    
     # (C1) and bond lengths matter at this stage. Seeded from the residue's
     # own chain/resid (not left to global RNG state) so the same input
     # always produces byte-identical output - otherwise every re-run of
@@ -138,27 +135,33 @@ def build_ace_universe(end_residue, resid, segid):
     positions = np.array(get_ace_pos(end_residue))
     names = ["C", "CH3", "O"]
     return create_universe(
-        n_atoms=3, name=names, resname=3 * ["ACE"],
-        positions=positions, resids=resid * np.ones(3), segid=segid,
+        n_atoms=3,
+        name=names,
+        resname=3 * ["ACE"],
+        positions=positions,
+        resids=resid * np.ones(3),
+        segid=segid,
     )
 
 
 def build_nme_universe(end_residue, resid, segid):
-    """
-    Amber's NME template names the methyl carbon "CH3", not "C" - the
-    latter (a backbone carbonyl carbon name) matches no atom in the
-    template. tleap's loadpdb matches a residue's atoms to its template by
-    name; a mismatch here doesn't error, but tleap silently concludes NME
-    isn't a valid continuation of the chain and falls back to treating the
-    preceding residue as the real C-terminus (adding its own OXT there) -
-    so the structure ends up uncapped even though this residue was written
-    out looking exactly like an NME cap.
-    """
     positions = np.array(get_nme_pos(end_residue))
-    names = ["N", "CH3"]
+    # AMBER's ff19SB/ff14SB NME template names this atom "C" (bonded to
+    # H1/H2/H3), not "CH3" - verified against protein.ff19SB.xml (AmberTools
+    # 24.8, the version pinned in envs/env.yml). ACE's own methyl carbon
+    # really is "CH3" (bonded to the *other* "C", the carbonyl carbon) - the
+    # two residues don't share a naming convention. tleap's loadpdb matches a
+    # residue's atoms to its template by name; "CH3" here matches no atom in
+    # NME, and rather than error tleap silently concludes NME isn't a valid
+    # continuation of the chain, silently leaving it uncapped.
+    names = ["N", "C"]
     return create_universe(
-        n_atoms=2, name=names, resname=2 * ["NME"],
-        positions=positions, resids=resid * np.ones(2), segid=segid,
+        n_atoms=2,
+        name=names,
+        resname=2 * ["NME"],
+        positions=positions,
+        resids=resid * np.ones(2),
+        segid=segid,
     )
 
 
@@ -335,7 +338,8 @@ def insert_ter_and_renumber(pdb_path):
 def cap_termini(system_dir, output_dir, config):
     """ """
     file_handler = utils.add_system_specific_logger(
-        logger=logger, system_dir=output_dir,
+        logger=logger,
+        system_dir=output_dir,
     )
 
     try:

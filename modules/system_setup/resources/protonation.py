@@ -105,7 +105,8 @@ def protonate(system_dir, output_dir, config):
     setup_cfg = config["system_setup"]
 
     file_handler = utils.add_system_specific_logger(
-        logger=logger, system_dir=output_dir,
+        logger=logger,
+        system_dir=output_dir,
     )
 
     try:
@@ -117,13 +118,22 @@ def protonate(system_dir, output_dir, config):
             f"Running PROPKA at pH {target_pH} (on relaxed heavy-atom structure)...",
         )
         with tempfile.NamedTemporaryFile(
-            delete=False, suffix=".pdb", mode="w",
+            delete=False,
+            suffix=".pdb",
+            mode="w",
         ) as propka_in_file:
             propka_in_path = propka_in_file.name
 
-        PDBFile.writeFile(relaxed_pdb.topology, relaxed_pdb.positions, propka_in_path, keepIds=True)
+        PDBFile.writeFile(
+            relaxed_pdb.topology,
+            relaxed_pdb.positions,
+            propka_in_path,
+            keepIds=True,
+        )
         protonation_variants = assign_protonation_states(
-            propka_in_path, target_pH, logger,
+            propka_in_path,
+            target_pH,
+            logger,
         )
 
         try:
@@ -134,10 +144,14 @@ def protonate(system_dir, output_dir, config):
         with open(relaxed_pdb_filepath) as f:
             reduce_pdb_text = f.read()
         renamed_pdb_text = apply_propka_renaming(
-            reduce_pdb_text, protonation_variants, logger,
+            reduce_pdb_text,
+            protonation_variants,
+            logger,
         )
         with tempfile.NamedTemporaryFile(
-            delete=False, suffix=".pdb", mode="w",
+            delete=False,
+            suffix=".pdb",
+            mode="w",
         ) as propka_renamed_file:
             propka_renamed_file.write(renamed_pdb_text)
             propka_renamed_path = propka_renamed_file.name
