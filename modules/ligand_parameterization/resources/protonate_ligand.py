@@ -30,6 +30,7 @@ and formal charge it's handed, silently. So this step:
 The resulting molecule's net formal charge becomes antechamber's `-nc` in
 parameterize_ligand.py.
 """
+
 import argparse
 import logging
 import os
@@ -89,8 +90,7 @@ def build_protonated_ligand(raw_pdb_path, smiles, ph, resname, logger, protonate
             )
         chosen_smiles = variants[0]
         extra = (
-            f" (first of {len(variants)} candidate states)"
-            if len(variants) > 1 else ""
+            f" (first of {len(variants)} candidate states)" if len(variants) > 1 else ""
         )
         logger.info(f"dimorphite-dl @ pH {ph}: {smiles} -> {chosen_smiles}{extra}")
     else:
@@ -132,7 +132,8 @@ def protonate_ligand(system_dir, output_dir, config, ligand_templates_dir=None):
     ligand_cfg = config["ligand_parameterization"]
 
     file_handler = utils.add_system_specific_logger(
-        logger=logger, system_dir=output_dir,
+        logger=logger,
+        system_dir=output_dir,
     )
 
     try:
@@ -151,7 +152,9 @@ def protonate_ligand(system_dir, output_dir, config, ligand_templates_dir=None):
         # threaded from extract_ligand.py) since it's a cheap lookup and
         # every stage should be able to answer "do I have work to do" on
         # its own.
-        template = utils.get_ligand_template(ligand_templates_dir, resname, logger=logger)
+        template = utils.get_ligand_template(
+            ligand_templates_dir, resname, logger=logger,
+        )
         if template is not None:
             logger.info(
                 f"Ligand {resname!r} has a static AMBER template on file - "
@@ -170,13 +173,16 @@ def protonate_ligand(system_dir, output_dir, config, ligand_templates_dir=None):
             )
 
         target_pH = (
-            ligand_cfg.get("protonation_pH")
-            or config["system_setup"]["protonation_pH"]
+            ligand_cfg.get("protonation_pH") or config["system_setup"]["protonation_pH"]
         )
         raw_ligand_path = utils.get_ligand_pdb_filepath(system_dir, LigandPDBType.RAW)
 
         mol, net_charge, chosen_smiles = build_protonated_ligand(
-            raw_ligand_path, smiles, target_pH, resname, logger,
+            raw_ligand_path,
+            smiles,
+            target_pH,
+            resname,
+            logger,
             protonate=ligand_cfg.get("protonate", True),
         )
 
@@ -196,7 +202,8 @@ def protonate_ligand(system_dir, output_dir, config, ligand_templates_dir=None):
         )
 
         protonated_path = utils.get_ligand_pdb_filepath(
-            output_dir, LigandPDBType.PROTONATED,
+            output_dir,
+            LigandPDBType.PROTONATED,
         )
         Chem.MolToPDBFile(mol, protonated_path)
 
@@ -269,7 +276,9 @@ def main():
         return
 
     protonate_ligand(
-        args.system_dir, args.output_dir, config,
+        args.system_dir,
+        args.output_dir,
+        config,
         ligand_templates_dir=args.ligand_templates_dir,
     )
 

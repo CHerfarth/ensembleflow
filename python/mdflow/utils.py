@@ -790,7 +790,7 @@ def extract_hetatm_residue(pdb_path, resname, out_path, logger=None):
 
 
 def renumber_chains_sequential(
-    pdb_path, output_path, logger=None, bond_distance_cutoff=2.0
+    pdb_path, output_path, logger=None, bond_distance_cutoff=2.0,
 ):
     """
        Rewrites resSeq/iCode for standard-amino-acid residues so a PDB-

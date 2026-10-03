@@ -14,7 +14,8 @@ logger = logging.getLogger(__name__)
 def renumber(system_dir, output_dir, config):
     """ """
     file_handler = utils.add_system_specific_logger(
-        logger=logger, system_dir=output_dir,
+        logger=logger,
+        system_dir=output_dir,
     )
 
     try:

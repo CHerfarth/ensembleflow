@@ -377,7 +377,8 @@ def process_pdb_row(row, output_dir, config):
         with (
             tempfile.NamedTemporaryFile(delete=False, suffix=".pdb") as temp_pdb,
             tempfile.NamedTemporaryFile(
-                delete=False, suffix=".pdb",
+                delete=False,
+                suffix=".pdb",
             ) as relaxed_pdb_file,
         ):
             fixed_for_relax_path = temp_pdb.name
@@ -411,12 +412,16 @@ def process_pdb_row(row, output_dir, config):
         target_pH = setup_cfg.get("protonation_pH", 7.4)
         logger.info(f"Running PROPKA at pH {target_pH}...")
         with tempfile.NamedTemporaryFile(
-            delete=False, suffix=".pdb", mode="w",
+            delete=False,
+            suffix=".pdb",
+            mode="w",
         ) as propka_in_file:
             propka_in_path = propka_in_file.name
         PDBFile.writeFile(relaxed_pdb.topology, relaxed_pdb.positions, propka_in_path)
         protonation_variants = assign_protonation_states(
-            propka_in_path, target_pH, logger,
+            propka_in_path,
+            target_pH,
+            logger,
         )
         try:
             os.remove(propka_in_path)
@@ -426,10 +431,14 @@ def process_pdb_row(row, output_dir, config):
         with open(relaxed_pdb_path) as f:
             relaxed_pdb_text = f.read()
         propka_renamed_text = apply_propka_renaming(
-            relaxed_pdb_text, protonation_variants, logger,
+            relaxed_pdb_text,
+            protonation_variants,
+            logger,
         )
         with tempfile.NamedTemporaryFile(
-            delete=False, suffix=".pdb", mode="w",
+            delete=False,
+            suffix=".pdb",
+            mode="w",
         ) as propka_renamed_file:
             propka_renamed_path = propka_renamed_file.name
             propka_renamed_file.write(propka_renamed_text)
@@ -449,7 +458,8 @@ def process_pdb_row(row, output_dir, config):
             "Running pdb4amber --reduce (H-bond network optimization + AMBER19 H addition)...",
         )
         with tempfile.NamedTemporaryFile(
-            delete=False, suffix=".pdb",
+            delete=False,
+            suffix=".pdb",
         ) as pdb4amber_out_file:
             pdb4amber_out_path = pdb4amber_out_file.name
         run_pdb4amber(propka_renamed_path, pdb4amber_out_path, logger)

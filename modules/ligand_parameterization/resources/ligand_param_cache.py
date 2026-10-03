@@ -23,6 +23,7 @@ the .pdb (coordinates) - a cache hit never invokes antechamber, so it
 never gets antechamber's own from-geometry bond perception either, and
 needs those bonds from somewhere reliable instead.
 """
+
 import hashlib
 import json
 import os
@@ -93,8 +94,7 @@ def parse_mol2_atom_params(mol2_path):
     """
     u = mda.Universe(mol2_path, format="MOL2")
     return {
-        atom.name: {"type": atom.type, "charge": float(atom.charge)}
-        for atom in u.atoms
+        atom.name: {"type": atom.type, "charge": float(atom.charge)} for atom in u.atoms
     }
 
 
@@ -181,7 +181,8 @@ def build_mol2_from_cache(sdf_path, pdb_path, resname, atom_params, mol2_out_pat
         "@<TRIPOS>ATOM\n",
     ]
     for i, (name, pos, atype, charge) in enumerate(
-        zip(names, positions, types, charges), start=1,
+        zip(names, positions, types, charges),
+        start=1,
     ):
         lines.append(
             f"{i:>7} {name:<8} {pos.x:>10.4f} {pos.y:>10.4f} {pos.z:>10.4f} "

@@ -13,6 +13,7 @@ system_data["has_ligand"] = False - this module is a no-op for protein-only
 rows, matching how run_fastrelax etc. gate optional steps via config/CSV
 rather than every row needing every column.
 """
+
 import argparse
 import logging
 import os
@@ -27,7 +28,8 @@ logger = logging.getLogger(__name__)
 
 def extract_ligand(system_dir, output_dir, config):
     file_handler = utils.add_system_specific_logger(
-        logger=logger, system_dir=output_dir,
+        logger=logger,
+        system_dir=output_dir,
     )
 
     try:
@@ -44,7 +46,10 @@ def extract_ligand(system_dir, output_dir, config):
         raw_ligand_path = utils.get_ligand_pdb_filepath(output_dir, LigandPDBType.RAW)
 
         n_instances = utils.extract_hetatm_residue(
-            original_pdb_path, resname, raw_ligand_path, logger=logger,
+            original_pdb_path,
+            resname,
+            raw_ligand_path,
+            logger=logger,
         )
         if n_instances == 0:
             raise ValueError(

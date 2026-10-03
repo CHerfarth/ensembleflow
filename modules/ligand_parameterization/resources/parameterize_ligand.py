@@ -16,6 +16,7 @@ extracted+protonated geometry (real crystallographic pose) is still
 used either way - only the expensive antechamber/AM1-BCC computation is
 skipped on a cache hit, never this system's actual coordinates.
 """
+
 import argparse
 import logging
 import os
@@ -43,20 +44,36 @@ def _run(cmd, cwd, logger):
 
 
 def _run_antechamber(
-    protonated_path, mol2_path, frcmod_path, resname, net_charge,
-    ligand_cfg, output_dir,
+    protonated_path,
+    mol2_path,
+    frcmod_path,
+    resname,
+    net_charge,
+    ligand_cfg,
+    output_dir,
 ):
     atom_type = ligand_cfg.get("atom_type", "gaff2")
     _run(
         [
             "antechamber",
-            "-i", os.path.abspath(protonated_path), "-fi", "pdb",
-            "-o", os.path.abspath(mol2_path), "-fo", "mol2",
-            "-c", ligand_cfg.get("charge_method", "bcc"),
-            "-at", atom_type,
-            "-nc", str(net_charge),
-            "-rn", resname,
-            "-pf", "y",
+            "-i",
+            os.path.abspath(protonated_path),
+            "-fi",
+            "pdb",
+            "-o",
+            os.path.abspath(mol2_path),
+            "-fo",
+            "mol2",
+            "-c",
+            ligand_cfg.get("charge_method", "bcc"),
+            "-at",
+            atom_type,
+            "-nc",
+            str(net_charge),
+            "-rn",
+            resname,
+            "-pf",
+            "y",
         ],
         cwd=output_dir,
         logger=logger,
@@ -67,9 +84,14 @@ def _run_antechamber(
     _run(
         [
             "parmchk2",
-            "-i", os.path.abspath(mol2_path), "-f", "mol2",
-            "-o", os.path.abspath(frcmod_path),
-            "-s", atom_type,
+            "-i",
+            os.path.abspath(mol2_path),
+            "-f",
+            "mol2",
+            "-o",
+            os.path.abspath(frcmod_path),
+            "-s",
+            atom_type,
         ],
         cwd=output_dir,
         logger=logger,
@@ -79,12 +101,17 @@ def _run_antechamber(
 
 
 def parameterize_ligand(
-    system_dir, output_dir, config, cache_dir=None, ligand_templates_dir=None,
+    system_dir,
+    output_dir,
+    config,
+    cache_dir=None,
+    ligand_templates_dir=None,
 ):
     ligand_cfg = config["ligand_parameterization"]
 
     file_handler = utils.add_system_specific_logger(
-        logger=logger, system_dir=output_dir,
+        logger=logger,
+        system_dir=output_dir,
     )
 
     try:
@@ -102,7 +129,9 @@ def parameterize_ligand(
         # nothing here to do either, tleap loads it directly in
         # prepare_tleap.py.
         template = utils.get_ligand_template(
-            ligand_templates_dir, resname, logger=logger,
+            ligand_templates_dir,
+            resname,
+            logger=logger,
         )
         if template is not None:
             logger.info(
@@ -118,7 +147,8 @@ def parameterize_ligand(
         atom_type = ligand_cfg.get("atom_type", "gaff2")
 
         protonated_path = utils.get_ligand_pdb_filepath(
-            system_dir, LigandPDBType.PROTONATED,
+            system_dir,
+            LigandPDBType.PROTONATED,
         )
         sdf_path = utils.get_ligand_sdf_filepath(system_dir)
         mol2_path = utils.get_ligand_mol2_filepath(output_dir)
@@ -128,13 +158,21 @@ def parameterize_ligand(
         used_cache = False
         if cache_dir:
             key = lpc.cache_key(
-                resname, chosen_smiles, charge_method, atom_type, net_charge,
+                resname,
+                chosen_smiles,
+                charge_method,
+                atom_type,
+                net_charge,
             )
             atom_params, cached_frcmod = lpc.load_entry(cache_dir, key)
             if atom_params is not None:
                 try:
                     lpc.build_mol2_from_cache(
-                        sdf_path, protonated_path, resname, atom_params, mol2_path,
+                        sdf_path,
+                        protonated_path,
+                        resname,
+                        atom_params,
+                        mol2_path,
                     )
                     shutil.copy2(cached_frcmod, frcmod_path)
                     used_cache = True
@@ -161,8 +199,13 @@ def parameterize_ligand(
 
         if not used_cache:
             _run_antechamber(
-                protonated_path, mol2_path, frcmod_path, resname, net_charge,
-                ligand_cfg, output_dir,
+                protonated_path,
+                mol2_path,
+                frcmod_path,
+                resname,
+                net_charge,
+                ligand_cfg,
+                output_dir,
             )
             logger.info(f"Ligand {resname} parameterized -> {mol2_path}, {frcmod_path}")
 
@@ -244,7 +287,9 @@ def main():
         return
 
     parameterize_ligand(
-        args.system_dir, args.output_dir, config,
+        args.system_dir,
+        args.output_dir,
+        config,
         cache_dir=args.cache_dir or None,
         ligand_templates_dir=args.ligand_templates_dir,
     )
