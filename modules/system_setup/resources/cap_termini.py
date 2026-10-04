@@ -154,7 +154,7 @@ def build_nme_universe(end_residue, resid, segid):
     # residue's atoms to its template by name; "CH3" here matches no atom in
     # NME, and rather than error tleap silently concludes NME isn't a valid
     # continuation of the chain, silently leaving it uncapped.
-    names = ["N", "C"]
+    names = ["N", "CH3"]
     return create_universe(
         n_atoms=2,
         name=names,

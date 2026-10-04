@@ -121,7 +121,7 @@ process stage_pdb_files {
 
     script:
     """
-    cp "${pdb_file}" "${staged_name}"
+    cp ${pdb_file} ${staged_name}
     """
 }
 
@@ -282,13 +282,13 @@ process clean {
 
     script:
         """
+        mkdir -p temp
 
         python3 ${py_script} --system_dir input --output_dir cleaned --mdconfig ${md_config}
 
         echo "============= Running pdb4amber ==================" >> cleaned/log.log
-        pdb4amber -i cleaned/04b_renumbered.pdb -o cleaned/05_reduced.pdb --reduce >> cleaned/log.log 2>&1
-
-
+        pdb4amber -i cleaned/04b_renumbered.pdb -o temp/temp.pdb --dry --nohyd -- >> cleaned/log.log 2>&1
+        pdb4amber -i temp/temp.pdb -o cleaned/05_reduced.pdb --reduce -- >> cleaned/log.log 2>&1
         """
 }
 
