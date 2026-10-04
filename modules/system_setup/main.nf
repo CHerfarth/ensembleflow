@@ -377,7 +377,7 @@ workflow SYSTEM_SETUP {
         md_config = file("${projectDir}/conf/md.yaml")
         ligand_templates_dir = file("${moduleDir}/../ligand_parameterization/resources/ligand_templates")
         
-        script = file("${moduleDir}/resources/process_row.py")
+        script = file("${projectDir}/python/scripts/system_setup/process_row.py")
         process_row(
             csv_with_id.join(stage_pdb_files(pdb_tuples)),
             script,
@@ -388,14 +388,14 @@ workflow SYSTEM_SETUP {
         LIGAND_PARAMETERIZATION(process_row.out)
         ligand_out = LIGAND_PARAMETERIZATION.out
 
-        script = file("${moduleDir}/resources/fix_pdb.py")
+        script = file("${projectDir}/python/scripts/system_setup/fix_pdb.py")
         fix_pdb(
             process_row.out,
             script,
             md_config
         )
 
-        script = file("${moduleDir}/resources/cap_termini.py")
+        script = file("${projectDir}/python/scripts/system_setup/cap_termini.py")
         cap_termini(
             fix_pdb.out,
             script,
@@ -406,7 +406,7 @@ workflow SYSTEM_SETUP {
         run_fastrelax = md_config_map["system_setup"]["run_fastrelax"] as Boolean
 
         if (run_fastrelax) {
-            script = file("${moduleDir}/resources/fastrelax.py")
+            script = file("${projectDir}/python/scripts/system_setup/fastrelax.py")
             relax_pdb(
                 cap_termini.out,
                 script,
@@ -414,7 +414,7 @@ workflow SYSTEM_SETUP {
             )
             relaxed = relax_pdb.out
         } else {
-            script = file("${moduleDir}/resources/skip_relax.py")
+            script = file("${projectDir}/python/scripts/system_setup/skip_relax.py")
             skip_relax(
                 cap_termini.out,
                 script,
@@ -423,14 +423,14 @@ workflow SYSTEM_SETUP {
             relaxed = skip_relax.out
         }
 
-        script = file("${moduleDir}/resources/protonation.py")
+        script = file("${projectDir}/python/scripts/system_setup/protonation.py")
         protonate(
             relaxed,
             script,
             md_config
         )
 
-        script = file("${moduleDir}/resources/renumber_residues.py")
+        script = file("${projectDir}/python/scripts/system_setup/renumber_residues.py")
         clean(
             protonate.out,
             script,
@@ -438,7 +438,7 @@ workflow SYSTEM_SETUP {
         )
 
 
-        script = file("${moduleDir}/resources/prepare_tleap.py")
+        script = file("${projectDir}/python/scripts/system_setup/prepare_tleap.py")
         tleap_file_1 = file("${moduleDir}/resources/tleap_1_template.in")
         tleap_file_2 = file("${moduleDir}/resources/tleap_2_template.in")
         solvate(
@@ -450,7 +450,7 @@ workflow SYSTEM_SETUP {
             ligand_templates_dir
         )
 
-        script = file("${moduleDir}/resources/minimize_energy.py")
+        script = file("${projectDir}/python/scripts/system_setup/minimize_energy.py")
         minimize_energy(
             solvate.out,
             script,

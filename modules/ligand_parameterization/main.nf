@@ -63,6 +63,7 @@ process parameterize_ligand {
     input:
         tuple val(name), path('input/*')
         path py_script
+        path cache_script
         path md_config
         path ligand_templates_dir
     output:
@@ -84,14 +85,14 @@ workflow LIGAND_PARAMETERIZATION {
         md_config = file("${projectDir}/conf/md.yaml")
         ligand_templates_dir = file("${moduleDir}/resources/ligand_templates")
 
-        script = file("${moduleDir}/resources/extract_ligand.py")
+        script = file("${projectDir}/python/scripts/ligand_parameterization/extract_ligand.py")
         extract_ligand(
             process_row_out,
             script,
             md_config,
         )
 
-        script = file("${moduleDir}/resources/protonate_ligand.py")
+        script = file("${projectDir}/python/scripts/ligand_parameterization/protonate_ligand.py")
         protonate_ligand(
             extract_ligand.out,
             script,
@@ -99,10 +100,12 @@ workflow LIGAND_PARAMETERIZATION {
             ligand_templates_dir,
         )
 
-        script = file("${moduleDir}/resources/parameterize_ligand.py")
+        script = file("${projectDir}/python/scripts/ligand_parameterization/parameterize_ligand.py")
+        cache_script = file("${projectDir}/python/scripts/ligand_parameterization/ligand_param_cache.py")
         parameterize_ligand(
             protonate_ligand.out,
             script,
+            cache_script,
             md_config,
             ligand_templates_dir,
         )

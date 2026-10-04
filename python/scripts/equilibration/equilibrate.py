@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-import argparse
 import logging
 import os
-import sys
 import traceback
 
 import numpy as np
 import openmm
 from mdflow import utils
 from mdflow.filenames import CheckpointType, PDBType, TrajectoryType
+from mdflow.step import PipelineStep
 from openmm.app import PDBFile, StateDataReporter
 
 logger = logging.getLogger(__name__)
@@ -315,60 +314,29 @@ def equilibrate(system_dir, output_dir, config):
         logger.removeHandler(file_handler)
 
 
-def main():
-    parser = argparse.ArgumentParser()
+class Equilibrate(PipelineStep):
+    def add_arguments(self, parser):
+        parser.add_argument("--traj_index", type=int, required=True)
 
-    parser.add_argument(
-        "--system_dir",
-        help="Directory containing all necessary system files",
-        required=True,
-    )
-    parser.add_argument(
-        "--output_dir",
-        help="Output directory",
-        required=True,
-    )
-    parser.add_argument(
-        "--mdconfig",
-        help="Path to the MD configuration YAML file.",
-        required=True,
-    )
-    parser.add_argument(
-        "--traj_index",
-        type=int,
-        required=True,
-    )
-    args = parser.parse_args()
+    def check_required_files(self, system_dir, args):
+        return (
+            utils.system_data_present(system_dir)
+            and utils.pdb_present(system_dir, PDBType.ENERGY_MINIMIZED)
+            and utils.prmtop_present(system_dir)
+        )
 
-    config = utils.load_md_config(args.mdconfig)
+    def setup_output(self, system_dir, output_dir, args):
+        os.makedirs(output_dir, exist_ok=True)
+        system_data = dict(utils.get_system_data(system_dir))
+        system_data["traj_index"] = args.traj_index
+        utils.dump_system_data(output_dir, system_data)
+        utils.copy_prmtop_file(system_dir, output_dir)
+        return system_data
 
-    if not os.path.exists(args.system_dir):
-        raise FileNotFoundError(f"Input directory not found: {args.system_dir}")
-
-    if (
-        not utils.system_data_present(args.system_dir)
-        or not utils.pdb_present(args.system_dir, PDBType.ENERGY_MINIMIZED)
-        or not utils.prmtop_present(args.system_dir)
-    ):
-        logger.warning("Skipping, since missing required files!")
-        return
-
-    os.makedirs(args.output_dir, exist_ok=True)
-    system_data = dict(utils.get_system_data(args.system_dir))
-    system_data["traj_index"] = args.traj_index
-    utils.dump_system_data(args.output_dir, system_data)
-    utils.copy_prmtop_file(args.system_dir, args.output_dir)
-
-    equilibrate(args.system_dir, args.output_dir, config)
-
-    logger.info("Equilibration complete.")
+    def run(self, system_dir, output_dir, config, args):
+        equilibrate(system_dir, output_dir, config)
+        logger.info("Equilibration complete.")
 
 
 if __name__ == "__main__":
-    root_logger = logging.getLogger()
-    root_logger.setLevel(logging.INFO)
-    console_handler = logging.StreamHandler(sys.stdout)
-    console_formatter = logging.Formatter("%(levelname)s: %(message)s")
-    console_handler.setFormatter(console_formatter)
-    root_logger.addHandler(console_handler)
-    main()
+    Equilibrate().execute()

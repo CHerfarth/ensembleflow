@@ -4,7 +4,6 @@ import csv
 import logging
 import os
 import shutil
-import sys
 import traceback
 
 from mdflow import utils
@@ -153,10 +152,5 @@ def main():
 
 
 if __name__ == "__main__":
-    root_logger = logging.getLogger()
-    root_logger.setLevel(logging.INFO)
-    console_handler = logging.StreamHandler(sys.stdout)
-    console_formatter = logging.Formatter("%(levelname)s: %(message)s")
-    console_handler.setFormatter(console_formatter)
-    root_logger.addHandler(console_handler)
+    utils.setup_console_logging()
     main()

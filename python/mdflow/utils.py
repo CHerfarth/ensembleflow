@@ -3,6 +3,7 @@ import logging
 import os
 import pickle
 import shutil
+import sys
 
 import numpy as np
 import openmm
@@ -27,6 +28,15 @@ from openmm.app import ForceField, PDBFile, Simulation
 from openmm.app.amberprmtopfile import AmberPrmtopFile
 
 logger = logging.getLogger(__name__)
+
+
+def setup_console_logging() -> None:
+    """Configure the root logger to print INFO+ messages to stdout."""
+    root = logging.getLogger()
+    root.setLevel(logging.INFO)
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setFormatter(logging.Formatter("%(levelname)s: %(message)s"))
+    root.addHandler(handler)
 
 
 def load_md_config(config_path):
@@ -110,17 +120,19 @@ def simulation_startup(
         timestep * openmm.unit.picoseconds,
     )
 
-    # OpenMM's implicit "pick the fastest platform" selection gives no
-    # visibility into why it might skip CUDA - request it explicitly and
-    # log the real reason on failure instead of silently landing on CPU.
+    properties = {
+        'DeterministicForces': 'true', 
+        'Precision': 'double' 
+    }
+
     try:
         platform = openmm.Platform.getPlatformByName("CUDA")
-        simulation = Simulation(topology, system, integrator, platform)
+        simulation = Simulation(topology, system, integrator, platform, properties)
     except Exception as e:
         logger.warning(
             f"CUDA platform unavailable ({e}); falling back to auto-selected platform",
         )
-        simulation = Simulation(topology, system, integrator)
+        simulation = Simulation(topology, system, integrator, properties=properties)
 
     simulation.context.setPositions(positions)
     return simulation, system, integrator

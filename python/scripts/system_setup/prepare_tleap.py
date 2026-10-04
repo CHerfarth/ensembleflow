@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-import argparse
 import logging
 import os
 
 from mdflow import utils
 from mdflow.filenames import LigandPDBType, PDBType
+from mdflow.step import PipelineStep
 
 logger = logging.getLogger(__name__)
 
@@ -230,98 +230,47 @@ def stage_2(
     render_tleap_file(tleap_file, replacements)
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument(
-        "--system_dir",
-        help="Directory containing all necessary system files",
-        required=True,
-    )
-    parser.add_argument(
-        "--output_dir",
-        help="Output directory",
-        required=True,
-    )
-    parser.add_argument(
-        "--stage",
-        type=int,
-        required=True,
-    )
-    parser.add_argument(
-        "--tleap_file",
-        help="Output directory",
-        required=True,
-    )
-    parser.add_argument(
-        "--ligand_dir",
-        help=(
-            "Directory containing this row's ligand_parameterization "
-            "output (ligand.mol2/ligand.frcmod + system_data.pkl). Omit "
-            "for protein-only runs."
-        ),
-        default=None,
-    )
-    parser.add_argument(
-        "--mdconfig",
-        help="Path to the MD configuration YAML file.",
-        required=True,
-    )
-    parser.add_argument(
-        "--ligand_templates_dir",
-        help=(
-            "Directory of static published AMBER templates (see "
-            "ligand_templates/manifest.json). A ligand_resname found "
-            "there is loaded straight into tleap via loadamberprep, "
-            "bypassing ligand_dir's .mol2/.frcmod entirely."
-        ),
-        default=None,
-    )
-    args = parser.parse_args()
+class PrepareTleap(PipelineStep):
+    def add_arguments(self, parser):
+        parser.add_argument("--stage", type=int, required=True)
+        parser.add_argument("--tleap_file", required=True)
+        parser.add_argument(
+            "--ligand_dir",
+            help=(
+                "Directory containing this row's ligand_parameterization "
+                "output (ligand.mol2/ligand.frcmod + system_data.pkl). Omit "
+                "for protein-only runs."
+            ),
+            default=None,
+        )
+        parser.add_argument(
+            "--ligand_templates_dir",
+            help=(
+                "Directory of static published AMBER templates (see "
+                "ligand_templates/manifest.json). A ligand_resname found "
+                "there is loaded straight into tleap via loadamberprep, "
+                "bypassing ligand_dir's .mol2/.frcmod entirely."
+            ),
+            default=None,
+        )
 
-    config = utils.load_md_config(args.mdconfig)
+    def check_required_files(self, system_dir, args):
+        required_pdb = PDBType.REDUCED if args.stage == 1 else PDBType.WITH_SOLVENT
+        return utils.system_data_present(system_dir) and utils.pdb_present(
+            system_dir, pdb_type=required_pdb
+        )
 
-    if not os.path.exists(args.system_dir):
-        raise FileNotFoundError(f"Input directory not found: {args.system_dir}")
-
-    os.makedirs(args.output_dir, exist_ok=True)
-    system_data = dict(utils.get_system_data(args.system_dir))
-    utils.dump_system_data(args.output_dir, system_data)
-    utils.copy_pdb_files(args.system_dir, args.output_dir)
-    utils.move_log_file(args.system_dir, args.output_dir)
-
-    if args.stage == 1:
-        if not utils.system_data_present(args.system_dir) or not utils.pdb_present(
-            args.system_dir,
-            pdb_type=PDBType.REDUCED,
-        ):
-            logger.warning("Skipping, since missing required files!")
-            return
-        stage_1(
-            args.system_dir,
-            args.output_dir,
-            args.tleap_file,
-            config,
+    def run(self, system_dir, output_dir, config, args):
+        kwargs = dict(
             ligand_dir=args.ligand_dir,
             ligand_templates_dir=args.ligand_templates_dir,
         )
-    elif args.stage == 2:
-        if not utils.system_data_present(args.system_dir) or not utils.pdb_present(
-            args.system_dir,
-            pdb_type=PDBType.WITH_SOLVENT,
-        ):
-            logger.warning("Skipping, since missing required files!")
-            return
-        stage_2(
-            args.system_dir,
-            args.output_dir,
-            args.tleap_file,
-            config,
-            ligand_dir=args.ligand_dir,
-            ligand_templates_dir=args.ligand_templates_dir,
-        )
-
-    logger.info("TLeap input preparation complete.")
+        if args.stage == 1:
+            stage_1(system_dir, output_dir, args.tleap_file, config, **kwargs)
+        elif args.stage == 2:
+            stage_2(system_dir, output_dir, args.tleap_file, config, **kwargs)
+        logger.info("TLeap input preparation complete.")
 
 
 if __name__ == "__main__":
-    main()
+    PrepareTleap().execute()

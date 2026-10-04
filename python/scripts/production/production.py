@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-import argparse
 import logging
 import os
-import sys
 import traceback
 from sys import stdout
 
 import openmm
 from mdflow import utils
 from mdflow.filenames import CheckpointType, PDBType, TrajectoryType
+from mdflow.step import PipelineStep
 
 logger = logging.getLogger(__name__)
 
@@ -142,62 +141,28 @@ def production(system_dir, output_dir, config):
         logger.removeHandler(file_handler)
 
 
-def main():
-    parser = argparse.ArgumentParser(
-        description="Process a CSV file to mutate and merge chains in PDB files.",
-    )
-
-    parser.add_argument(
-        "--system_dir",
-        help="Directory containing all necessary equilibration outputs",
-        required=True,
-    )
-    parser.add_argument(
-        "--output_dir",
-        help="Output directory for production results",
-        required=True,
-    )
-    parser.add_argument(
-        "--mdconfig",
-        help="Path to the MD configuration YAML file.",
-        required=True,
-    )
-    args = parser.parse_args()
-
-    config = utils.load_md_config(args.mdconfig)
-
-    if not os.path.exists(args.system_dir):
-        raise FileNotFoundError(f"Input directory not found: {args.system_dir}")
-
-    if (
-        not utils.system_data_present(args.system_dir)
-        or not utils.pdb_present(args.system_dir, pdb_type=PDBType.AFTER_NPT)
-        or not utils.checkpoint_present(
-            args.system_dir,
-            checkpoint_type=CheckpointType.AFTER_EQUILIBRATION,
+class Production(PipelineStep):
+    def check_required_files(self, system_dir, args):
+        return (
+            utils.system_data_present(system_dir)
+            and utils.pdb_present(system_dir, pdb_type=PDBType.AFTER_NPT)
+            and utils.checkpoint_present(
+                system_dir,
+                checkpoint_type=CheckpointType.AFTER_EQUILIBRATION,
+            )
+            and utils.prmtop_present(system_dir)
         )
-        or not utils.prmtop_present(args.system_dir)
-    ):
-        logger.warning(
-            "Skipping, since missing required files!",
-        )
-        return
 
-    system_data = utils.get_system_data(args.system_dir)
-    os.makedirs(args.output_dir, exist_ok=True)
-    utils.dump_system_data(args.output_dir, dict(system_data))
-    utils.copy_prmtop_file(args.system_dir, args.output_dir)
+    def setup_output(self, system_dir, output_dir, args):
+        os.makedirs(output_dir, exist_ok=True)
+        utils.dump_system_data(output_dir, dict(utils.get_system_data(system_dir)))
+        utils.copy_prmtop_file(system_dir, output_dir)
+        return utils.get_system_data(output_dir)
 
-    production(args.system_dir, args.output_dir, config)
-
-    logger.info("Production complete.")
+    def run(self, system_dir, output_dir, config, args):
+        production(system_dir, output_dir, config)
+        logger.info("Production complete.")
 
 
 if __name__ == "__main__":
-    root_logger = logging.getLogger()
-    root_logger.setLevel(logging.INFO)
-    console_handler = logging.StreamHandler(sys.stdout)
-    console_formatter = logging.Formatter("%(levelname)s: %(message)s")
-    console_handler.setFormatter(console_formatter)
-    root_logger.addHandler(console_handler)
-    main()
+    Production().execute()

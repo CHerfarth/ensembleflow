@@ -28,7 +28,7 @@ workflow RUN_PRODUCTION {
 
     main:
         // Define the script location relative to the module file
-        production_script = file("${moduleDir}/resources/production.py")
+        production_script = file("${projectDir}/python/scripts/production/production.py")
         
         // Create a file object for the MD config
         md_config = file("${projectDir}/conf/md.yaml")

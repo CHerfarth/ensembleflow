@@ -47,7 +47,7 @@ workflow ANALYSE {
         produced // Channel of [meta, size, production files] per trajectory
 
     main:
-        analyze_script = file("${moduleDir}/resources/analyze.py")
+        analyze_script = file("${projectDir}/python/scripts/analysis/analyze.py")
         md_config = file("${projectDir}/conf/md.yaml")
 
         structured = structure_files(

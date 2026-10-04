@@ -28,7 +28,7 @@ workflow EQUILIBRATE {
 
     main:
         // Define the script location
-        equilibrate_script = file("${moduleDir}/resources/equilibrate.py")
+        equilibrate_script = file("${projectDir}/python/scripts/equilibration/equilibrate.py")
         
         // Create a file object for the MD config
         md_config = file("${projectDir}/conf/md.yaml")
