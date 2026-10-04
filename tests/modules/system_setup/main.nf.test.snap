@@ -1,0 +1,35 @@
+{
+    "Should run without failures": {
+        "content": [
+            {
+                "0": [
+                    [
+                        "p53_AF2_82",
+                        [
+                            "00_original.pdb:md5,f715b999aa6e4f8c6938e59982df76f1",
+                            "01_post_pdb_fixer.pdb:md5,5a166facdc47bc4e422adeb723f5b021",
+                            "02_capped.pdb:md5,5a166facdc47bc4e422adeb723f5b021",
+                            "03_post_fast_relax.pdb:md5,5a166facdc47bc4e422adeb723f5b021",
+                            "04_post_propka.pdb:md5,5a166facdc47bc4e422adeb723f5b021",
+                            "04b_renumbered.pdb:md5,5a166facdc47bc4e422adeb723f5b021",
+                            "05_reduced.pdb:md5,870ee51d30f8812b0799a6f8df935f91",
+                            "05_reduced_nonprot.pdb:md5,d41d8cd98f00b204e9800998ecf8427e",
+                            "06_tleap_solvated.pdb:md5,be54fb8710c5f833bde7bd7ab689735c",
+                            "07_energy_minimized.pdb:md5,9a0beab55f4c14224cc5a214c6b304f9",
+                            "_unwanted_hetatm_stripped.pdb:md5,f715b999aa6e4f8c6938e59982df76f1",
+                            "after_energy_minimization.chk:md5,3b1e4f552d98941db373443d38b09981",
+                            "log.log:md5,565263180a43018baece6599d804a9c0",
+                            "system.prmtop:md5,d683e9666e8992ff1bfb6ed1e9bc82de",
+                            "system_data.pkl:md5,80943429ab57c84bccee23db1bdad386"
+                        ]
+                    ]
+                ]
+            }
+        ],
+        "timestamp": "2026-10-04T12:21:48.60224819",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.04.2"
+        }
+    }
+}
