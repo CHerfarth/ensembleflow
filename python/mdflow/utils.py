@@ -3,6 +3,7 @@ import logging
 import os
 import pickle
 import shutil
+import re
 
 import numpy as np
 import openmm
@@ -1069,3 +1070,119 @@ def internal_chain_breaks(fixer, gap_distance_cutoff=2.0):
                     breaks.append((chain.id, prev_res, res))
             prev_res, prev_c = res, c_pos
     return breaks
+
+
+_LYS_ZETA_H = re.compile(r"^\d?HZ\d?$")
+_CYS_THIOL_H = re.compile(r"^\d?HG\d?$")
+
+
+def fix_titratable_hydrogens(pdb_path, propka_variants, logger=None):
+    """
+    Deletes the one hydrogen atom that distinguishes a PROPKA-flagged
+    LYS->LYN or CYS->CYM protonation state from pdb4amber --reduce's
+    default (full) protonation, then renames that residue to the variant.
+    Rewrites pdb_path in place.
+
+    This runs *after* --reduce, unlike the ASH/GLH renaming in
+    protonation.py's apply_propka_renaming() (which runs before it, on
+    the heavy-atom-only structure). The two directions aren't symmetric:
+    ASH/GLH each *add* one hydrogen relative to the default ASP/GLU
+    --reduce already builds correctly, and tleap cleanly auto-fills a
+    genuinely-missing atom from its own template - the same mechanism
+    that works for any other missing atom, so renaming before --reduce
+    is fine there. LYN/CYM each *remove* one hydrogen relative to the
+    default LYS/CYS --reduce builds, and reduce's own AMBER-name
+    recognition (its bundled residue connectivity database - not the
+    pdb4amber Python package's own RESPROT/AMBER_SUPPORTED_RESNAMES
+    tables, which list ASH/GLH but use "LYH" instead of "LYN" and have
+    no CYM entry at all) doesn't reliably hydrogenate a pre-renamed
+    LYN/CYM residue: it can add zero (or oddly-named) zeta/thiol
+    hydrogens, leaving amino19.lib's LYN/CYM templates unable to find
+    the atom they expect by name - which is why tleap ends up
+    auto-building one itself and failing "does not have a type" on it.
+    Letting --reduce fully protonate as plain LYS/CYS first (which it's
+    reliable at) and then deterministically removing the specific extra
+    hydrogen ourselves sidesteps needing --reduce to understand these
+    variant names at all.
+
+    propka_variants is the full {(chain, res_num): variant} dict from
+    protonation.py's assign_protonation_states() - only entries whose
+    variant is "LYN" or "CYM" are acted on here; ASH/GLH entries (already
+    handled upstream) and HIS (handled by --reduce's own tautomer
+    geometry) are ignored.
+
+    Raises ValueError if a flagged residue isn't found, or doesn't carry
+    the expected number of removable hydrogens (3 for LYS->LYN, 1 for
+    CYS->CYM, matched by name against reduce's usual "HZ1"/"1HZ"-style
+    naming) - silently deleting the wrong atom (or none) would produce a
+    chemically wrong system, so this fails loud instead of guessing.
+    """
+    targets = {
+        key: variant
+        for key, variant in propka_variants.items()
+        if variant in ("LYN", "CYM")
+    }
+    if not targets:
+        return
+
+    with open(pdb_path) as f:
+        lines = f.readlines()
+
+    residue_lines = {}
+    for i, line in enumerate(lines):
+        if not line.startswith(("ATOM", "HETATM")) or len(line) < 27:
+            continue
+        chain_id = line[21]
+        try:
+            res_num = int(line[22:26].strip())
+        except ValueError:
+            continue
+        key = (chain_id, res_num)
+        if key in targets:
+            residue_lines.setdefault(key, []).append(i)
+
+    drop_indices = set()
+    for key, variant in targets.items():
+        indices = residue_lines.get(key)
+        if not indices:
+            raise ValueError(
+                f"PROPKA flagged chain {key[0]!r} residue {key[1]} for "
+                f"{variant}, but no matching residue was found in "
+                f"{pdb_path!r} after pdb4amber --reduce - check "
+                "chain/residue numbering stayed consistent through "
+                "renumber_chains_sequential.",
+            )
+        pattern = _LYS_ZETA_H if variant == "LYN" else _CYS_THIOL_H
+        expected = 3 if variant == "LYN" else 1
+        h_indices = [i for i in indices if pattern.match(lines[i][12:16].strip())]
+        if len(h_indices) != expected:
+            names = [lines[i][12:16].strip() for i in indices]
+            raise ValueError(
+                f"PROPKA flagged chain {key[0]!r} residue {key[1]} for "
+                f"{variant}, expected {expected} removable hydrogen(s) "
+                f"on it after pdb4amber --reduce but found "
+                f"{len(h_indices)} matching atom(s) - reduce's actual "
+                f"hydrogen naming for this residue didn't match what "
+                f"was expected. Residue atoms: {names}",
+            )
+        drop = h_indices[-1]
+        drop_indices.add(drop)
+        new_resname = f"{variant:<3s}"[:3]
+        for i in indices:
+            if i == drop:
+                continue
+            lines[i] = lines[i][:17] + new_resname + lines[i][20:]
+
+    out_lines = [line for i, line in enumerate(lines) if i not in drop_indices]
+
+    with open(pdb_path, "w") as f:
+        f.writelines(out_lines)
+
+    if logger is not None:
+        for key, variant in sorted(targets.items()):
+            logger.info(
+                f"  Chain {key[0]} residue {key[1]}: removed the extra "
+                f"hydrogen pdb4amber --reduce added by default and "
+                f"renamed to {variant} (PROPKA-assigned protonation "
+                "state).",
+            )
