@@ -132,7 +132,7 @@ def simulation_startup(
         logger.warning(
             f"CUDA platform unavailable ({e}); falling back to auto-selected platform",
         )
-        simulation = Simulation(topology, system, integrator, properties=properties)
+        simulation = Simulation(topology, system, integrator)
 
     simulation.context.setPositions(positions)
     return simulation, system, integrator
@@ -503,32 +503,6 @@ def copy_prmtop_file(origin_dir, target_dir):
     os.makedirs(target_dir, exist_ok=True)
     if prmtop_present(origin_dir):
         shutil.copy2(get_prmtop_filepath(origin_dir), get_prmtop_filepath(target_dir))
-
-
-def parse_chain_field(value, field_name):
-    """
-    Normalize ligand_chains / receptor_chains from CSV into a Python list of strings.
-    """
-    if value is None:
-        return []
-    if isinstance(value, list):
-        return [str(x).strip() for x in value if str(x).strip()]
-    if not isinstance(value, str):
-        return [str(value).strip()] if str(value).strip() else []
-    s = value.strip()
-    if not s:
-        return []
-    if s.startswith("[") and s.endswith("]"):
-        try:
-            parsed = json.loads(s)
-        except json.JSONDecodeError as e:
-            raise ValueError(
-                f"Failed to parse {field_name} as JSON list: {value}",
-            ) from e
-        if isinstance(parsed, list):
-            return [str(x).strip() for x in parsed if str(x).strip()]
-        return [str(parsed).strip()] if str(parsed).strip() else []
-    return [s]
 
 
 STANDARD_AA = {

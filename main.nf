@@ -1,4 +1,4 @@
-include { SYSTEM_SETUP } from './modules/system_setup/main.nf'
+include { SYSTEM_SETUP } from './subworkflows/system_setup/main.nf'
 include { EQUILIBRATE } from './modules/equilibration/main.nf'
 include { RUN_PRODUCTION } from './modules/production/main.nf'
 include { ANALYSE } from './modules/analysis/main.nf'
