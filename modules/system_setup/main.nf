@@ -288,7 +288,7 @@ process clean {
         echo "============= Running pdb4amber ==================" >> cleaned/log.log
         pdb4amber -i cleaned/04b_renumbered.pdb -o cleaned/05_reduced.pdb --reduce >> cleaned/log.log 2>&1
 
-        echo "============= Fixing LYN/CYM titratable hydrogens ==================" >> cleaned/log.log
+        echo "============= Fixing LYN/CYM/HIP titratable hydrogens ==================" >> cleaned/log.log
         python3 ${fixup_script} --system_dir cleaned >> cleaned/log.log 2>&1
         """
 }

@@ -19,11 +19,15 @@ def assign_protonation_states(pdb_path, pH, logger):
     Runs PROPKA on the structure and returns a dict mapping
     (chain_id, res_num) -> variant_name for non-default protonation states.
 
-    HIS is skipped — reduce (run later, in the clean process) makes the
-    geometric HIE/HID/HIP tautomer decision; this file still has plain HIS
-    residues at the point this function runs.
+    HIS is split between two tools: PROPKA decides the *charge* (HIP if
+    pKa > pH), reduce (run later, in the clean process) decides the neutral
+    *tautomer* (HID vs HIE) and ring flip from the H-bond network. Reduce
+    scores geometry only, so it can't tell a pH-driven HIP from a neutral
+    His - hence HIP comes from here. Neutral His gets no entry and is left
+    to reduce. HIP is applied after reduce, in fix_titratable_hydrogens().
 
     Titratable residues handled:
+      HIS : HIP (doubly protonated, +1) if pKa > pH
       ASP : ASH (protonated, neutral) if pKa > pH
       GLU : GLH (protonated, neutral) if pKa > pH
       LYS : LYN (deprotonated, neutral) if pKa < pH
@@ -48,7 +52,11 @@ def assign_protonation_states(pdb_path, pH, logger):
 
         variant = None
         if res_name == "HIS":
-            pass
+            # Logged for every His, not just flipped ones - a His near pH
+            # is exactly the case worth checking by eye.
+            logger.info(f"  PROPKA: HIS {chain}{res_id} pKa={pka:.2f} (pH {pH})")
+            if protonated:
+                variant = "HIP"
         elif res_name == "ASP" and protonated:
             variant = "ASH"
         elif res_name == "GLU" and protonated:
@@ -138,8 +146,10 @@ def protonate(system_dir, output_dir, config):
         # residue (see fix_titratable_hydrogens() in utils.py), so those
         # stay as plain LYS/CYS through --reduce and get fixed up
         # afterward in the `clean` process instead. The full variants
-        # dict (LYN/CYM included) is persisted below so that later step
-        # knows which residues to touch.
+        # dict (LYN/CYM/HIP included) is persisted below so that later step
+        # knows which residues to touch. HIP is deferred for a different
+        # reason: reduce must still see plain HIS so it can pick the ring
+        # flip; the HIP rename then just lets tleap add the second ring H.
         early_variants = {
             key: variant
             for key, variant in protonation_variants.items()
@@ -171,7 +181,7 @@ def protonate(system_dir, output_dir, config):
         except Exception as e:
             logger.warning(f"Temporary file removal failed: {e}")
 
-        # Persisted so the `clean` process can apply the deferred LYN/CYM
+        # Persisted so the `clean` process can apply the deferred LYN/CYM/HIP
         # fixup (fix_titratable_hydrogens) after pdb4amber --reduce runs -
         # see the comment above on why those two aren't renamed here.
         system_data = dict(utils.get_system_data(system_dir))

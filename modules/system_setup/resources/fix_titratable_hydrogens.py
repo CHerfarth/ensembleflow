@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Fixes up LYN/CYM residues in the pdb4amber --reduce output, run
+Fixes up LYN/CYM/HIP residues in the pdb4amber --reduce output, run
 immediately after `pdb4amber ... --reduce` in the `clean` process (see
 main.nf) and before tleap ever sees the file.
 
@@ -10,6 +10,11 @@ LYS/CYS (which it does correctly), then this script removes exactly the
 one hydrogen that distinguishes the PROPKA-assigned variant and renames
 the residue. See utils.fix_titratable_hydrogens() for why this has to
 happen after --reduce rather than before it, like ASH/GLH.
+
+HIS with a PROPKA pKa above the target pH is renamed HIP here too, after
+reduce has chosen the ring flip. PROPKA's residue keys are translated to
+pdb4amber's renumbered residues by file order against the PDB PROPKA ran
+on (03_post_fast_relax).
 """
 import argparse
 import logging
@@ -43,7 +48,13 @@ def main():
         propka_variants = system_data.get("propka_variants", {})
 
         reduced_pdb_path = utils.get_pdb_filepath(args.system_dir, PDBType.REDUCED)
-        utils.fix_titratable_hydrogens(reduced_pdb_path, propka_variants, logger=logger)
+        residue_map = utils.map_residues_by_order(
+            utils.get_pdb_filepath(args.system_dir, PDBType.RELAXED),
+            reduced_pdb_path,
+        )
+        utils.fix_titratable_hydrogens(
+            reduced_pdb_path, propka_variants, residue_map=residue_map, logger=logger,
+        )
 
         logger.info("Titratable-hydrogen fixup complete.")
 
