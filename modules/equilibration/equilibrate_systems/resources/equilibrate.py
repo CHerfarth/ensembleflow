@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 import logging
 import os
-import traceback
 import sys
+import traceback
 
 import numpy as np
 import openmm

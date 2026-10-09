@@ -2,6 +2,7 @@
 import logging
 import os
 
+import ligand_files
 from mdflow import utils
 from mdflow.filenames import LigandPDBType, PDBType
 from mdflow.step import PipelineStep
@@ -114,7 +115,7 @@ def build_ligand_replacements(
             "SYSTEM_ASSEMBLY_LINE": "system = combine {protein LIG}",
         }
 
-    if ligand_dir is None or not utils.ligand_params_present(ligand_dir):
+    if ligand_dir is None or not ligand_files.ligand_params_present(ligand_dir):
         raise FileNotFoundError(
             f"ligand_resname={resname!r} was set for this system but the "
             f"ligand's .mol2/.frcmod are missing from {ligand_dir!r} - "
@@ -257,7 +258,7 @@ class PrepareTleap(PipelineStep):
     def check_required_files(self, system_dir, args):
         required_pdb = PDBType.REDUCED if args.stage == 1 else PDBType.WITH_SOLVENT
         return utils.system_data_present(system_dir) and utils.pdb_present(
-            system_dir, pdb_type=required_pdb
+            system_dir, pdb_type=required_pdb,
         )
 
     def run(self, system_dir, output_dir, config, args):

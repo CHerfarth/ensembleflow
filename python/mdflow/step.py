@@ -9,8 +9,7 @@ logger = logging.getLogger(__name__)
 
 
 class PipelineStep:
-    """Base class for pipeline steps.
-    """
+    """Base class for pipeline steps."""
 
     def add_arguments(self, parser: argparse.ArgumentParser) -> None:
         pass
@@ -19,7 +18,7 @@ class PipelineStep:
         return utils.system_data_present(system_dir)
 
     def setup_output(
-        self, system_dir: str, output_dir: str, args: argparse.Namespace
+        self, system_dir: str, output_dir: str, args: argparse.Namespace,
     ) -> dict:
         os.makedirs(output_dir, exist_ok=True)
         system_data = dict(utils.get_system_data(system_dir))

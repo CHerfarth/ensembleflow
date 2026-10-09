@@ -32,7 +32,6 @@ parameterize_ligand.py.
 """
 
 import logging
-import os
 import traceback
 
 from mdflow import utils
@@ -152,7 +151,9 @@ def protonate_ligand(system_dir, output_dir, config, ligand_templates_dir=None):
         # every stage should be able to answer "do I have work to do" on
         # its own.
         template = utils.get_ligand_template(
-            ligand_templates_dir, resname, logger=logger,
+            ligand_templates_dir,
+            resname,
+            logger=logger,
         )
         if template is not None:
             logger.info(

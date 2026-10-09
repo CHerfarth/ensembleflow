@@ -116,7 +116,7 @@ def fastrelax(system_dir, output_dir, config):
 class FastRelax(PipelineStep):
     def check_required_files(self, system_dir, args):
         return utils.system_data_present(system_dir) and utils.pdb_present(
-            system_dir, pdb_type=PDBType.CAPPED
+            system_dir, pdb_type=PDBType.CAPPED,
         )
 
     def run(self, system_dir, output_dir, config, args):

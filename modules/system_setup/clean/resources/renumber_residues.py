@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 import logging
-import os
 import traceback
 
+import renumbering
 from mdflow import utils
 from mdflow.filenames import PDBType
 from mdflow.step import PipelineStep
@@ -22,7 +22,9 @@ def renumber(system_dir, output_dir, config):
         pdb_path = utils.get_pdb_filepath(system_dir, PDBType.PROPKA)
         out_path = utils.get_pdb_filepath(output_dir, PDBType.RENUMBERED)
 
-        mapping = utils.renumber_chains_sequential(pdb_path, out_path, logger=logger)
+        mapping = renumbering.renumber_chains_sequential(
+            pdb_path, out_path, logger=logger,
+        )
 
         # Persisted in system_data (not just the sibling CSV) so it
         # survives every later stage - each one round-trips this whole
@@ -47,7 +49,7 @@ def renumber(system_dir, output_dir, config):
 class RenumberResidues(PipelineStep):
     def check_required_files(self, system_dir, args):
         return utils.system_data_present(system_dir) and utils.pdb_present(
-            system_dir, pdb_type=PDBType.PROPKA
+            system_dir, pdb_type=PDBType.PROPKA,
         )
 
     def run(self, system_dir, output_dir, config, args):

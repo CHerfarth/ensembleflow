@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 import logging
-import os
 import shutil
 import traceback
 
@@ -39,7 +38,7 @@ def skip_relax(system_dir, output_dir, config):
 class SkipRelax(PipelineStep):
     def check_required_files(self, system_dir, args):
         return utils.system_data_present(system_dir) and utils.pdb_present(
-            system_dir, pdb_type=PDBType.CAPPED
+            system_dir, pdb_type=PDBType.CAPPED,
         )
 
     def run(self, system_dir, output_dir, config, args):

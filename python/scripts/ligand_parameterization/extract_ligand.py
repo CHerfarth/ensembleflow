@@ -15,9 +15,9 @@ rather than every row needing every column.
 """
 
 import logging
-import os
 import traceback
 
+import ligand_extract
 from mdflow import utils
 from mdflow.filenames import LigandPDBType, PDBType
 from mdflow.step import PipelineStep
@@ -44,7 +44,7 @@ def extract_ligand(system_dir, output_dir, config):
         original_pdb_path = utils.get_pdb_filepath(system_dir, PDBType.ORIGINAL)
         raw_ligand_path = utils.get_ligand_pdb_filepath(output_dir, LigandPDBType.RAW)
 
-        n_instances = utils.extract_hetatm_residue(
+        n_instances = ligand_extract.extract_hetatm_residue(
             original_pdb_path,
             resname,
             raw_ligand_path,

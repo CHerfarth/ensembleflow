@@ -8,7 +8,6 @@
 # tleap's own force field templates recognize directly.
 import hashlib
 import logging
-import os
 import shutil
 import traceback
 import warnings
@@ -175,7 +174,7 @@ def cap_chain(chain, chain_id, cap_n_resids, cap_c_resids):
     fragment boundary flagged in cap_n_resids/cap_c_resids (sets of
     residue numbers, in this chain's current PDB numbering) - not just
     the chain's overall first/last residue. A chain with one or more
-    internal breaks (see utils.internal_chain_breaks, and how fix_pdb.py
+    internal breaks (see pdb_fixing.internal_chain_breaks, and how fix_pdb.py
     folds those into the same cap_n_ids/cap_c_ids as real termini) ends
     up as multiple contiguous fragments here, each independently capped
     at whichever of its own two ends was flagged; a chain with no
@@ -347,7 +346,7 @@ def cap_termini(system_dir, output_dir, config):
 
         # The decision (comparing each chain's first/last present residue
         # against SEQRES's first/last entry, plus any internal break
-        # found - see utils.internal_chain_breaks) is made once, in
+        # found - see pdb_fixing.internal_chain_breaks) is made once, in
         # fix_pdb.py - before addMissingAtoms(), since that's also where
         # automatic OXT-completion has to be suppressed for whatever gets
         # flagged here. This step just applies the recorded decision, it
@@ -420,7 +419,7 @@ def cap_termini(system_dir, output_dir, config):
 class CapTermini(PipelineStep):
     def check_required_files(self, system_dir, args):
         return utils.system_data_present(system_dir) and utils.pdb_present(
-            system_dir, pdb_type=PDBType.FIXED
+            system_dir, pdb_type=PDBType.FIXED,
         )
 
     def run(self, system_dir, output_dir, config, args):

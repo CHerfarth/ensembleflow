@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 import logging
-import os
 import traceback
 
+import pdb_fixing
 import pdbfixer
 from mdflow import utils
 from mdflow.filenames import PDBType
@@ -35,7 +35,9 @@ def fix(system_dir, output_dir, config):
         # ligand_parameterization reads it from this same ORIGINAL pdb.
         ligand_resname = system_data.get("ligand_resname")
         if ligand_resname:
-            pdb_path = utils.strip_hetatm_residue(pdb_path, ligand_resname, output_dir)
+            pdb_path = pdb_fixing.strip_hetatm_residue(
+                pdb_path, ligand_resname, output_dir,
+            )
             logger.info(
                 f"Stripped ligand residue {ligand_resname!r} before PDBFixer; "
                 "it is parameterized separately by ligand_parameterization",
@@ -47,7 +49,7 @@ def fix(system_dir, output_dir, config):
         # check before failing (see strip_unwanted_hetatms). Strip those
         # too, now that the declared ligand (if any) is already out.
         keep_resnames = utils.STANDARD_AA | utils.WATER_RESNAMES | utils.KNOWN_IONS
-        pdb_path = utils.strip_unwanted_hetatms(
+        pdb_path = pdb_fixing.strip_unwanted_hetatms(
             pdb_path,
             keep_resnames,
             output_dir,
@@ -101,7 +103,7 @@ def fix(system_dir, output_dir, config):
         # from missingResidues entirely. That's indistinguishable from "we
         # checked and nothing's missing" in the log above - flag it here so
         # it isn't read as a confirmed clean bill of health.
-        for chain_id, span, seqres_len in utils.unalignable_seqres_chains(fixer):
+        for chain_id, span, seqres_len in pdb_fixing.unalignable_seqres_chains(fixer):
             logger.warning(
                 f"  Chain {chain_id}: PDB-numbering span ({span} positions, "
                 f"insertion codes included) exceeds its SEQRES length "
@@ -151,7 +153,7 @@ def fix(system_dir, output_dir, config):
         # rebuilds fixer.topology into a new object when it has anything to
         # replace, which would silently invalidate object-identity
         # comparisons (e.g. `residue in fixer.missingTerminals`) later.
-        cap_n_residues, cap_c_residues = utils.chains_needing_caps(fixer)
+        cap_n_residues, cap_c_residues = pdb_fixing.chains_needing_caps(fixer)
         cap_n_ids = {(chain_id, r.id) for chain_id, r in cap_n_residues}
         cap_c_ids = {(chain_id, r.id) for chain_id, r in cap_c_residues}
         if cap_n_ids or cap_c_ids:
@@ -206,9 +208,9 @@ def fix(system_dir, output_dir, config):
         # absent at this point - either too long to fill (step 2.2) or in
         # a chain unalignable_seqres_chains() already flagged (PDBFixer
         # never even attempted it) - is a genuine break needing capping.
-        # See utils.internal_chain_breaks for why this is a separate
+        # See pdb_fixing.internal_chain_breaks for why this is a separate
         # concern from renumber_chains_sequential() downstream.
-        for chain_id, prev_res, next_res in utils.internal_chain_breaks(fixer):
+        for chain_id, prev_res, next_res in pdb_fixing.internal_chain_breaks(fixer):
             cap_c_ids.add((chain_id, prev_res.id))
             cap_n_ids.add((chain_id, next_res.id))
             logger.warning(
@@ -246,7 +248,7 @@ def fix(system_dir, output_dir, config):
 class FixPDB(PipelineStep):
     def check_required_files(self, system_dir, args):
         return utils.system_data_present(system_dir) and utils.pdb_present(
-            system_dir, pdb_type=PDBType.ORIGINAL
+            system_dir, pdb_type=PDBType.ORIGINAL,
         )
 
     def run(self, system_dir, output_dir, config, args):

@@ -6,6 +6,7 @@ import os
 import shutil
 import traceback
 
+import ligand_detection
 from mdflow import utils
 from mdflow.filenames import PDBType
 
@@ -60,7 +61,7 @@ def process_pdb_row(row, output_dir, config, ligand_templates_dir=None):
         # both (LIGAND_PARAMETERIZATION alone setting it wouldn't reach
         # prepare_tleap.py's read of the protein track's system_data).
         if not system_data.get("ligand_resname"):
-            detected = utils.detect_templated_ligand_resname(
+            detected = ligand_detection.detect_templated_ligand_resname(
                 original_pdb_path,
                 ligand_templates_dir,
                 logger=logger,
