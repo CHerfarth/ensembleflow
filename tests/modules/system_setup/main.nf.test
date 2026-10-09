@@ -1,7 +1,7 @@
 nextflow_workflow {
 
     name "Test Workflow SYSTEM_SETUP"
-    script "modules/system_setup/main.nf"
+    script "subworkflows/system_setup/main.nf"
     workflow "SYSTEM_SETUP"
 
     test("Should run without failures") {

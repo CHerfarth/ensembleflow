@@ -2,6 +2,7 @@
 import logging
 import os
 import traceback
+import sys
 
 import numpy as np
 import openmm
