@@ -208,7 +208,7 @@ def get_ligand_frcmod_filepath(system_dir):
 def get_ligand_template(templates_dir, resname, logger=None):
     """
     Looks up resname in templates_dir's manifest.json (see
-    modules/ligand_parameterization/resources/ligand_templates/) - a
+    assets/ligand_templates/) - a
     small, static, checked-in set of published AMBER residue templates
     (a .prep file plus whatever .frcmod file(s) it needs) for ligands
     someone has already parameterized, e.g. GTP from

@@ -53,13 +53,14 @@ def process_pdb_row(row, output_dir, config, ligand_templates_dir=None):
 
         # A row with no ligand_resname might still carry a co-crystallized
         # ligand that already has a static AMBER template (see
-        # ligand_templates/manifest.json) - detecting that needs nothing
-        # from the CSV beyond the resname itself, so it's worth trying
-        # before treating the row as protein-only. Done here, at the one
-        # point both the protein track and LIGAND_PARAMETERIZATION branch
-        # off from, so whichever resname is used is consistent across
-        # both (LIGAND_PARAMETERIZATION alone setting it wouldn't reach
-        # prepare_tleap.py's read of the protein track's system_data).
+        # assets/ligand_templates/manifest.json) - detecting that needs
+        # nothing from the CSV beyond the resname itself, so it's worth
+        # trying before treating the row as protein-only. Done here, at
+        # the one point both the protein track and the ligand track (see
+        # SYSTEM_SETUP) branch off from, so whichever resname is used is
+        # consistent across both (the ligand track alone setting it
+        # wouldn't reach prepare_tleap.py's read of the protein track's
+        # system_data).
         if not system_data.get("ligand_resname"):
             detected = ligand_detection.detect_templated_ligand_resname(
                 original_pdb_path,

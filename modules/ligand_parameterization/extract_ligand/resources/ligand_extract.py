@@ -2,9 +2,8 @@
 HETATM-ligand extraction helper specific to the extract_ligand step.
 
 Moved here from python/mdflow/utils.py - it's only used by
-extract_ligand.py, so it lives next to it in this folder. (Both will move
-into modules/ligand_parameterization/<step>/resources/ together
-whenever that module is converted to per-step modules.)
+extract_ligand.py, so it lives next to it in this module's resources/
+folder.
 """
 
 

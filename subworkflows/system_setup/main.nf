@@ -1,5 +1,7 @@
-include { LIGAND_PARAMETERIZATION } from '../../modules/ligand_parameterization/main.nf'
 include { process_row } from  '../../modules/system_setup/process_row/main.nf'
+include { extract_ligand } from '../../modules/ligand_parameterization/extract_ligand/main.nf'
+include { protonate_ligand } from '../../modules/ligand_parameterization/protonate_ligand/main.nf'
+include { parameterize_ligand } from '../../modules/ligand_parameterization/parameterize_ligand/main.nf'
 include { fix_pdb } from  '../../modules/system_setup/fix_pdb/main.nf'
 include { cap_termini } from  '../../modules/system_setup/cap_termini/main.nf'
 include { relax_pdb } from  '../../modules/system_setup/relax_pdb/main.nf'
@@ -138,7 +140,7 @@ workflow SYSTEM_SETUP {
     main:
         input_csv = file(params.input_csv)
         md_config = file("${projectDir}/conf/md.yaml")
-        ligand_templates_dir = file("${moduleDir}/../ligand_parameterization/resources/ligand_templates")
+        ligand_templates_dir = file("${projectDir}/assets/ligand_templates")
         
         
         split_csvs = split_input_csv(input_csv).flatten()
@@ -165,8 +167,35 @@ workflow SYSTEM_SETUP {
             ligand_templates_dir
         )        
 
-        LIGAND_PARAMETERIZATION(process_row.out)
-        ligand_out = LIGAND_PARAMETERIZATION.out
+        /*
+         * Ligand track (flattened in from the former LIGAND_PARAMETERIZATION
+         * workflow): one small-molecule ligand per system - GAFF2 atom types,
+         * AM1-BCC charges via antechamber. Rows without a `ligand_resname`
+         * set flow through as no-ops - every step checks
+         * system_data["has_ligand"] and just carries system_data/logs
+         * forward when it's false, so this track can always be joined
+         * against every row regardless of whether that row has a ligand.
+         * It consumes only process_row.out, and only parameterize_ligand.out
+         * (joined below at solvate) is consumed by the protein track, so
+         * the two tracks run in parallel up to that point.
+         */
+        extract_ligand(
+            process_row.out,
+            md_config
+        )
+
+        protonate_ligand(
+            extract_ligand.out,
+            md_config,
+            ligand_templates_dir
+        )
+
+        parameterize_ligand(
+            protonate_ligand.out,
+            md_config,
+            ligand_templates_dir
+        )
+        ligand_out = parameterize_ligand.out
 
         fix_pdb(
             process_row.out,
