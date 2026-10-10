@@ -86,7 +86,6 @@ def get_ace_pos(end_residue):
     xa, ya, za = end_residue.positions[index_ca]
     xg, yg, zg = C1_position
 
-    
     seed_key = f"{end_residue.chainIDs[0]}_{end_residue.resids[0]}"
     seed = int(hashlib.sha256(seed_key.encode()).hexdigest(), 16) % (2**32)
     rng = np.random.default_rng(seed)

@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 import argparse
 import csv
+import json
 import logging
 import os
 import shutil
 import traceback
-import json
 
 import ligand_detection
 from mdflow import utils
 from mdflow.filenames import PDBType
 
 logger = logging.getLogger(__name__)
+
 
 def parse_chain_field(value, field_name):
     """

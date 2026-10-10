@@ -25,7 +25,7 @@ def fix(system_dir, output_dir, config):
         system_data = utils.get_system_data(system_dir)
         pdb_path = utils.get_pdb_filepath(system_dir, PDBType.ORIGINAL)
 
-        # ligands are parametrized seperately and readded later --> strip them 
+        # ligands are parametrized seperately and readded later --> strip them
         ligand_resname = system_data.get("ligand_resname")
         if ligand_resname:
             pdb_path = pdb_fixing.strip_hetatm_residue(
@@ -37,7 +37,6 @@ def fix(system_dir, output_dir, config):
                 f"Stripped ligand residue {ligand_resname!r} before PDBFixer; "
                 "it is parameterized separately by ligand_parameterization",
             )
-
 
         keep_resnames = utils.STANDARD_AA | utils.WATER_RESNAMES | utils.KNOWN_IONS
         pdb_path = pdb_fixing.strip_unwanted_hetatms(

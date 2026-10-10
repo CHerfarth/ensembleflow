@@ -6,11 +6,10 @@ The residue names carry the protonation decisions through pdb4amber's
 renumbering (`clean` runs `pdb4amber --nohyd`), and tleap rebuilds the
 hydrogens from the residue templates.
 """
-import argparse
+
 import logging
 import os
 import subprocess
-import sys
 import traceback
 
 import propka.run
@@ -33,7 +32,8 @@ def is_hydrogen(line):
 def strip_hydrogens(lines):
     """Drops every H atom and reduce's USER records."""
     return [
-        line for line in lines
+        line
+        for line in lines
         if not line.startswith("USER")
         and not (line.startswith(("ATOM", "HETATM")) and is_hydrogen(line))
     ]
@@ -42,7 +42,9 @@ def strip_hydrogens(lines):
 def run_reduce(in_path, out_path, logger):
     """reduce -FLIP; its exit code isn't reliable, so check the output."""
     result = subprocess.run(
-        ["reduce", "-FLIP", in_path], capture_output=True, text=True,
+        ["reduce", "-FLIP", in_path],
+        capture_output=True,
+        text=True,
     )
     if not any(
         line.startswith("ATOM") and is_hydrogen(line)
@@ -61,8 +63,13 @@ def run_reduce(in_path, out_path, logger):
 
 # Name a residue must still have before it is renamed to each variant.
 PARENT_RESNAME = {
-    "HID": "HIS", "HIE": "HIS", "HIP": "HIS",
-    "ASH": "ASP", "GLH": "GLU", "LYN": "LYS", "CYM": "CYS",
+    "HID": "HIS",
+    "HIE": "HIS",
+    "HIP": "HIS",
+    "ASH": "ASP",
+    "GLH": "GLU",
+    "LYN": "LYS",
+    "CYM": "CYS",
 }
 
 
@@ -297,7 +304,11 @@ def protonate(system_dir, output_dir, config):
             "(on the reduce -FLIP output)...",
         )
         protonation_variants, pkas = assign_protonation_states(
-            reduce_path, target_pH, pka_margin, input_ids, logger,
+            reduce_path,
+            target_pH,
+            pka_margin,
+            input_ids,
+            logger,
         )
 
         # Every HIS needs an explicit name: plain HIS silently becomes HIE
@@ -307,14 +318,18 @@ def protonate(system_dir, output_dir, config):
         variants.update(protonation_variants)
         for key, variant in sorted(variants.items()):
             if variant in ("HID", "HIE"):
-                logger.info(f"  reduce: HIS {residue_label(key, input_ids)} → {variant}")
+                logger.info(
+                    f"  reduce: HIS {residue_label(key, input_ids)} → {variant}",
+                )
 
         # Rename, then strip every H: tleap builds the hydrogens from the
         # residue templates, and never removes extra ones. Written as
         # text - reading it back with OpenMM's PDBFile would turn
         # ASH/GLH/HID/HIE back into standard names.
         renamed_pdb_text = apply_renaming(
-            "".join(reduce_lines), variants, logger,
+            "".join(reduce_lines),
+            variants,
+            logger,
         )
         out_lines = strip_hydrogens(renamed_pdb_text.splitlines(keepends=True))
         with open(utils.get_pdb_filepath(output_dir, PDBType.PROPKA), "w") as f:
@@ -324,15 +339,18 @@ def protonate(system_dir, output_dir, config):
         states = []
         for key in sorted(set(pkas) | set(variants)):
             res_name, pka = pkas.get(key, (PARENT_RESNAME.get(variants.get(key)), None))
-            states.append({
-                "chain": key[0],
-                "resnum": key[1],
-                "input_resnum": input_ids.get(key),
-                "resname": res_name,
-                "pka": pka,
-                "assigned": variants.get(key, res_name),
-                "near_cutoff": pka is not None and abs(pka - target_pH) < pka_margin,
-            })
+            states.append(
+                {
+                    "chain": key[0],
+                    "resnum": key[1],
+                    "input_resnum": input_ids.get(key),
+                    "resname": res_name,
+                    "pka": pka,
+                    "assigned": variants.get(key, res_name),
+                    "near_cutoff": pka is not None
+                    and abs(pka - target_pH) < pka_margin,
+                },
+            )
         system_data["protonation_states"] = states
         utils.dump_system_data(output_dir, system_data)
 
@@ -345,6 +363,7 @@ def protonate(system_dir, output_dir, config):
     finally:
         file_handler.close()
         logger.removeHandler(file_handler)
+
 
 class Protonation(PipelineStep):
     def check_required_files(self, system_dir, args):
