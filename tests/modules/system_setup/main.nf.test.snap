@@ -1,0 +1,34 @@
+{
+    "Should run without failures": {
+        "content": [
+            {
+                "0": [
+                    [
+                        "p53_AF2_82",
+                        [
+                            "00_original.pdb:md5,f715b999aa6e4f8c6938e59982df76f1",
+                            "01_post_pdb_fixer.pdb:md5,15098942a3b2b89a57b6f57e3c9de9e5",
+                            "02_capped.pdb:md5,15098942a3b2b89a57b6f57e3c9de9e5",
+                            "03_post_fast_relax.pdb:md5,15098942a3b2b89a57b6f57e3c9de9e5",
+                            "04a_renumbered.pdb:md5,15098942a3b2b89a57b6f57e3c9de9e5",
+                            "04b_reduce_flip.pdb:md5,c4c30900e2fef963b2775c30b74291d2",
+                            "04c_post_propka.pdb:md5,123be04ac31b5a859fd1364972b55316",
+                            "05_pdb4amber.pdb:md5,ea7c0c7edd6a66022948f598ad6327bc",
+                            "05_pdb4amber_nonprot.pdb:md5,d41d8cd98f00b204e9800998ecf8427e",
+                            "06_tleap_solvated.pdb:md5,4db14d95e8cf44f7eae85ffe00963b45",
+                            "_unwanted_hetatm_stripped.pdb:md5,f715b999aa6e4f8c6938e59982df76f1",
+                            "log.log:md5,6622a365e04e57e7d69bf51b275fcba6",
+                            "system.prmtop:md5,9e2e07d9e82e3871ca42697ba600ceae",
+                            "system_data.pkl:md5,dbbd993ccfa47398599a09afb3258d0f"
+                        ]
+                    ]
+                ]
+            }
+        ],
+        "timestamp": "2026-10-10T21:45:24.601047135",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.04.2"
+        }
+    }
+}

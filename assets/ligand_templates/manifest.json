@@ -1,0 +1,10 @@
+{
+    "GTP": {
+        "prep": "GTP.prep",
+        "prep_unit_name": "gtp",
+        "frcmods": [
+            "frcmod.phos"
+        ],
+        "source": "http://amber.manchester.ac.uk (Carlson polyphosphate parameters, J Comp Chem 2003, 24, 1016-1025)"
+    }
+}

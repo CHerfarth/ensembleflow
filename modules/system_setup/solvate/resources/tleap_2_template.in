@@ -1,0 +1,22 @@
+source FORCEFIELD
+source WATER_MODEL
+LIGAND_SOURCE_BLOCK
+
+protein = loadpdb PDB_IN
+LIGAND_LOAD_BLOCK
+SYSTEM_ASSEMBLY_LINE
+
+set default PBRadii mbondi3
+
+solvatebox system SOLVENT_BOX PADDING
+addions system Na+ 0
+addions system Cl- 0
+
+addions system Na+ NUMBER_IONS
+addions system Cl- NUMBER_IONS
+
+
+saveamberparm system PRMTOP INPCRD
+savepdb system PDB_OUT
+
+quit

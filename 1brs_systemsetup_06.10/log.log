@@ -1,0 +1,678 @@
+2026-10-05 18:04:05,815 - INFO - ========== Starting Processing: 1BRS ==========
+2026-10-05 18:04:05,815 - INFO - Input PDB: 1BRS_1BRS.pdb
+2026-10-05 18:04:05,815 - INFO - Output Directory: processed
+2026-10-05 18:04:15,182 - INFO - PDBFixing
+2026-10-05 18:04:15,282 - INFO - Keeping chains ['A', 'D']; removing ['B', 'C', 'E', 'F']
+2026-10-05 18:04:15,295 - INFO - Finding and fixing missing residues...
+2026-10-05 18:04:15,295 - INFO -   PDBFixer missing residues: chain A insert at pos 0: ['ALA', 'GLN']
+2026-10-05 18:04:15,295 - INFO -   PDBFixer missing residues: chain D insert at pos 63: ['GLU', 'ASN']
+2026-10-05 18:04:15,295 - INFO -   Chain A: leaving terminal gap of 2 residue(s) unfilled - terminal gaps are never modeled in, flagged for capping instead.
+2026-10-05 18:04:15,296 - INFO -   Termini flagged for capping: N={('A', '3')} C=set()
+2026-10-05 18:04:15,296 - INFO - Finding and fixing nonstandard residues/atoms...
+2026-10-05 18:04:15,296 - INFO -   PDBFixer: no nonstandard residues
+2026-10-05 18:04:15,296 - INFO - Finding and fixing missing atoms...
+2026-10-05 18:04:15,298 - INFO -   PDBFixer missing atoms: GLN 58 chain D: [<Atom 5 (OE1) of chain 0 residue 0 (GLN)>, <Atom 6 (NE2) of chain 0 residue 0 (GLN)>]Missing residues are []
+2026-10-05 18:04:15,298 - INFO -   PDBFixer missing atoms: LYS 60 chain D: [<Atom 6 (NZ) of chain 0 residue 0 (LYS)>]Missing residues are []
+2026-10-05 18:04:15,298 - INFO -   PDBFixer missing atoms: GLN 61 chain D: [<Atom 3 (CG) of chain 0 residue 0 (GLN)>, <Atom 4 (CD) of chain 0 residue 0 (GLN)>, <Atom 5 (OE1) of chain 0 residue 0 (GLN)>, <Atom 6 (NE2) of chain 0 residue 0 (GLN)>]Missing residues are []
+2026-10-05 18:04:30,123 - INFO - Flagged termini for capping downstream: [('A', 3, 'N')]
+2026-10-05 18:04:41,628 - INFO - Termini flagged for capping: [('A', 3, 'N')]
+2026-10-05 18:04:41,651 - INFO -   Capping chain A: ACE before residue(s)=[3] NME after residue(s)=[]
+2026-10-05 18:04:53,632 - INFO - FastRelax disabled, carrying capped PDB forward unchanged...
+2026-10-05 18:05:05,492 - INFO - Running PROPKA at pH 7.4 (on relaxed heavy-atom structure)...
+2026-10-05 18:05:05,750 - INFO - PROPKA assigned 0 non-default protonation states
+2026-10-05 18:05:05,802 - INFO - Protonation complete.
+2026-10-05 18:05:15,819 - INFO - Renumbering residues ahead of pdb4amber
+2026-10-05 18:05:15,824 - INFO -   No residue renumbering needed; all chains already sequential.
+============= Running pdb4amber ==================
+
+==================================================
+Summary of pdb4amber for: cleaned/04b_renumbered.pdb
+===================================================
+REDUCE returned non-zero exit status: See reduce_info.log for more details
+
+----------Chains
+The following (original) chains have been found:
+A
+D
+
+---------- Alternate Locations (Original Residues!))
+
+The following residues had alternate locations:
+None
+-----------Non-standard-resnames
+
+
+---------- Gaps (Renumbered Residues!)
+gap of 4.389914 A between ACE 1 and ILE 3
+gap of 3.704036 A between VAL 2 and ASN 4
+gap of 3.845384 A between ILE 3 and THR 5
+gap of 4.429475 A between ASN 4 and PHE 6
+gap of 3.379681 A between THR 5 and ASP 7
+gap of 3.536202 A between PHE 6 and GLY 8
+gap of 3.305143 A between ASP 7 and VAL 9
+gap of 3.371806 A between GLY 8 and ALA 10
+gap of 3.246601 A between VAL 9 and ASP 11
+gap of 3.271025 A between ALA 10 and TYR 12
+gap of 3.289455 A between ASP 11 and LEU 13
+gap of 3.296880 A between TYR 12 and GLN 14
+gap of 3.291960 A between LEU 13 and THR 15
+gap of 3.644627 A between GLN 14 and TYR 16
+gap of 3.670063 A between THR 15 and HIE 17
+gap of 3.245065 A between TYR 16 and LYS 18
+gap of 4.735375 A between HIE 17 and LEU 19
+gap of 4.174895 A between LYS 18 and PRO 20
+gap of 4.073022 A between LEU 19 and ASP 21
+gap of 3.166917 A between PRO 20 and ASN 22
+gap of 3.200758 A between ASP 21 and TYR 23
+gap of 4.286776 A between ASN 22 and ILE 24
+gap of 4.607232 A between TYR 23 and THR 25
+gap of 4.191185 A between ILE 24 and LYS 26
+gap of 3.264074 A between THR 25 and SER 27
+gap of 3.383974 A between LYS 26 and GLU 28
+gap of 3.211077 A between SER 27 and ALA 29
+gap of 3.301220 A between GLU 28 and GLN 30
+gap of 3.116030 A between ALA 29 and ALA 31
+gap of 3.054174 A between GLN 30 and LEU 32
+gap of 3.174909 A between ALA 31 and GLY 33
+gap of 3.630096 A between LEU 32 and TRP 34
+gap of 3.840691 A between GLY 33 and VAL 35
+gap of 3.981060 A between TRP 34 and ALA 36
+gap of 3.201728 A between VAL 35 and SER 37
+gap of 3.082275 A between ALA 36 and LYS 38
+gap of 3.247169 A between SER 37 and GLY 39
+gap of 3.185920 A between LYS 38 and ASN 40
+gap of 3.500411 A between GLY 39 and LEU 41
+gap of 3.347767 A between ASN 40 and ALA 42
+gap of 3.089996 A between LEU 41 and ASP 43
+gap of 3.352078 A between ALA 42 and VAL 44
+gap of 3.531202 A between ASP 43 and ALA 45
+gap of 3.995108 A between VAL 44 and PRO 46
+gap of 3.810356 A between ALA 45 and GLY 47
+gap of 3.165690 A between PRO 46 and LYS 48
+gap of 4.347004 A between GLY 47 and SER 49
+gap of 4.540259 A between LYS 48 and ILE 50
+gap of 3.896887 A between SER 49 and GLY 51
+gap of 4.725434 A between ILE 50 and GLY 52
+gap of 3.648027 A between GLY 51 and ASP 53
+gap of 4.155441 A between GLY 52 and ILE 54
+gap of 3.903626 A between ASP 53 and PHE 55
+gap of 3.981858 A between ILE 54 and SER 56
+gap of 3.335309 A between PHE 55 and ASN 57
+gap of 3.203757 A between SER 56 and ARG 58
+gap of 3.342916 A between ASN 57 and GLU 59
+gap of 3.314282 A between ARG 58 and GLY 60
+gap of 3.289334 A between GLU 59 and LYS 61
+gap of 3.445727 A between GLY 60 and LEU 62
+gap of 4.168632 A between LYS 61 and PRO 63
+gap of 3.883680 A between LEU 62 and GLY 64
+gap of 4.406144 A between PRO 63 and LYS 65
+gap of 4.720538 A between GLY 64 and SER 66
+gap of 3.694148 A between LYS 65 and GLY 67
+gap of 3.401289 A between SER 66 and ARG 68
+gap of 3.968433 A between GLY 67 and THR 69
+gap of 4.416434 A between ARG 68 and TRP 70
+gap of 4.376101 A between THR 69 and ARG 71
+gap of 4.740719 A between TRP 70 and GLU 72
+gap of 4.659139 A between ARG 71 and ALA 73
+gap of 4.568195 A between GLU 72 and ASP 74
+gap of 3.967058 A between ALA 73 and ILE 75
+gap of 4.450797 A between ASP 74 and ASN 76
+gap of 3.149508 A between ILE 75 and TYR 77
+gap of 4.071723 A between ASN 76 and THR 78
+gap of 4.076758 A between TYR 77 and SER 79
+gap of 4.801121 A between THR 78 and GLY 80
+gap of 4.285170 A between SER 79 and PHE 81
+gap of 4.136017 A between GLY 80 and ARG 82
+gap of 4.043993 A between PHE 81 and ASN 83
+gap of 4.596164 A between ARG 82 and SER 84
+gap of 3.500314 A between ASN 83 and ASP 85
+gap of 4.092575 A between SER 84 and ARG 86
+gap of 4.549499 A between ASP 85 and ILE 87
+gap of 4.227422 A between ARG 86 and LEU 88
+gap of 4.276861 A between ILE 87 and TYR 89
+gap of 4.434206 A between LEU 88 and SER 90
+gap of 4.301368 A between TYR 89 and SER 91
+gap of 3.063261 A between SER 90 and ASP 92
+gap of 3.333294 A between SER 91 and TRP 93
+gap of 3.566958 A between ASP 92 and LEU 94
+gap of 4.013482 A between TRP 93 and ILE 95
+gap of 4.300845 A between LEU 94 and TYR 96
+gap of 4.544566 A between ILE 95 and LYS 97
+gap of 4.561410 A between TYR 96 and THR 98
+gap of 4.493765 A between LYS 97 and THR 99
+gap of 3.424482 A between THR 98 and ASP 100
+gap of 3.690908 A between THR 99 and HIE 101
+gap of 3.325659 A between ASP 100 and TYR 102
+gap of 3.308232 A between HIE 101 and GLN 103
+gap of 3.381797 A between TYR 102 and THR 104
+gap of 4.514946 A between GLN 103 and PHE 105
+gap of 4.498982 A between THR 104 and THR 106
+gap of 4.386948 A between PHE 105 and LYS 107
+gap of 3.795525 A between THR 106 and ILE 108
+gap of 3.838756 A between LYS 107 and ARG 109
+gap of 41.701821 A between ARG 109 and LYS 111
+gap of 4.348353 A between LYS 110 and ALA 112
+gap of 4.352239 A between LYS 111 and VAL 113
+gap of 4.279705 A between ALA 112 and ILE 114
+gap of 4.116471 A between VAL 113 and ASN 115
+gap of 3.403918 A between ILE 114 and GLY 116
+gap of 3.023156 A between ASN 115 and GLU 117
+gap of 3.212736 A between GLY 116 and GLN 118
+gap of 3.346284 A between GLU 117 and ILE 119
+gap of 3.765201 A between GLN 118 and ARG 120
+gap of 3.570441 A between ILE 119 and SER 121
+gap of 4.807125 A between ARG 120 and ILE 122
+gap of 3.228993 A between SER 121 and SER 123
+gap of 3.214036 A between ILE 122 and ASP 124
+gap of 3.181912 A between SER 123 and LEU 125
+gap of 3.362364 A between ASP 124 and HIE 126
+gap of 3.177294 A between LEU 125 and GLN 127
+gap of 3.337307 A between HIE 126 and THR 128
+gap of 3.303736 A between GLN 127 and LEU 129
+gap of 3.229019 A between THR 128 and LYS 130
+gap of 3.260375 A between LEU 129 and LYS 131
+gap of 3.652115 A between LYS 130 and GLU 132
+gap of 3.285017 A between LYS 131 and LEU 133
+gap of 3.426060 A between GLU 132 and ALA 134
+gap of 3.223712 A between LEU 133 and LEU 135
+gap of 4.217109 A between ALA 134 and PRO 136
+gap of 4.085656 A between LEU 135 and GLU 137
+gap of 3.096425 A between PRO 136 and TYR 138
+gap of 3.160294 A between GLU 137 and TYR 139
+gap of 3.615303 A between TYR 138 and GLY 140
+gap of 3.381658 A between TYR 139 and GLU 141
+gap of 3.262538 A between GLY 140 and ASN 142
+gap of 4.733208 A between GLU 141 and LEU 143
+gap of 3.350286 A between ASN 142 and ASP 144
+gap of 3.354462 A between LEU 143 and ALA 145
+gap of 3.215617 A between ASP 144 and LEU 146
+gap of 3.367341 A between ALA 145 and TRP 147
+gap of 3.281372 A between LEU 146 and ASP 148
+gap of 3.251031 A between TRP 147 and ALA 149
+gap of 3.390926 A between ASP 148 and LEU 150
+gap of 3.212744 A between ALA 149 and THR 151
+gap of 3.606080 A between LEU 150 and GLY 152
+gap of 3.881405 A between THR 151 and TRP 153
+gap of 4.208115 A between GLY 152 and VAL 154
+gap of 4.053522 A between TRP 153 and GLU 155
+gap of 4.119259 A between VAL 154 and TYR 156
+gap of 4.590112 A between GLU 155 and PRO 157
+gap of 4.075099 A between TYR 156 and LEU 158
+gap of 4.399429 A between PRO 157 and VAL 159
+gap of 4.087068 A between LEU 158 and LEU 160
+gap of 3.906377 A between VAL 159 and GLU 161
+gap of 3.837718 A between LEU 160 and TRP 162
+gap of 3.894111 A between GLU 161 and ARG 163
+gap of 4.267707 A between TRP 162 and GLN 164
+gap of 3.240836 A between ARG 163 and PHE 165
+gap of 3.166195 A between GLN 164 and GLU 166
+gap of 3.277149 A between PHE 165 and GLN 167
+gap of 3.228333 A between GLU 166 and SER 168
+gap of 3.176357 A between GLN 167 and LYS 169
+gap of 3.283461 A between SER 168 and GLN 170
+gap of 3.302566 A between LYS 169 and LEU 171
+gap of 3.279674 A between GLN 170 and THR 172
+gap of 3.463682 A between LEU 171 and GLU 173
+gap of 3.788435 A between THR 172 and ASN 174
+gap of 2.798667 A between GLU 173 and GLY 175
+gap of 3.989620 A between ASN 174 and ALA 176
+gap of 3.036468 A between GLY 175 and GLU 177
+gap of 3.470629 A between ALA 176 and SER 178
+gap of 3.265782 A between GLU 177 and VAL 179
+gap of 3.414526 A between SER 178 and LEU 180
+gap of 3.164467 A between VAL 179 and GLN 181
+gap of 3.269628 A between LEU 180 and VAL 182
+gap of 3.319399 A between GLN 181 and PHE 183
+gap of 3.229949 A between VAL 182 and ARG 184
+gap of 3.365367 A between PHE 183 and GLU 185
+gap of 3.223984 A between ARG 184 and ALA 186
+gap of 3.174605 A between GLU 185 and LYS 187
+gap of 3.358922 A between ALA 186 and ALA 188
+gap of 2.981197 A between LYS 187 and GLU 189
+gap of 3.107361 A between ALA 188 and GLY 190
+gap of 3.759395 A between GLU 189 and ALA 191
+gap of 3.854140 A between GLY 190 and ASP 192
+gap of 3.347224 A between ALA 191 and ILE 193
+gap of 4.200221 A between ASP 192 and THR 194
+gap of 3.978833 A between ILE 193 and ILE 195
+gap of 4.121329 A between THR 194 and ILE 196
+gap of 4.054072 A between ILE 195 and LEU 197
+gap of 3.764354 A between ILE 196 and SER 198
+
+---------- Missing heavy atom(s)
+
+None
+============= Fixing LYN/CYM titratable hydrogens ==================
+2026-10-05 18:05:22,422 - INFO - Titratable-hydrogen fixup complete.
+INFO: Titratable-hydrogen fixup complete.
+============= Running tleap (stage 1) ==================
+-I: Adding /opt/miniconda/envs/env/dat/leap/prep to search path.
+-I: Adding /opt/miniconda/envs/env/dat/leap/lib to search path.
+-I: Adding /opt/miniconda/envs/env/dat/leap/parm to search path.
+-I: Adding /opt/miniconda/envs/env/dat/leap/cmd to search path.
+-f: Source tleap_1.in.
+
+Welcome to LEaP!
+(no leaprc in search path)
+Sourcing: ./tleap_1.in
+----- Source: /opt/miniconda/envs/env/dat/leap/cmd/leaprc.protein.ff19SB
+----- Source of /opt/miniconda/envs/env/dat/leap/cmd/leaprc.protein.ff19SB done
+Log file: ./leap.log
+Loading parameters: /opt/miniconda/envs/env/dat/leap/parm/parm19.dat
+Reading title:
+PARM99 + frcmod.ff99SB + frcmod.parmbsc0 + OL3 for RNA + ff19SB
+Loading parameters: /opt/miniconda/envs/env/dat/leap/parm/frcmod.ff19SB
+Reading force field modification type file (frcmod)
+Reading title:
+ff19SB AA-specific backbone CMAPs for protein 07/25/2019
+Loading library: /opt/miniconda/envs/env/dat/leap/lib/amino19.lib
+Loading library: /opt/miniconda/envs/env/dat/leap/lib/aminoct12.lib
+Loading library: /opt/miniconda/envs/env/dat/leap/lib/aminont12.lib
+----- Source: /opt/miniconda/envs/env/dat/leap/cmd/leaprc.water.opc
+----- Source of /opt/miniconda/envs/env/dat/leap/cmd/leaprc.water.opc done
+Loading library: /opt/miniconda/envs/env/dat/leap/lib/atomic_ions.lib
+Loading library: /opt/miniconda/envs/env/dat/leap/lib/solvents.lib
+Loading parameters: /opt/miniconda/envs/env/dat/leap/parm/frcmod.opc
+Reading force field modification type file (frcmod)
+Reading title:
+Parameters for OPC water (JPCL, 2014, 5 (21), pp 3863-3871)
+Loading parameters: /opt/miniconda/envs/env/dat/leap/parm/frcmod.ionslm_126_opc
+Reading force field modification type file (frcmod)
+Reading title:
+Li/Merz ion parameters of atomic ions for the OPC water model (12-6 set)
+Loading PDB file: ./input/05_reduced.pdb
+  total atoms in file: 3350
+  Leap added 674 missing atoms according to residue templates:
+       674 H / lone pairs
+Using ArgH and AspGluO modified Bondi2 radii
+  Solute vdw bounding box:              55.318 48.625 46.758
+  Total bounding box for atom centers:  85.318 78.625 76.758
+  Solvent unit box:                     18.865 18.478 19.006
+  Total vdw box size:                   88.189 81.457 79.713 angstroms.
+  Volume: 572625.837 A^3 
+  Total mass 289167.112 amu,  Density 0.839 g/cc
+  Added 14587 residues.
+5 Na+ ions required to neutralize.
+Adding 5 counter ions to "system" using 1A grid
+Grid extends from solute vdw + 1.47  to  7.38
+Resolution:      1.00 Angstrom.
+Solvent present: replacing closest with ion
+	 when steric overlaps occur
+Calculating grid charges
+(Replacing solvent molecule)
+Placed Na+ in system at (21.48, -2.51, -20.51).
+(Replacing solvent molecule)
+Placed Na+ in system at (7.35, -15.43, -21.85).
+(Replacing solvent molecule)
+Placed Na+ in system at (-2.42, 12.58, -1.97).
+(Replacing solvent molecule)
+Placed Na+ in system at (1.56, -15.22, 2.69).
+(Replacing solvent molecule)
+Placed Na+ in system at (2.40, -17.71, -14.16).
+
+Done adding ions.
+
+/opt/miniconda/envs/env/bin/teLeap: Warning!
+addIons: 1st Ion & target unit have charges of the same sign:
+     unit charge = -1.86517e-13; ion1 charge = -1;
+     can't neutralize.
+Writing pdb file: temp/06_tleap_solvated.pdb
+   printing CRYST1 record to PDB file with box info
+
+/opt/miniconda/envs/env/bin/teLeap: Warning!
+ Converting C-terminal residue name to PDB format: CARG -> ARG
+
+/opt/miniconda/envs/env/bin/teLeap: Warning!
+ Converting N-terminal residue name to PDB format: NLYS -> LYS
+
+/opt/miniconda/envs/env/bin/teLeap: Warning!
+ Converting C-terminal residue name to PDB format: CSER -> SER
+	Quit
+
+Exiting LEaP: Errors = 0; Warnings = 4; Notes = 0.
+============= Running tleap (stage 2) ==================
+-I: Adding /opt/miniconda/envs/env/dat/leap/prep to search path.
+-I: Adding /opt/miniconda/envs/env/dat/leap/lib to search path.
+-I: Adding /opt/miniconda/envs/env/dat/leap/parm to search path.
+-I: Adding /opt/miniconda/envs/env/dat/leap/cmd to search path.
+-f: Source tleap_2.in.
+
+Welcome to LEaP!
+(no leaprc in search path)
+Sourcing: ./tleap_2.in
+----- Source: /opt/miniconda/envs/env/dat/leap/cmd/leaprc.protein.ff19SB
+----- Source of /opt/miniconda/envs/env/dat/leap/cmd/leaprc.protein.ff19SB done
+Log file: ./leap.log
+Loading parameters: /opt/miniconda/envs/env/dat/leap/parm/parm19.dat
+Reading title:
+PARM99 + frcmod.ff99SB + frcmod.parmbsc0 + OL3 for RNA + ff19SB
+Loading parameters: /opt/miniconda/envs/env/dat/leap/parm/frcmod.ff19SB
+Reading force field modification type file (frcmod)
+Reading title:
+ff19SB AA-specific backbone CMAPs for protein 07/25/2019
+Loading library: /opt/miniconda/envs/env/dat/leap/lib/amino19.lib
+Loading library: /opt/miniconda/envs/env/dat/leap/lib/aminoct12.lib
+Loading library: /opt/miniconda/envs/env/dat/leap/lib/aminont12.lib
+----- Source: /opt/miniconda/envs/env/dat/leap/cmd/leaprc.water.opc
+----- Source of /opt/miniconda/envs/env/dat/leap/cmd/leaprc.water.opc done
+Loading library: /opt/miniconda/envs/env/dat/leap/lib/atomic_ions.lib
+Loading library: /opt/miniconda/envs/env/dat/leap/lib/solvents.lib
+Loading parameters: /opt/miniconda/envs/env/dat/leap/parm/frcmod.opc
+Reading force field modification type file (frcmod)
+Reading title:
+Parameters for OPC water (JPCL, 2014, 5 (21), pp 3863-3871)
+Loading parameters: /opt/miniconda/envs/env/dat/leap/parm/frcmod.ionslm_126_opc
+Reading force field modification type file (frcmod)
+Reading title:
+Li/Merz ion parameters of atomic ions for the OPC water model (12-6 set)
+Loading PDB file: ./temp/05_reduced.pdb
+  total atoms in file: 3350
+  Leap added 674 missing atoms according to residue templates:
+       674 H / lone pairs
+Using ArgH and AspGluO modified Bondi2 radii
+  Solute vdw bounding box:              55.318 48.625 46.758
+  Total bounding box for atom centers:  85.318 78.625 76.758
+  Solvent unit box:                     18.865 18.478 19.006
+  Total vdw box size:                   88.189 81.457 79.713 angstroms.
+  Volume: 572625.837 A^3 
+  Total mass 289167.112 amu,  Density 0.839 g/cc
+  Added 14587 residues.
+5 Na+ ions required to neutralize.
+Adding 5 counter ions to "system" using 1A grid
+Grid extends from solute vdw + 1.47  to  7.38
+Resolution:      1.00 Angstrom.
+Solvent present: replacing closest with ion
+	 when steric overlaps occur
+Calculating grid charges
+(Replacing solvent molecule)
+Placed Na+ in system at (21.48, -2.51, -20.51).
+(Replacing solvent molecule)
+Placed Na+ in system at (7.35, -15.43, -21.85).
+(Replacing solvent molecule)
+Placed Na+ in system at (-2.42, 12.58, -1.97).
+(Replacing solvent molecule)
+Placed Na+ in system at (1.56, -15.22, 2.69).
+(Replacing solvent molecule)
+Placed Na+ in system at (2.40, -17.71, -14.16).
+
+Done adding ions.
+
+/opt/miniconda/envs/env/bin/teLeap: Warning!
+addIons: 1st Ion & target unit have charges of the same sign:
+     unit charge = -1.86517e-13; ion1 charge = -1;
+     can't neutralize.
+Adding 52 counter ions to "system" using 1A grid
+Grid extends from solute vdw + 5.51  to  11.42
+Resolution:      1.00 Angstrom.
+Solvent present: replacing closest with ion
+	 when steric overlaps occur
+Calculating grid charges
+(Replacing solvent molecule)
+Placed Na+ in system at (-30.06, 8.27, 10.48).
+(Replacing solvent molecule)
+Placed Na+ in system at (14.38, 17.34, 3.27).
+(Replacing solvent molecule)
+Placed Na+ in system at (8.49, 13.73, 27.95).
+(Replacing solvent molecule)
+Placed Na+ in system at (-9.05, 23.71, 9.67).
+(Replacing solvent molecule)
+Placed Na+ in system at (-5.58, -9.51, 15.85).
+(Replacing solvent molecule)
+Placed Na+ in system at (-6.99, -4.60, -17.42).
+(Replacing solvent molecule)
+Placed Na+ in system at (-24.17, 1.73, 17.06).
+(Replacing solvent molecule)
+Placed Na+ in system at (13.97, -20.68, -2.92).
+(Replacing solvent molecule)
+Placed Na+ in system at (10.08, 21.86, 18.61).
+(Replacing solvent molecule)
+Placed Na+ in system at (26.73, -17.79, -10.80).
+(Replacing solvent molecule)
+Placed Na+ in system at (-27.06, 18.95, 4.54).
+(Replacing solvent molecule)
+Placed Na+ in system at (7.56, 20.47, -7.28).
+(Replacing solvent molecule)
+Placed Na+ in system at (7.56, -16.48, 11.73).
+(Replacing solvent molecule)
+Placed Na+ in system at (-15.92, 11.31, 26.90).
+(Replacing solvent molecule)
+Placed Na+ in system at (8.64, 2.98, 22.00).
+(Replacing solvent molecule)
+Placed Na+ in system at (-18.26, -11.01, -11.87).
+(Replacing solvent molecule)
+Placed Na+ in system at (10.67, 0.47, -33.47).
+(Replacing solvent molecule)
+Placed Na+ in system at (-20.00, 15.57, -28.31).
+(Replacing solvent molecule)
+Placed Na+ in system at (22.47, 13.02, -4.83).
+(Replacing solvent molecule)
+Placed Na+ in system at (15.17, -32.55, -20.81).
+(Replacing solvent molecule)
+Placed Na+ in system at (-12.20, -17.51, 5.24).
+(Replacing solvent molecule)
+Placed Na+ in system at (-25.41, 26.93, 18.29).
+(Replacing solvent molecule)
+Placed Na+ in system at (31.82, -0.17, -24.93).
+(Replacing solvent molecule)
+Placed Na+ in system at (5.86, 31.39, 8.47).
+(Replacing solvent molecule)
+Placed Na+ in system at (-33.64, -4.76, -0.89).
+(Replacing solvent molecule)
+Placed Na+ in system at (-5.08, -2.71, 31.21).
+(Replacing solvent molecule)
+Placed Na+ in system at (3.84, -19.87, -32.36).
+(Replacing solvent molecule)
+Placed Na+ in system at (26.85, -12.73, 13.12).
+(Replacing solvent molecule)
+Placed Na+ in system at (-20.65, 24.37, -13.82).
+(Replacing solvent molecule)
+Placed Na+ in system at (-1.03, 10.09, -13.75).
+(Replacing solvent molecule)
+Placed Na+ in system at (26.42, -16.48, -26.29).
+(Replacing solvent molecule)
+Placed Na+ in system at (0.45, 23.57, 29.73).
+(Replacing solvent molecule)
+Placed Na+ in system at (-32.87, 8.17, -19.24).
+(Replacing solvent molecule)
+Placed Na+ in system at (28.70, 13.03, 6.43).
+(Replacing solvent molecule)
+Placed Na+ in system at (36.24, -7.53, -4.37).
+(Replacing solvent molecule)
+Placed Na+ in system at (-3.94, -28.56, -14.57).
+(Replacing solvent molecule)
+Placed Na+ in system at (10.77, 15.90, -23.37).
+(Replacing solvent molecule)
+Placed Na+ in system at (-29.34, 14.68, 20.92).
+(Replacing solvent molecule)
+Placed Na+ in system at (-21.56, -13.46, 14.45).
+(Replacing solvent molecule)
+Placed Na+ in system at (24.40, 12.02, 20.55).
+(Replacing solvent molecule)
+Placed Na+ in system at (-17.77, 30.45, 1.75).
+(Replacing solvent molecule)
+Placed Na+ in system at (2.06, -26.00, 5.09).
+(Replacing solvent molecule)
+Placed Na+ in system at (30.33, 8.87, -14.68).
+(Replacing solvent molecule)
+Placed Na+ in system at (-15.56, 21.10, 29.85).
+(Replacing solvent molecule)
+Placed Na+ in system at (-32.00, 15.22, -4.54).
+(Replacing solvent molecule)
+Placed Na+ in system at (22.23, -28.41, -11.22).
+(Replacing solvent molecule)
+Placed Na+ in system at (-3.51, 8.89, -17.54).
+(Replacing solvent molecule)
+Placed Na+ in system at (10.52, -13.30, 21.86).
+(Replacing solvent molecule)
+Placed Na+ in system at (19.47, -11.01, -30.88).
+(Replacing solvent molecule)
+Placed Na+ in system at (-17.53, -2.64, 26.24).
+(Replacing solvent molecule)
+Placed Na+ in system at (-18.24, 2.75, -25.78).
+(Replacing solvent molecule)
+Placed Na+ in system at (-25.04, -14.15, -0.60).
+
+Done adding ions.
+Adding 52 counter ions to "system" using 1A grid
+Grid extends from solute vdw + 8.86  to  14.77
+Resolution:      1.00 Angstrom.
+Solvent present: replacing closest with ion
+	 when steric overlaps occur
+Calculating grid charges
+(Replacing solvent molecule)
+Placed Cl- in system at (-1.49, -18.27, 13.00).
+(Replacing solvent molecule)
+Placed Cl- in system at (-8.55, 4.22, -24.72).
+(Replacing solvent molecule)
+Placed Cl- in system at (-28.40, -2.06, -11.93).
+(Replacing solvent molecule)
+Placed Cl- in system at (16.75, -21.16, -25.17).
+(Replacing solvent molecule)
+Placed Cl- in system at (-25.86, 13.88, -17.42).
+(Replacing solvent molecule)
+Placed Cl- in system at (32.07, 7.81, -5.73).
+(Replacing solvent molecule)
+Placed Cl- in system at (3.60, -5.16, 23.39).
+(Replacing solvent molecule)
+Placed Cl- in system at (-27.28, -7.96, 7.40).
+(Replacing solvent molecule)
+Placed Cl- in system at (4.30, 20.03, -16.41).
+(Replacing solvent molecule)
+Placed Cl- in system at (21.24, 17.66, 12.18).
+(Replacing solvent molecule)
+Placed Cl- in system at (-24.24, 6.56, 27.57).
+(Replacing solvent molecule)
+Placed Cl- in system at (-1.49, -26.00, -4.37).
+(Replacing solvent molecule)
+Placed Cl- in system at (-8.35, 23.66, 21.86).
+(Replacing solvent molecule)
+Placed Cl- in system at (30.33, -9.61, 4.32).
+(Replacing solvent molecule)
+Placed Cl- in system at (-25.85, 24.32, -4.10).
+(Replacing solvent molecule)
+Placed Cl- in system at (9.79, -11.97, -31.04).
+(Replacing solvent molecule)
+Placed Cl- in system at (19.96, 11.97, -17.26).
+(Replacing solvent molecule)
+Placed Cl- in system at (15.92, -16.74, 15.29).
+(Replacing solvent molecule)
+Placed Cl- in system at (-33.14, 17.80, 14.06).
+(Replacing solvent molecule)
+Placed Cl- in system at (33.79, -10.08, -14.57).
+(Replacing solvent molecule)
+Placed Cl- in system at (-7.45, -13.93, -13.52).
+(Replacing solvent molecule)
+Placed Cl- in system at (-8.53, 25.65, -2.03).
+(Replacing solvent molecule)
+Placed Cl- in system at (-14.81, -10.77, 22.27).
+(Replacing solvent molecule)
+Placed Cl- in system at (22.71, -1.39, -32.36).
+(Replacing solvent molecule)
+Placed Cl- in system at (-5.08, 15.77, 31.21).
+(Replacing solvent molecule)
+Placed Cl- in system at (4.86, -27.70, -21.78).
+(Replacing solvent molecule)
+Placed Cl- in system at (3.45, 7.30, -26.04).
+(Replacing solvent molecule)
+Placed Cl- in system at (-34.33, 6.11, 1.00).
+(Replacing solvent molecule)
+Placed Cl- in system at (20.43, 3.26, 21.70).
+(Replacing solvent molecule)
+Placed Cl- in system at (25.28, -21.90, -1.90).
+(Replacing solvent molecule)
+Placed Cl- in system at (-17.65, 29.26, 12.98).
+(Replacing solvent molecule)
+Placed Cl- in system at (-18.08, -19.31, -4.50).
+(Replacing solvent molecule)
+Placed Cl- in system at (18.23, 21.71, -4.10).
+(Replacing solvent molecule)
+Placed Cl- in system at (11.98, 24.71, 29.77).
+(Replacing solvent molecule)
+Placed Cl- in system at (-25.75, 6.23, -27.25).
+(Replacing solvent molecule)
+Placed Cl- in system at (29.10, -25.19, -18.64).
+(Replacing solvent molecule)
+Placed Cl- in system at (-27.92, 23.71, 28.68).
+(Replacing solvent molecule)
+Placed Cl- in system at (11.98, -30.73, -8.25).
+(Replacing solvent molecule)
+Placed Cl- in system at (-15.46, 20.42, -21.34).
+(Replacing solvent molecule)
+Placed Cl- in system at (-13.83, 4.50, 34.92).
+(Replacing solvent molecule)
+Placed Cl- in system at (-16.83, -8.61, -22.54).
+(Replacing solvent molecule)
+Placed Cl- in system at (30.98, 1.96, 6.53).
+(Replacing solvent molecule)
+Placed Cl- in system at (30.83, -0.30, 16.06).
+(Replacing solvent molecule)
+Placed Cl- in system at (-24.43, -20.58, 8.06).
+(Replacing solvent molecule)
+Placed Cl- in system at (4.09, 32.20, 18.12).
+(Replacing solvent molecule)
+Placed Cl- in system at (29.32, -7.96, -30.61).
+(Replacing solvent molecule)
+Placed Cl- in system at (-4.48, -19.62, 22.27).
+(Replacing solvent molecule)
+Placed Cl- in system at (-6.75, 1.96, -31.49).
+(Replacing solvent molecule)
+Placed Cl- in system at (-34.33, 6.11, 20.00).
+(Replacing solvent molecule)
+Placed Cl- in system at (37.50, 7.59, -21.14).
+(Replacing solvent molecule)
+Placed Cl- in system at (13.82, -25.82, 6.73).
+(Replacing solvent molecule)
+Placed Cl- in system at (-39.13, 16.30, -12.05).
+
+Done adding ions.
+Checking Unit.
+
+/opt/miniconda/envs/env/bin/teLeap: Note.
+Ignoring the warnings from Unit Checking.
+
+Building topology.
+Building atom parameters.
+Building bond parameters.
+Building angle parameters.
+Building proper torsion parameters.
+Building improper torsion parameters.
+ total 655 improper torsions applied
+Building H-Bond parameters.
+Incorporating Non-Bonded adjustments.
+Not Marking per-residue atom chain types.
+Marking per-residue atom chain types.
+  (Residues lacking connect0/connect1 - 
+   these don't have chain types marked:
+
+	res	total affected
+
+	CARG	1
+	CSER	1
+	NLYS	1
+	WAT	221
+  )
+ (no restraints)
+Writing pdb file: solvated/06_tleap_solvated.pdb
+   printing CRYST1 record to PDB file with box info
+
+/opt/miniconda/envs/env/bin/teLeap: Warning!
+ Converting C-terminal residue name to PDB format: CARG -> ARG
+
+/opt/miniconda/envs/env/bin/teLeap: Warning!
+ Converting N-terminal residue name to PDB format: NLYS -> LYS
+
+/opt/miniconda/envs/env/bin/teLeap: Warning!
+ Converting C-terminal residue name to PDB format: CSER -> SER
+	Quit
+
+Exiting LEaP: Errors = 0; Warnings = 4; Notes = 1.
+2026-10-05 18:07:30,290 - INFO - OpenMM platform: CUDA
+2026-10-05 18:07:30,290 - INFO - Minimizing energy...
+2026-10-05 18:07:31,108 - INFO - Initial energy: 613384634.8887266 kJ/mol
+2026-10-05 18:07:52,141 - INFO - Minimized energy: -929490.6737734079 kJ/mol
+2026-10-05 18:08:04,956 - INFO - [COORDS] post-minimization
+2026-10-05 18:08:04,956 - INFO -   centroid (nm): [4.43811017 4.06479986 3.99352127]
+2026-10-05 18:08:04,958 - INFO -   min (nm): [0.13880461 0.04997616 0.12923214]
+2026-10-05 18:08:04,960 - INFO -   max (nm): [8.73042107 8.10789871 7.96808004]
+2026-10-05 18:08:04,963 - INFO -   range (nm): [8.59161645 8.05792256 7.83884791]
+2026-10-05 18:08:04,979 - INFO - Saved minimization checkpoint

@@ -5,8 +5,8 @@ LOG = "log.log"
 TRAJECTORY_STATS = "stats.csv"
 PRMTOP = "system.prmtop"
 INPCRD = "system.inpcrd"
-PRMTOP = "system.prmtop"
-INPCRD = "system.inpcrd"
+LIGAND_MOL2 = "ligand.mol2"
+LIGAND_FRCMOD = "ligand.frcmod"
 
 
 class PDBType(Enum):
@@ -14,13 +14,23 @@ class PDBType(Enum):
     FIXED = "01_post_pdb_fixer"
     CAPPED = "02_capped"
     RELAXED = "03_post_fast_relax"
-    PROPKA = "04_post_propka"
-    REDUCED = "05_reduced"
+    RENUMBERED = "04a_renumbered"
+    REDUCE_FLIP = "04b_reduce_flip"
+    PROPKA = "04c_post_propka"
+    PDB4AMBER = "05_pdb4amber"
     WITH_SOLVENT = "06_tleap_solvated"
     ENERGY_MINIMIZED = "07_energy_minimized"
     AFTER_NVT = "08_after_nvt"
     AFTER_NPT = "09_after_npt"
     DRY_PROD = "10_dry_prod"
+
+    def filename(self):
+        return self.value + ".pdb"
+
+
+class LigandPDBType(Enum):
+    RAW = "ligand_00_raw"
+    PROTONATED = "ligand_01_protonated"
 
     def filename(self):
         return self.value + ".pdb"

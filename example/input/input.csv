@@ -1,3 +1,0 @@
-target_id,binder,name,ligand_chains,receptor_chains,pdb_path
-Mdm2,True,p53_AF2_82,A,"[""B""]",p53_AF2_82.pdb
-
