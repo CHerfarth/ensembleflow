@@ -1,9 +1,12 @@
+from __future__ import annotations
+
 import json
 import logging
 import os
 import pickle
-import shutil
 import re
+import shutil
+import sys
 
 import numpy as np
 import openmm
@@ -23,11 +26,19 @@ from mdflow.filenames import (
     PDBType,
     TrajectoryType,
 )
-from openmm import XmlSerializer
-from openmm.app import ForceField, PDBFile, Simulation
+from openmm.app import PDBFile, Simulation
 from openmm.app.amberprmtopfile import AmberPrmtopFile
 
 logger = logging.getLogger(__name__)
+
+
+def setup_console_logging() -> None:
+    """Configure the root logger to print INFO+ messages to stdout."""
+    root = logging.getLogger()
+    root.setLevel(logging.INFO)
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setFormatter(logging.Formatter("%(levelname)s: %(message)s"))
+    root.addHandler(handler)
 
 
 def load_md_config(config_path):
@@ -42,40 +53,6 @@ def load_md_config(config_path):
     """
     with open(config_path) as f:
         return yaml.safe_load(f)
-
-
-def serialize_simulation(topology, system, integrator, simulation):
-    system_xml = XmlSerializer.serialize(system)
-    integrator_xml = XmlSerializer.serialize(integrator)
-    checkpoint_file = "checkpoint.chk"
-    simulation.saveCheckpoint(checkpoint_file)
-    with open(checkpoint_file, "rb") as f:
-        checkpoint_data = f.read()
-    return {
-        "topology": topology,
-        "system": system_xml,
-        "integrator": integrator_xml,
-        "checkpoint": checkpoint_data,
-    }
-
-
-def deserialize_simulation(serialized_data):
-    topology = serialized_data["topology"]
-    system = XmlSerializer.deserialize(serialized_data["system"])
-    integrator = XmlSerializer.deserialize(serialized_data["integrator"])
-    checkpoint_data = serialized_data["checkpoint"]
-    simulation = Simulation(topology, system, integrator)
-    checkpoint_file = "temp_checkpoint.chk"
-    with open(checkpoint_file, "wb") as f:
-        f.write(checkpoint_data)
-    simulation.loadCheckpoint(checkpoint_file)
-    return simulation
-
-
-def get_forcefield(forcefield_files=None):
-    if forcefield_files is None:
-        forcefield_files = ["amber19/protein.ff19SB.xml", "amber19/tip3p.xml"]
-    return ForceField(*forcefield_files)
 
 
 def simulation_startup(
@@ -111,12 +88,11 @@ def simulation_startup(
         timestep * openmm.unit.picoseconds,
     )
 
-    # OpenMM's implicit "pick the fastest platform" selection gives no
-    # visibility into why it might skip CUDA - request it explicitly and
-    # log the real reason on failure instead of silently landing on CPU.
+    properties = {"DeterministicForces": "true", "Precision": "double"}
+
     try:
         platform = openmm.Platform.getPlatformByName("CUDA")
-        simulation = Simulation(topology, system, integrator, platform)
+        simulation = Simulation(topology, system, integrator, platform, properties)
     except Exception as e:
         logger.warning(
             f"CUDA platform unavailable ({e}); falling back to auto-selected platform",
@@ -136,19 +112,6 @@ def add_system_specific_logger(logger, system_dir):
     return file_handler
 
 
-def copy_system_files(input_dir, output_dir):
-    if not os.path.isdir(input_dir):
-        raise FileNotFoundError(f"Input directory not found: {input_dir}")
-    os.makedirs(output_dir, exist_ok=True)
-    for entry in os.listdir(input_dir):
-        src_path = os.path.join(input_dir, entry)
-        dest_path = os.path.join(output_dir, entry)
-        if os.path.isdir(src_path):
-            continue
-        assert os.path.isfile(src_path)
-        shutil.copy2(src_path, dest_path)
-
-
 def log_coordinate_stats(positions, label, logger):
     coords = np.array(
         [[v.x, v.y, v.z] for v in positions.value_in_unit(openmm.unit.nanometer)],
@@ -159,28 +122,6 @@ def log_coordinate_stats(positions, label, logger):
     logger.info(f"  min (nm): {coords.min(axis=0)}")
     logger.info(f"  max (nm): {coords.max(axis=0)}")
     logger.info(f"  range (nm): {coords.max(axis=0) - coords.min(axis=0)}")
-
-
-def log_coordinate_stats_prot(positions, topology, label, logger):
-    coords = np.array(
-        [[v.x, v.y, v.z] for v in positions.value_in_unit(openmm.unit.nanometer)],
-    )
-    protein_indices = [
-        atom.index
-        for atom in topology.atoms()
-        if atom.residue.name not in ("HOH", "WAT", "NA", "CL")
-        and atom.element is not None
-    ]
-    protein_coords = coords[protein_indices]
-    centroid = protein_coords.mean(axis=0)
-    box = topology.getPeriodicBoxVectors()
-    logger.info(f"[COORDS] {label}")
-    logger.info(f"  protein centroid (nm): {np.round(centroid, 3)}")
-    logger.info(
-        f"  protein coord range (nm): {np.round(protein_coords.min(axis=0), 3)} "
-        f"to {np.round(protein_coords.max(axis=0), 3)}",
-    )
-    logger.info(f"  box vectors (nm): {box}")
 
 
 def get_system_data(system_dir):
@@ -259,6 +200,14 @@ def get_ligand_pdb_filepath(system_dir, pdb_type: LigandPDBType):
     return os.path.join(system_dir, pdb_type.filename())
 
 
+def get_ligand_sdf_filepath(system_dir):
+    # Bond-order companion to the PROTONATED ligand PDB, written by
+    # protonate_ligand.py - see ligand_param_cache.py for why the SDF
+    # (not the PDB) is the connectivity source on a parameterization
+    # cache hit.
+    return os.path.join(system_dir, LigandPDBType.PROTONATED.value + ".sdf")
+
+
 def get_ligand_mol2_filepath(system_dir):
     return os.path.join(system_dir, LIGAND_MOL2)
 
@@ -270,10 +219,9 @@ def get_ligand_frcmod_filepath(system_dir):
 def get_ligand_template(templates_dir, resname, logger=None):
     """
     Looks up resname in templates_dir's manifest.json (see
-    modules/ligand_parameterization/resources/ligand_templates/) - a
+    assets/ligand_templates/) - a
     small, static, checked-in set of published AMBER residue templates
-    (a .prep file plus whatever .frcmodation to
-    cache here the way there is for antechamb file(s) it needs) for ligands
+    (a .prep file plus whatever .frcmod file(s) it needs) for ligands
     someone has already parameterized, e.g. GTP from
     amber.manchester.ac.uk. There's no charge/atom-type derivation output (see
     ligand_param_cache.py): these files are the finished parameters,
@@ -335,74 +283,6 @@ def get_ligand_template(templates_dir, resname, logger=None):
         "prep_unit_name": entry["prep_unit_name"],
         "frcmods": [os.path.join(templates_dir, f) for f in entry["frcmods"]],
     }
-
-
-def detect_templated_ligand_resname(pdb_path, templates_dir, logger=None):
-    """
-    Scans pdb_path's HETATM records for a resname covered by
-    templates_dir's manifest.json (see get_ligand_template above), for
-    CSV rows that leave ligand_resname blank. This only works for the
-    static-template track: recognizing "this HETATM has a template" needs
-    nothing but its resname, unlike the antechamber/AM1-BCC fallback
-    track, which still needs an explicit ligand_resname (and
-    ligand_smiles) since a protonation state/bond-order assignment can't
-    be inferred from coordinates alone - see protonate_ligand.py.
-
-    Returns None (not an error, just nothing to auto-detect) if
-    templates_dir is falsy, has no manifest, or no HETATM resname in the
-    file (after excluding water/standard amino acids/tleap's own known
-    monatomic ions - none of those need this pipeline's ligand handling)
-    matches a manifest entry. Raises ValueError if more than one distinct
-    HETATM resname matches - this pipeline parameterizes a single ligand
-    per row, so an ambiguous auto-detection needs the CSV's
-    ligand_resname to disambiguate explicitly rather than silently
-    guessing which one was meant.
-    """
-    if not templates_dir:
-        return None
-    manifest_path = os.path.join(templates_dir, "manifest.json")
-    if not os.path.isfile(manifest_path):
-        return None
-    with open(manifest_path) as f:
-        manifest = json.load(f)
-    if not manifest:
-        return None
-
-    excluded = STANDARD_AA | WATER_RESNAMES | KNOWN_IONS
-    found = set()
-    with open(pdb_path) as f:
-        for line in f:
-            if not line.startswith("HETATM") or len(line) < 20:
-                continue
-            resname = line[17:20].strip()
-            if resname in excluded:
-                continue
-            if resname in manifest:
-                found.add(resname)
-
-    if not found:
-        return None
-    if len(found) > 1:
-        raise ValueError(
-            f"Multiple HETATM residues with a static AMBER template were "
-            f"found in {pdb_path!r} ({sorted(found)}) - set ligand_resname "
-            "explicitly in the CSV to disambiguate; auto-detection only "
-            "applies when exactly one templated ligand is present.",
-        )
-    (resname,) = found
-    if logger is not None:
-        logger.info(
-            f"Auto-detected ligand_resname={resname!r} from a static AMBER "
-            "template match (no ligand_resname was set in the CSV for "
-            "this row).",
-        )
-    return resname
-
-
-def ligand_params_present(system_dir):
-    return os.path.isfile(get_ligand_mol2_filepath(system_dir)) and os.path.isfile(
-        get_ligand_frcmod_filepath(system_dir),
-    )
 
 
 def get_checkpoint_filepath(system_dir, checkpoint_type: CheckpointType):
@@ -494,32 +374,6 @@ def copy_prmtop_file(origin_dir, target_dir):
         shutil.copy2(get_prmtop_filepath(origin_dir), get_prmtop_filepath(target_dir))
 
 
-def parse_chain_field(value, field_name):
-    """
-    Normalize ligand_chains / receptor_chains from CSV into a Python list of strings.
-    """
-    if value is None:
-        return []
-    if isinstance(value, list):
-        return [str(x).strip() for x in value if str(x).strip()]
-    if not isinstance(value, str):
-        return [str(value).strip()] if str(value).strip() else []
-    s = value.strip()
-    if not s:
-        return []
-    if s.startswith("[") and s.endswith("]"):
-        try:
-            parsed = json.loads(s)
-        except json.JSONDecodeError as e:
-            raise ValueError(
-                f"Failed to parse {field_name} as JSON list: {value}",
-            ) from e
-        if isinstance(parsed, list):
-            return [str(x).strip() for x in parsed if str(x).strip()]
-        return [str(parsed).strip()] if str(parsed).strip() else []
-    return [s]
-
-
 STANDARD_AA = {
     "ALA",
     "ARG",
@@ -559,8 +413,8 @@ WATER_RESNAMES = {"HOH", "WAT"}
 # Na+/Cl- this pipeline adds itself for neutralization. Anything NOT in
 # this set (or STANDARD_AA/WATER_RESNAMES/the declared ligand) has no
 # tleap template at all and gets stripped as an unwanted heterogen (see
-# strip_unwanted_hetatms) rather than crashing tleap's final parameter
-# check with "does not have a type".
+# strip_unwanted_hetatms in fix_pdb's resources) rather than crashing
+# tleap's final parameter check with "does not have a type".
 KNOWN_IONS = {
     "AG",
     "AL",
@@ -618,478 +472,8 @@ KNOWN_IONS = {
 }
 
 
-def strip_unwanted_hetatms(pdb_path, keep_resnames, output_dir, logger=None):
-    """
-    Writes a copy of pdb_path with every HETATM residue removed whose
-    resname isn't in keep_resnames, and returns the copy's path. ATOM
-    lines are left untouched.
-
-    Real depositions routinely carry crystallization additives (a
-    disulfide, glycerol, PEG, sulfate, DMSO...) that have no residue
-    template in ff19SB/GAFF2/tleap's ion library and aren't the ligand
-    this run declared via ligand_resname. Left in, tleap builds a
-    placeholder unit for them and only fails much later, at the final
-    parameter check ("Atom ... does not have a type") - by then it's
-    unclear which HETATM caused it. Stripping them here, with each
-    removal logged by name, means a real crystallization artifact is
-    dropped loudly instead of silently reaching tleap.
-    """
-    stripped_path = os.path.join(output_dir, "_unwanted_hetatm_stripped.pdb")
-    removed = {}
-    with open(pdb_path) as f_in, open(stripped_path, "w") as f_out:
-        for line in f_in:
-            if line.startswith("HETATM") and len(line) >= 20:
-                resname = line[17:20].strip()
-                if resname not in keep_resnames:
-                    removed[resname] = removed.get(resname, 0) + 1
-                    continue
-            f_out.write(line)
-
-    if removed and logger is not None:
-        for resname, count in sorted(removed.items()):
-            logger.warning(
-                f"  Stripped unrecognized heterogen {resname!r} ({count} "
-                "atom(s)) - not a standard residue, water, known ion, or "
-                "the declared ligand; treated as a crystallization "
-                "artifact with no tleap template.",
-            )
-
-    return stripped_path
-
-
-def chains_needing_caps(fixer):
-    """
-    Compares each chain's actual first/last present residue directly
-    against SEQRES's first/last entry. A mismatch means something is
-    missing at that end (whether an artifact, a disordered stretch, or
-    anything else) - since terminal gaps are never filled back in (see
-    fix_pdb.py), that end is flagged for capping instead. A match means
-    nothing is missing there: it's a genuine terminus.
-
-    Deliberately doesn't go through fixer.missingResidues/chainOffset -
-    PDBFixer's own SEQRES alignment can fail to populate missingResidues
-    for a chain at all (see unalignable_seqres_chains), which would make
-    "no entry for this chain" indistinguishable from "checked, nothing
-    missing". Comparing the raw first/last residue names directly doesn't
-    depend on that alignment succeeding.
-
-    Only polymer chains are considered (skips chains with no standard
-    amino acid, e.g. a solvent block sharing a polymer's chain letter -
-    see unalignable_seqres_chains for why that matters).
-
-    Returns (cap_n, cap_c), each a list of (chain_id, residue) tuples for
-    the chain's actual first/last present residue.
-    """
-    cap_n, cap_c = [], []
-
-    for chain in fixer.topology.chains():
-        residues = list(chain.residues())
-        if not residues:
-            continue
-        if not any(r.name.upper() in STANDARD_AA for r in residues):
-            continue
-        sequence = next(
-            (s for s in fixer.sequences if s.chainId == chain.id),
-            None,
-        )
-        if sequence is None or not sequence.residues:
-            continue
-
-        first = residues[0]
-        if first.name.upper() != sequence.residues[0].upper():
-            cap_n.append((chain.id, first))
-
-        last = residues[-1]
-        if last.name.upper() != sequence.residues[-1].upper():
-            cap_c.append((chain.id, last))
-
-    return cap_n, cap_c
-
-
-def chain_seqres_span(chain):
-    """
-    Replicates the residue-number span PDBFixer's findMissingResidues()
-    computes internally (its "chainWithGaps" array) before trying to align
-    SEQRES against it: max(id) - min(id) + 1 over the chain's residues,
-    with insertion codes "unfolded" the same way PDBFixer's own algorithm
-    does - each insertion-coded residue shifts every residue from that
-    point on up by one, since PDBFixer's OpenMM-parsed residue.id is just
-    the bare number (insertion code stored separately), so two residues
-    like "184" and "184A" would otherwise collide on the same id.
-    """
-    residues = list(chain.residues())
-    ids = [int(r.id) for r in residues]
-    for i, res in enumerate(residues):
-        if res.insertionCode not in ("", " "):
-            for j in range(i, len(residues)):
-                ids[j] += 1
-    return max(ids) - min(ids) + 1
-
-
-def strip_hetatm_residue(pdb_path, resname, output_dir):
-    """
-    Writes a copy of pdb_path with every ATOM/HETATM line for `resname`
-    removed, and returns the copy's path. PDBFixer, PROPKA and pdb4amber
-    are all built around the 20 standard amino-acid templates and have no
-    idea what to do with a small-molecule ligand - the ligand has to be
-    kept out of that track entirely and parameterized separately (see the
-    ligand_parameterization module), which reads it from the untouched
-    PDBType.ORIGINAL file instead.
-    """
-    stripped_path = os.path.join(output_dir, "_ligand_stripped_input.pdb")
-    with open(pdb_path) as f_in, open(stripped_path, "w") as f_out:
-        for line in f_in:
-            if (
-                line.startswith(("ATOM", "HETATM"))
-                and len(line) >= 20
-                and line[17:20].strip() == resname
-            ):
-                continue
-            f_out.write(line)
-    return stripped_path
-
-
-def extract_hetatm_residue(pdb_path, resname, out_path, logger=None):
-    """
-    Writes the HETATM records for the first (chain_id, resSeq) instance of
-    `resname` found in pdb_path out to out_path as a minimal standalone
-    PDB. Returns the number of distinct residue instances of `resname`
-    found in the source file, so callers can warn when a ligand code
-    appears more than once (e.g. two bound copies) - only the first
-    instance is extracted; multi-copy ligands aren't supported yet.
-    """
-    resname = resname.strip()
-    instances = []
-    kept_lines = []
-    kept_key = None
-    with open(pdb_path) as f:
-        for line in f:
-            if not line.startswith("HETATM") or len(line) < 26:
-                continue
-            if line[17:20].strip() != resname:
-                continue
-            key = (line[21], line[22:26])
-            if key not in instances:
-                instances.append(key)
-            if kept_key is None:
-                kept_key = key
-            if key == kept_key:
-                kept_lines.append(line)
-
-    if len(instances) > 1 and logger is not None:
-        logger.warning(
-            f"  Ligand resname {resname!r} appears at {len(instances)} "
-            f"distinct positions {instances}; using only the first "
-            f"{kept_key} - multi-copy ligands aren't supported yet.",
-        )
-
-    with open(out_path, "w") as f:
-        f.writelines(kept_lines)
-        f.write("END\n")
-
-    return len(instances)
-
-
-def renumber_chains_sequential(
-    pdb_path, output_path, logger=None, bond_distance_cutoff=2.0,
-):
-    """
-       Rewrites resSeq/iCode for standard-amino-acid residues so a PDB-
-       numbering gap that's actually a pure numbering artifact (the peptide
-       bond is intact) becomes consecutive, while a gap that's a genuine
-       missing/disordered stretch (no real bond there) keeps its original
-       numbering. Writes the result to output_path.
-
-    Blindly closing every numbering gap would be its own bug: a real
-       missing loop almost always has a numbering gap too (that's usually
-       *why* the deposited numbering has a gap there), and forcing that
-       numbering to be consecutive would fool parmed into drawing a
-       fictitious peptide bond across a gap that was never physically there
-       - a silent, unphysical topology instead of the loud crash this whole
-       fix started from. So each gap is checked geometrically before being
-       closed: the previous residue's C and this residue's N, read straight
-       from the input file's coordinates (before pdb4amber/reduce touch
-       anything), have to be within bond_distance_cutoff angstroms - the
-       same 2.0 A threshold pdb4amber's own (distance-based, but otherwise
-       unrelated) find_gaps() diagnostic uses - for the gap to be treated as
-       a numbering artifact and folded away. A pair that fails that check
-       (too far apart, or missing a backbone C/N atom to even measure) keeps
-       its original numbering, so pdb4amber's own gap detection still sees
-       the discontinuity and inserts a TER there, same as it correctly
-       should for a real break.
-
-       Only STANDARD_AA residues are touched (mirrors chains_needing_caps/
-       unalignable_seqres_chains: a water/ion/hetero residue has no
-       head/tail template, so it was never subject to parmed's check and its
-       own numbering, gapped or not, is left alone). Each chain's new
-       numbering starts at that chain's own first residue's original number,
-       so a chain with no artifact gaps is untouched byte-for-byte.
-
-       Note: a genuine break that's correctly left alone here still isn't
-       capped (no ACE/NME) by this function - that's a separate, pre-
-       existing gap in fix_pdb.py's capping logic (it only looks at each
-       chain's overall first/last residue vs SEQRES, never an internal
-       break), so a real internal gap will still hit the same tleap "does
-       not have a type" failure this whole fix targets, just for the
-       legitimate reason this time instead of a numbering artifact.
-
-       Returns the full old->new correspondence for every standard-amino-
-       acid residue considered (changed or not - an unaffected residue maps
-       to itself, so a downstream consumer doing a lookup never has to
-       special-case "missing from the map" as "unchanged"), as a list of
-       {"chain", "old_resnum", "old_icode", "new_resnum"} dicts. The caller
-       is expected to persist this (e.g. into system_data) if it needs to
-       survive past this step. The same mapping is also written as a CSV to
-       f"{output_path}.renumber_map.csv" purely for human inspection
-       alongside the renumbered PDB.
-    """
-    with open(pdb_path) as f:
-        lines = f.readlines()
-
-    # Pass 1: one entry per residue, in file order, carrying its backbone
-    # C and N coordinates (when present) - needed to tell a real break
-    # apart from a numbering artifact before any renumbering decision.
-    residues = []
-    residue_index = {}  # (chain, old_resnum, old_icode) -> index into residues
-    for line in lines:
-        if not line.startswith(("ATOM", "HETATM")) or len(line) < 27:
-            continue
-        if line[17:20].strip() not in STANDARD_AA:
-            continue
-        chain_id = line[21]
-        old_resnum = line[22:26]
-        old_icode = line[26]
-        key = (chain_id, old_resnum, old_icode)
-        if key not in residue_index:
-            residue_index[key] = len(residues)
-            residues.append(
-                {
-                    "chain": chain_id,
-                    "old_resnum": old_resnum,
-                    "old_icode": old_icode,
-                    "C": None,
-                    "N": None,
-                },
-            )
-        atom_name = line[12:16].strip()
-        if atom_name in ("C", "N") and len(line) >= 54:
-            try:
-                pos = (float(line[30:38]), float(line[38:46]), float(line[46:54]))
-            except ValueError:
-                pos = None
-            if pos is not None:
-                residues[residue_index[key]][atom_name] = pos
-
-    # Pass 2: decide each residue's new number, chain by chain. Folding
-    # (new = previous_new + 1) happens only when the previous residue's C
-    # is within bond_distance_cutoff of this residue's N; otherwise this
-    # residue keeps its own original number, deliberately reproducing a
-    # numbering discontinuity at a real break.
-    prev_by_chain = {}
-    breaks = []
-    for res in residues:
-        chain_id = res["chain"]
-        prev = prev_by_chain.get(chain_id)
-        if prev is None:
-            res["new_resnum"] = int(res["old_resnum"])
-        else:
-            bonded = (
-                prev["C"] is not None
-                and res["N"] is not None
-                and _distance(prev["C"], res["N"]) <= bond_distance_cutoff
-            )
-            if bonded:
-                res["new_resnum"] = prev["new_resnum"] + 1
-            else:
-                res["new_resnum"] = int(res["old_resnum"])
-                if res["new_resnum"] != prev["new_resnum"] + 1:
-                    breaks.append((chain_id, prev, res))
-        prev_by_chain[chain_id] = res
-
-    residue_map = {
-        (res["chain"], res["old_resnum"], res["old_icode"]): res["new_resnum"]
-        for res in residues
-    }
-
-    out_lines = []
-    for line in lines:
-        if (
-            line.startswith(("ATOM", "HETATM"))
-            and len(line) >= 27
-            and line[17:20].strip() in STANDARD_AA
-        ):
-            new_num = residue_map[(line[21], line[22:26], line[26])]
-            line = line[:22] + f"{new_num:>4d}" + " " + line[27:]
-        out_lines.append(line)
-
-    with open(output_path, "w") as f:
-        f.writelines(out_lines)
-
-    map_path = output_path + ".renumber_map.csv"
-    with open(map_path, "w") as f:
-        f.write("chain,old_resnum,old_icode,new_resnum\n")
-        for res in residues:
-            f.write(
-                f"{res['chain']},{res['old_resnum'].strip()},"
-                f"{res['old_icode'].strip()},{res['new_resnum']}\n",
-            )
-
-    changed = [
-        res
-        for res in residues
-        if int(res["old_resnum"]) != res["new_resnum"] or res["old_icode"].strip()
-    ]
-
-    if logger is not None:
-        if changed:
-            by_chain = {}
-            for res in changed:
-                by_chain.setdefault(res["chain"], []).append(res)
-            for chain_id, entries in sorted(by_chain.items()):
-                first = entries[0]
-                logger.warning(
-                    f"  Chain {chain_id}: renumbered {len(entries)} residue(s) "
-                    "to close PDB-numbering gap(s)/insertion code(s) confirmed "
-                    "to have an intact peptide bond (C-N <= "
-                    f"{bond_distance_cutoff} A) - pdb4amber's bond assignment "
-                    "requires strictly consecutive residue numbers regardless "
-                    "of 3D distance, so a numbering convention with built-in "
-                    "gaps (e.g. chymotrypsin's chymotrypsinogen-based "
-                    "numbering) or insertion codes gets spuriously split into "
-                    "extra TER-delimited fragments otherwise. First affected "
-                    f"residue: {first['old_resnum'].strip()}"
-                    f"{first['old_icode'].strip()} -> {first['new_resnum']}. "
-                    f"Full old->new mapping written to "
-                    f"{os.path.basename(map_path)}.",
-                )
-        else:
-            logger.info(
-                "  No residue renumbering needed; all chains already sequential.",
-            )
-        for chain_id, prev, res in breaks:
-            logger.info(
-                f"  Chain {chain_id}: kept the numbering gap at "
-                f"{prev['old_resnum'].strip()} -> "
-                f"{res['old_resnum'].strip()}{res['old_icode'].strip()} as-is "
-                "- the C-N distance there exceeds the bond cutoff (or a "
-                "backbone atom is missing), so this looks like a genuine "
-                "missing/disordered stretch rather than a numbering "
-                "artifact; pdb4amber will still see this gap and insert a "
-                "TER there.",
-            )
-
-    return [
-        {
-            "chain": res["chain"],
-            "old_resnum": res["old_resnum"].strip(),
-            "old_icode": res["old_icode"].strip(),
-            "new_resnum": res["new_resnum"],
-        }
-        for res in residues
-    ]
-
-
 def _distance(a, b):
     return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2) ** 0.5
-
-
-def unalignable_seqres_chains(fixer):
-    """
-    Flags chains where PDBFixer's findMissingResidues() cannot possibly
-    align SEQRES to the structure, because the chain's PDB-numbering span
-    (see chain_seqres_span) is longer than SEQRES itself - the length
-    PDBFixer slides SEQRES across would be negative, so its alignment loop
-    body never executes and the chain is silently dropped from
-    self.missingResidues entirely, indistinguishable from a chain that was
-    checked and genuinely has nothing missing. This only catches the
-    length-mismatch failure mode (e.g. a numbering convention with
-    built-in gaps, like trypsin's chymotrypsinogen-based numbering, or
-    enough insertion codes to widen the span past SEQRES); a chain whose
-    span fits but whose content doesn't actually match SEQRES at any
-    offset would fail alignment too and isn't caught by this check.
-
-    Returns a list of (chain_id, span, seqres_length) for flagged chains.
-    """
-    flagged = []
-    for chain in fixer.topology.chains():
-        residues = list(chain.residues())
-        if not residues:
-            continue
-        if not any(r.name.upper() in STANDARD_AA for r in residues):
-            continue
-        sequence = next(
-            (s for s in fixer.sequences if s.chainId == chain.id),
-            None,
-        )
-        if sequence is None:
-            continue
-        span = chain_seqres_span(chain)
-        if span > len(sequence.residues):
-            flagged.append((chain.id, span, len(sequence.residues)))
-    return flagged
-
-
-def internal_chain_breaks(fixer, gap_distance_cutoff=2.0):
-    """
-    Finds internal chain breaks that PDBFixer's own missing-residue
-    detection can't be trusted to have resolved - either because a
-    chain's numbering makes SEQRES alignment impossible in the first
-    place (see unalignable_seqres_chains), or because a gap PDBFixer did
-    find was deliberately left unfilled for being too long to model
-    reliably (see fix_pdb.py's max_fillable_gap). Either way, tleap
-    otherwise tries to bond straight across the gap using each flanking
-    residue's ordinary mid-chain atoms - geometrically nonsensical, since
-    the two residues can be arbitrarily far apart - unless both sides get
-    capped (NME before the gap, ACE after) the same way a genuine chain
-    terminus already is. This is a different problem from the
-    pdb4amber/parmed numbering-driven bonding quirk
-    renumber_chains_sequential() works around downstream: that one fires
-    on a numbering artifact where the peptide bond is actually intact;
-    this one is for tleap building directly off this topology, before
-    pdb4amber ever sees it, across a gap that's really not bonded.
-
-    Must be called after fixer.addMissingAtoms(): a short gap PDBFixer
-    decided to fill in is real, bonded residues by then and correctly
-    won't be flagged; only a gap still physically absent at that point
-    (too long to fill, or in a chain PDBFixer never even attempted) shows
-    up as a break. Calling this before addMissingAtoms() would flag every
-    not-yet-filled gap, fillable ones included.
-
-    Within each chain (only chains with a standard amino acid are
-    considered, same filter as chains_needing_caps), walks residues() in
-    file order and measures the C-N distance between each consecutive
-    pair (ignoring any non-standard residue riding along in the same
-    chain object, e.g. a trailing water/ion block - same reasoning as
-    chains_needing_caps). A pair further apart than gap_distance_cutoff
-    angstroms, or missing either backbone atom, is a real break.
-
-    Returns a list of (chain_id, prev_residue, next_residue) tuples, one
-    per internal break found - the caller (fix_pdb.py) turns each into
-    two capping instructions.
-    """
-    breaks = []
-    for chain in fixer.topology.chains():
-        residues = [r for r in chain.residues() if r.name.upper() in STANDARD_AA]
-        prev_res = None
-        prev_c = None
-        for res in residues:
-            c_pos = n_pos = None
-            for atom in res.atoms():
-                pos = fixer.positions[atom.index].value_in_unit(openmm.unit.angstrom)
-                if atom.name == "C":
-                    c_pos = tuple(pos)
-                elif atom.name == "N":
-                    n_pos = tuple(pos)
-            if prev_res is not None:
-                bonded = (
-                    prev_c is not None
-                    and n_pos is not None
-                    and _distance(prev_c, n_pos) <= gap_distance_cutoff
-                )
-                if not bonded:
-                    breaks.append((chain.id, prev_res, res))
-            prev_res, prev_c = res, c_pos
-    return breaks
 
 
 _LYS_ZETA_H = re.compile(r"^\d?HZ\d?$")

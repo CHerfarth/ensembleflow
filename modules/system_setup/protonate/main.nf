@@ -1,0 +1,21 @@
+process protonate {
+    conda params.conda_env
+    container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
+                 workflow.containerEngine == 'docker' ? params.docker_container :
+                 null }"
+
+    label 'process_medium'
+    input:
+        tuple val(name), path('input/*')
+        path md_config
+
+    output:
+        tuple val(name), path("protonated/*")
+
+    script:
+        """
+        mkdir -p protonated
+
+        python3 ${moduleDir}/resources/protonate.py --system_dir input --output_dir protonated --mdconfig ${md_config} 
+        """
+}

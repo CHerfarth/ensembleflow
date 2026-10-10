@@ -12,6 +12,7 @@ import MDAnalysis
 import numpy as np
 from MDAnalysis.analysis import contacts, rms
 from mdflow import utils
+from mdflow.deprecated import copy_system_files
 from mdflow.filenames import PDBType, TrajectoryType
 from tmscoring import get_tm
 
@@ -314,7 +315,7 @@ def main():
     if not os.path.exists(args.system_dir):
         raise FileNotFoundError(f"Input directory not found: {args.system_dir}")
 
-    utils.copy_system_files(
+    copy_system_files(
         args.system_dir,
         args.output_dir,
     )
