@@ -1,11 +1,3 @@
-"""
-Residue renumbering helper specific to the clean (renumber_residues) step.
-
-Moved here from python/mdflow/utils.py - it's only used by
-renumber_residues.py, so it lives next to it in this module's
-resources/ folder.
-"""
-
 import os
 
 from mdflow.utils import STANDARD_AA, _distance

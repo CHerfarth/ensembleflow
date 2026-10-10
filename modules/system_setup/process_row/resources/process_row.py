@@ -5,12 +5,38 @@ import logging
 import os
 import shutil
 import traceback
+import json
 
 import ligand_detection
 from mdflow import utils
 from mdflow.filenames import PDBType
 
 logger = logging.getLogger(__name__)
+
+def parse_chain_field(value, field_name):
+    """
+    Normalize ligand_chains / receptor_chains from CSV into a Python list of strings.
+    """
+    if value is None:
+        return []
+    if isinstance(value, list):
+        return [str(x).strip() for x in value if str(x).strip()]
+    if not isinstance(value, str):
+        return [str(value).strip()] if str(value).strip() else []
+    s = value.strip()
+    if not s:
+        return []
+    if s.startswith("[") and s.endswith("]"):
+        try:
+            parsed = json.loads(s)
+        except json.JSONDecodeError as e:
+            raise ValueError(
+                f"Failed to parse {field_name} as JSON list: {value}",
+            ) from e
+        if isinstance(parsed, list):
+            return [str(x).strip() for x in parsed if str(x).strip()]
+        return [str(parsed).strip()] if str(parsed).strip() else []
+    return [s]
 
 
 def process_pdb_row(row, output_dir, config, ligand_templates_dir=None):
@@ -38,10 +64,17 @@ def process_pdb_row(row, output_dir, config, ligand_templates_dir=None):
         system_data = {}
         for key in row:
             system_data[key] = row[key]
+        if "ligand_chains" in system_data:
+            system_data["ligand_chains"] = parse_chain_field(
+                system_data["ligand_chains"],
+                "ligand_chains",
+            )
+        if "receptor_chains" in system_data:
+            system_data["receptor_chains"] = parse_chain_field(
+                system_data["receptor_chains"],
+                "receptor_chains",
+            )
 
-        # Small-molecule ligand (e.g. a bound drug/cofactor), as opposed to
-        # ligand_chains above which names a protein binder chain. Both are
-        # optional and independent of each other.
         if "ligand_resname" in system_data:
             system_data["ligand_resname"] = (
                 system_data["ligand_resname"] or ""
@@ -50,17 +83,6 @@ def process_pdb_row(row, output_dir, config, ligand_templates_dir=None):
             system_data["ligand_smiles"] = (
                 system_data["ligand_smiles"] or ""
             ).strip() or None
-
-        # A row with no ligand_resname might still carry a co-crystallized
-        # ligand that already has a static AMBER template (see
-        # assets/ligand_templates/manifest.json) - detecting that needs
-        # nothing from the CSV beyond the resname itself, so it's worth
-        # trying before treating the row as protein-only. Done here, at
-        # the one point both the protein track and the ligand track (see
-        # SYSTEM_SETUP) branch off from, so whichever resname is used is
-        # consistent across both (the ligand track alone setting it
-        # wouldn't reach prepare_tleap.py's read of the protein track's
-        # system_data).
         if not system_data.get("ligand_resname"):
             detected = ligand_detection.detect_templated_ligand_resname(
                 original_pdb_path,

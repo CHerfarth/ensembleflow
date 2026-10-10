@@ -1,9 +1,5 @@
 """
 Ligand auto-detection helper specific to the process_row step.
-
-Moved here from python/mdflow/utils.py - it's only used by
-process_row.py, so it lives next to it in this module's resources/
-folder.
 """
 
 import json

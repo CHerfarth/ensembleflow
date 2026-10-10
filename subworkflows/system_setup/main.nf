@@ -172,13 +172,11 @@ workflow SYSTEM_SETUP {
             process_row.out,
             md_config
         )
-
         protonate_ligand(
             extract_ligand.out,
             md_config,
             ligand_templates_dir
         )
-
         parameterize_ligand(
             protonate_ligand.out,
             md_config,

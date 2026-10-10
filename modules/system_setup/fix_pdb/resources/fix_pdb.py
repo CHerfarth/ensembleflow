@@ -25,12 +25,7 @@ def fix(system_dir, output_dir, config):
         system_data = utils.get_system_data(system_dir)
         pdb_path = utils.get_pdb_filepath(system_dir, PDBType.ORIGINAL)
 
-        # A small-molecule ligand (system_data["ligand_resname"]) is handled
-        # by the ligand_parameterization module instead - PDBFixer's
-        # nonstandard-residue handling and the propka/pdb4amber steps that
-        # follow are all built around the 20 standard amino acids and would
-        # mishandle it. Strip it out before PDBFixer ever loads the file;
-        # ligand_parameterization reads it from this same ORIGINAL pdb.
+        # ligands are parametrized seperately and readded later --> strip them 
         ligand_resname = system_data.get("ligand_resname")
         if ligand_resname:
             pdb_path = pdb_fixing.strip_hetatm_residue(
@@ -43,11 +38,7 @@ def fix(system_dir, output_dir, config):
                 "it is parameterized separately by ligand_parameterization",
             )
 
-        # Any other HETATM residue - a crystallization additive (glycerol,
-        # PEG, a disulfide reagent...), not the declared ligand - has no
-        # tleap template and would otherwise reach tleap's final parameter
-        # check before failing (see strip_unwanted_hetatms). Strip those
-        # too, now that the declared ligand (if any) is already out.
+
         keep_resnames = utils.STANDARD_AA | utils.WATER_RESNAMES | utils.KNOWN_IONS
         pdb_path = pdb_fixing.strip_unwanted_hetatms(
             pdb_path,
@@ -96,16 +87,6 @@ def fix(system_dir, output_dir, config):
             logger.info("  PDBFixer: no missing residues")
 
         # -2.1-- Check for unalignable chains and log --
-
-        # findMissingResidues() aligns SEQRES against a chain by sliding it
-        # across an array spanning the chain's min-to-max PDB residue
-        # number - if that span is longer than SEQRES itself (a numbering
-        # convention with built-in gaps, e.g. trypsin's chymotrypsinogen-
-        # based numbering, or enough insertion codes), the alignment is
-        # arithmetically impossible and PDBFixer silently drops the chain
-        # from missingResidues entirely. That's indistinguishable from "we
-        # checked and nothing's missing" in the log above - flag it here so
-        # it isn't read as a confirmed clean bill of health.
         for chain_id, span, seqres_len in pdb_fixing.unalignable_seqres_chains(fixer):
             logger.warning(
                 f"  Chain {chain_id}: PDB-numbering span ({span} positions, "
@@ -116,14 +97,6 @@ def fix(system_dir, output_dir, config):
             )
 
         # -2.2-- Filter out missing residues that won't be filled in
-        # (missing_termini + n(missing_internal) > 10) ---
-
-        # Termini are never filled in by addMissingAtoms() - a chain end
-        # that isn't SEQRES's actual first/last residue gets capped
-        # instead (see below), so there's never anything to model there.
-        # Internal gaps are filled only if short enough to guess a
-        # conformation for; long gaps are left unresolved rather than
-        # modeling in an arbitrary loop.
         for key in list(fixer.missingResidues.keys()):
             chain_idx, index = key
             chain = list(fixer.topology.chains())[chain_idx]
@@ -147,16 +120,6 @@ def fix(system_dir, output_dir, config):
                 del fixer.missingResidues[key]
 
         # -2.3-- Decide if termini need capping and flag ---
-
-        # Decided from the chain's current (pre-replaceNonstandardResidues)
-        # residue names against raw SEQRES entries, so both sides use the
-        # same vocabulary (e.g. a selenomethionine SEQRES entry "MSE"
-        # wouldn't yet have been renamed to "MET" in the topology).
-        # Converted to plain (chain_id, residue_id) pairs immediately,
-        # rather than held as residue objects: replaceNonstandardResidues()
-        # rebuilds fixer.topology into a new object when it has anything to
-        # replace, which would silently invalidate object-identity
-        # comparisons (e.g. `residue in fixer.missingTerminals`) later.
         cap_n_residues, cap_c_residues = pdb_fixing.chains_needing_caps(fixer)
         cap_n_ids = {(chain_id, r.id) for chain_id, r in cap_n_residues}
         cap_c_ids = {(chain_id, r.id) for chain_id, r in cap_c_residues}
@@ -208,15 +171,6 @@ def fix(system_dir, output_dir, config):
         fixer.addMissingAtoms()
 
         # -4.1-- Detect internal breaks and flag both sides for capping ---
-
-        # Runs after addMissingAtoms() specifically: a short gap PDBFixer
-        # decided to fill in above is now real, bonded residues and
-        # correctly won't be flagged here; only a gap still physically
-        # absent at this point - either too long to fill (step 2.2) or in
-        # a chain unalignable_seqres_chains() already flagged (PDBFixer
-        # never even attempted it) - is a genuine break needing capping.
-        # See pdb_fixing.internal_chain_breaks for why this is a separate
-        # concern from renumber_chains_sequential() downstream.
         for chain_id, prev_res, next_res in pdb_fixing.internal_chain_breaks(fixer):
             cap_c_ids.add((chain_id, prev_res.id))
             cap_n_ids.add((chain_id, next_res.id))

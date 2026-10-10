@@ -157,7 +157,7 @@ def stage_1(
     solvent_box = setup_cfg["solvent_box"]
     padding = setup_cfg["solvation_padding"]
 
-    pdb_in = utils.get_pdb_filepath(system_dir, PDBType.REDUCED)
+    pdb_in = utils.get_pdb_filepath(system_dir, PDBType.PDB4AMBER)
     pdb_out = utils.get_pdb_filepath(output_dir, PDBType.WITH_SOLVENT)
 
     replacements = {
@@ -198,7 +198,7 @@ def stage_2(
     padding = setup_cfg["solvation_padding"]
     ionic_strength = setup_cfg["ionic_strength"]
 
-    pdb_in = utils.get_pdb_filepath(system_dir, PDBType.REDUCED)
+    pdb_in = utils.get_pdb_filepath(system_dir, PDBType.PDB4AMBER)
     pdb_out = utils.get_pdb_filepath(output_dir, PDBType.WITH_SOLVENT)
     prmtop = utils.get_prmtop_filepath(output_dir)
     inpcrd = utils.get_inpcrd_filepath(output_dir)
@@ -255,7 +255,7 @@ class PrepareTleap(PipelineStep):
         )
 
     def check_required_files(self, system_dir, args):
-        required_pdb = PDBType.REDUCED if args.stage == 1 else PDBType.WITH_SOLVENT
+        required_pdb = PDBType.PDB4AMBER if args.stage == 1 else PDBType.WITH_SOLVENT
         return utils.system_data_present(system_dir) and utils.pdb_present(
             system_dir,
             pdb_type=required_pdb,
