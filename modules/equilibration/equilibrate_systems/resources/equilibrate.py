@@ -3,6 +3,7 @@ import logging
 import os
 import sys
 import traceback
+import shutil
 
 import numpy as np
 import openmm
@@ -19,6 +20,7 @@ def write_checkpoint(topology, positions, path, label, logger):
     with open(path, "w") as f:
         PDBFile.writeFile(topology, positions, f)
     logger.info(f"[CHECKPOINT] {label} -> {path}")
+
 
 
 def nvt_with_restraints(simulation, system, topology, config, dcd_path=None):

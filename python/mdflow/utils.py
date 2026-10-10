@@ -126,7 +126,7 @@ def log_coordinate_stats(positions, label, logger):
 
 def get_system_data(system_dir):
     with open(os.path.join(system_dir, SYSTEM_DATA), "rb") as f:
-        return pickle.load(f)
+        return pickle.load(f) #not sure of this should be pickle or chk
 
 
 def dump_system_data(system_dir, system_data):

@@ -38,7 +38,7 @@ def production(system_dir, output_dir, config):
         )
 
         checkpoint_filepath = utils.get_checkpoint_filepath(
-            system_dir,
+            run_dir,
             CheckpointType.AFTER_EQUILIBRATION,
         )
         # positions/box vectors above are just placeholders to satisfy

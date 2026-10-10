@@ -1,0 +1,40 @@
+process equilibrate_systems {
+    conda params.conda_env
+    container "${ workflow.containerEngine == 'singularity' || workflow.containerEngine == 'apptainer' ? params.singularity_container :
+                 workflow.containerEngine == 'docker' ? params.docker_container :
+                 null }"
+    
+    label 'process_long'
+    label 'process_gpu'
+    
+    input:
+        tuple val(meta), path(system_dir)
+        path py_script
+        path md_config
+
+    output: 
+        tuple val(meta), path("equil_out/")
+    script:
+        """
+        mkdir -p equil_out
+        python3 ${py_script} --system_dir ${system_dir} --output_dir equil_out --traj_index ${meta.traj_index} --mdconfig ${md_config}
+        """
+}
+
+workflow EQUILIBRATE {
+    take:
+        minimized_systems // Channel of id, size, system dir
+
+    main:
+        // Define the script location
+        equilibrate_script = file("${moduleDir}/resources/equilibrate.py")
+        
+        // Create a file object for the MD config
+        md_config = file("${projectDir}/conf/md.yaml")
+
+        // Pass the script and config as arguments
+        equilibrate_systems(minimized_systems, equilibrate_script, md_config)
+
+    emit:
+        equilibrate_systems.out
+} 
