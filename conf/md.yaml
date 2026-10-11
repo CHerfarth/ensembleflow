@@ -26,6 +26,10 @@ system_setup:
 
   # PROPKA protonation state assignment
   protonation_pH: 7.4
+  # ASP/GLU/LYS/CYS only change state (ASH/GLH/LYN/CYM) when PROPKA's pKa
+  # is past the pH by more than this; HIS is HIP whenever pKa > pH.
+  # Residues with a pKa within this distance of the pH are logged as warnings.
+  protonation_pka_margin: 1.0
 
   # Number of trajectories for each systems
   trajs_per_systems: 2
