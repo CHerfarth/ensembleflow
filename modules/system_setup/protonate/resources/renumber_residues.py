@@ -18,7 +18,7 @@ def renumber(system_dir, output_dir, config):
     )
 
     try:
-        logger.info("Renumbering residues ahead of pdb4amber")
+        logger.info("Renumbering residues ahead of PROPKA")
         pdb_path = utils.get_pdb_filepath(system_dir, PDBType.RELAXED)
         out_path = utils.get_pdb_filepath(output_dir, PDBType.RENUMBERED)
 
@@ -36,6 +36,7 @@ def renumber(system_dir, output_dir, config):
         name = utils.get_system_data(system_dir)["name"]
         logger.error(f"Failed processing {name}: {e}")
         logger.error(traceback.format_exc())
+        raise
 
     finally:
         file_handler.close()
