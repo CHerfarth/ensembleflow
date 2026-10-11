@@ -57,7 +57,7 @@ def minimize_energy(system_dir, output_dir, config):
             positions=positions,
             add_chain_info=True,
             system_dir_with_chain_info=system_dir,
-            pdb_with_chain_info_type=PDBType.REDUCED,
+            pdb_with_chain_info_type=PDBType.PDB4AMBER,
             prmtop_path=prmtop_path,
         )
 
