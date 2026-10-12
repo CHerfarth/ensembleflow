@@ -117,11 +117,12 @@ def residue_label(key, input_ids):
     return label
 
 
-def his_tautomers_from_reduce(pdb_lines, input_ids, logger):
+def his_tautomers_from_reduce(pdb_lines, input_ids, propka_hip, logger):
     """
     HID/HIE for every HIS, from the ring N reduce put the hydrogen on
     (HD1 -> HID, HE2 -> HIE). If reduce protonated both N or neither,
-    defaults to HIE with a warning. PROPKA's HIP overrides this later.
+    defaults to HIE, with a warning unless the residue is in propka_hip
+    (PROPKA's HIP overrides this later, so there is no mismatch).
     """
     ring_h = {}
     for line in pdb_lines:
@@ -138,10 +139,12 @@ def his_tautomers_from_reduce(pdb_lines, input_ids, logger):
             tautomers[key] = "HIE"
         else:
             tautomers[key] = "HIE"
-            logger.warning(
-                f"  reduce put {'both' if atoms else 'no'} ring H on HIS "
-                f"{residue_label(key, input_ids)}; using HIE unless PROPKA says HIP",
-            )
+            if key not in propka_hip:
+                logger.warning(
+                    f"  reduce put {'both' if atoms else 'no'} ring H on HIS "
+                    f"{residue_label(key, input_ids)} but PROPKA says neutral; "
+                    "using HIE",
+                )
     return tautomers
 
 
@@ -317,7 +320,13 @@ def protonate(system_dir, output_dir, config):
         # Every HIS needs an explicit name: plain HIS silently becomes HIE
         # in ff19SB, and pdb4amber --nohyd can't tell HID from HIE. HIP
         # from PROPKA overrides reduce's neutral tautomer.
-        variants = his_tautomers_from_reduce(reduce_lines, input_ids, logger)
+        propka_hip = {k for k, v in protonation_variants.items() if v == "HIP"}
+        variants = his_tautomers_from_reduce(
+            reduce_lines,
+            input_ids,
+            propka_hip,
+            logger,
+        )
         variants.update(protonation_variants)
         for key, variant in sorted(variants.items()):
             if variant in ("HID", "HIE"):
