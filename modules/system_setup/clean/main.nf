@@ -17,7 +17,9 @@ process clean {
         mkdir -p cleaned
         cp -L input/* cleaned/
 
+        python3 ${moduleDir}/resources/strip_ligand.py --system_dir input --output_dir cleaned --mdconfig ${md_config}
+
         echo "============= Running pdb4amber ==================" >> cleaned/log.log
-        pdb4amber -i cleaned/04c_post_propka.pdb -o cleaned/05_pdb4amber.pdb --nohyd >> cleaned/log.log 2>&1
+        pdb4amber -i cleaned/04d_ligand_stripped.pdb -o cleaned/05_pdb4amber.pdb --nohyd >> cleaned/log.log 2>&1
         """
 }

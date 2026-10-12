@@ -17,6 +17,7 @@ class PDBType(Enum):
     RENUMBERED = "04a_renumbered"
     REDUCE_FLIP = "04b_reduce_flip"
     PROPKA = "04c_post_propka"
+    LIGAND_STRIPPED = "04d_ligand_stripped"
     PDB4AMBER = "05_pdb4amber"
     WITH_SOLVENT = "06_tleap_solvated"
     ENERGY_MINIMIZED = "07_energy_minimized"

@@ -11,29 +11,6 @@ import openmm
 from mdflow.utils import STANDARD_AA, _distance
 
 
-def strip_hetatm_residue(pdb_path, resname, output_dir):
-    """
-    Writes a copy of pdb_path with every ATOM/HETATM line for `resname`
-    removed, and returns the copy's path. PDBFixer, PROPKA and pdb4amber
-    are all built around the 20 standard amino-acid templates and have no
-    idea what to do with a small-molecule ligand - the ligand has to be
-    kept out of that track entirely and parameterized separately (see the
-    ligand_parameterization module), which reads it from the untouched
-    PDBType.ORIGINAL file instead.
-    """
-    stripped_path = os.path.join(output_dir, "_ligand_stripped_input.pdb")
-    with open(pdb_path) as f_in, open(stripped_path, "w") as f_out:
-        for line in f_in:
-            if (
-                line.startswith(("ATOM", "HETATM"))
-                and len(line) >= 20
-                and line[17:20].strip() == resname
-            ):
-                continue
-            f_out.write(line)
-    return stripped_path
-
-
 def strip_unwanted_hetatms(pdb_path, keep_resnames, output_dir, logger=None):
     """
     Writes a copy of pdb_path with every HETATM residue removed whose

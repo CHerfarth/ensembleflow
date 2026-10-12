@@ -473,3 +473,21 @@ KNOWN_IONS = {
 
 def _distance(a, b):
     return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2) ** 0.5
+
+
+def split_residue_lines(lines, resname):
+    """
+    Splits PDB lines into (kept, removed): removed is every ATOM/HETATM line
+    of residue `resname`, kept is everything else minus CONECT records.
+    CONECT is dropped because its atom serials point at the removed atoms
+    (OpenMM writes CONECT for any non-standard residue, e.g. a ligand), and
+    nothing downstream needs it - pdb4amber and tleap find bonds from the
+    residue templates and disulfide distances.
+    """
+    kept, removed = [], []
+    for line in lines:
+        if line.startswith(("ATOM", "HETATM")) and line[17:20].strip() == resname:
+            removed.append(line)
+        elif not line.startswith("CONECT"):
+            kept.append(line)
+    return kept, removed

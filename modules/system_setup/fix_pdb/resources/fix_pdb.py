@@ -25,20 +25,17 @@ def fix(system_dir, output_dir, config):
         system_data = utils.get_system_data(system_dir)
         pdb_path = utils.get_pdb_filepath(system_dir, PDBType.ORIGINAL)
 
-        # ligands are parametrized seperately and readded later --> strip them
+        # The ligand stays in through reduce and PROPKA so binding-site
+        # residues are protonated with it present; clean strips it right
+        # before pdb4amber, and tleap loads the separately parameterized copy.
+        keep_resnames = utils.STANDARD_AA | utils.WATER_RESNAMES | utils.KNOWN_IONS
         ligand_resname = system_data.get("ligand_resname")
         if ligand_resname:
-            pdb_path = pdb_fixing.strip_hetatm_residue(
-                pdb_path,
-                ligand_resname,
-                output_dir,
-            )
+            keep_resnames = keep_resnames | {ligand_resname}
             logger.info(
-                f"Stripped ligand residue {ligand_resname!r} before PDBFixer; "
-                "it is parameterized separately by ligand_parameterization",
+                f"Keeping ligand residue {ligand_resname!r} through protonation; "
+                "it is stripped before pdb4amber",
             )
-
-        keep_resnames = utils.STANDARD_AA | utils.WATER_RESNAMES | utils.KNOWN_IONS
         pdb_path = pdb_fixing.strip_unwanted_hetatms(
             pdb_path,
             keep_resnames,

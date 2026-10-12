@@ -5,6 +5,9 @@ reduce -FLIP -> PROPKA -> rename every titratable residue -> strip all H.
 The residue names carry the protonation decisions through pdb4amber's
 renumbering (`clean` runs `pdb4amber --nohyd`), and tleap rebuilds the
 hydrogens from the residue templates.
+
+A declared ligand is still in the structure here, so reduce's flips and
+PROPKA's pKas account for it; `clean` strips it before pdb4amber.
 """
 
 import logging
