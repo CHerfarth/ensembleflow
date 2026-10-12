@@ -41,35 +41,47 @@ def create_universe(n_atoms, name, resname, positions, resids, segid):
     return u_new
 
 
+def get_nme_methyl_pos(carbon_position, oxygen_position, N_position):
+    """
+    Places NME's methyl carbon as a trans peptide would place the next
+    residue's CA: in the O=C-N plane, C-N-C angle 120 deg, N-C 1.45 A,
+    on the same side as O (omega = 180 deg). Extending the C->N line
+    instead gives a linear C-N-C that PROPKA cannot protonate (it
+    divides by a zero-length vector placing the amide H).
+    """
+    u = carbon_position - N_position
+    u /= np.sqrt(sum(u**2))
+    w = oxygen_position - carbon_position
+    w -= np.dot(w, u) * u
+    w /= np.sqrt(sum(w**2))
+    angle = np.radians(120.0)
+    return N_position + 1.45 * (np.cos(angle) * u + np.sin(angle) * w)
+
+
 def get_nme_pos(end_residue):
     """
     Places NME's N (aligned with any OXT, or extrapolated from O/CA/C)
     and C (its methyl carbon).
     """
+    index_c = np.where(end_residue.names == "C")[0][0]
+    index_o = np.where(end_residue.names == "O")[0][0]
+    carbon_position = end_residue.positions[index_c]
+    oxygen_position = end_residue.positions[index_o]
+
     if "OXT" in end_residue.names:
         index = np.where(end_residue.names == "OXT")[0][0]
         N_position = end_residue.positions[index]
-        index_c = np.where(end_residue.names == "C")[0][0]
-        carbon_position = end_residue.positions[index_c]
-        vector = N_position - carbon_position
+    else:
+        # find midpoint of O and CA
+        index_ca = np.where(end_residue.names == "CA")[0][0]
+        mid_point = (oxygen_position + end_residue.positions[index_ca]) / 2
+
+        # find vector connecting mid_point and C
+        vector = carbon_position - mid_point
         vector /= np.sqrt(sum(vector**2))
+        N_position = carbon_position + 1.36 * vector
 
-        C_position = N_position + vector * 1.36
-
-        return N_position, C_position
-
-    # find midpoint of O and CA
-    index_o = np.where(end_residue.names == "O")[0][0]
-    index_ca = np.where(end_residue.names == "CA")[0][0]
-
-    mid_point = (end_residue.positions[index_o] + end_residue.positions[index_ca]) / 2
-
-    # find vector connecting mid_point and C
-    index_c = np.where(end_residue.names == "C")[0][0]
-    vector = end_residue.positions[index_c] - mid_point
-    vector /= np.sqrt(sum(vector**2))
-    N_position = end_residue.positions[index_c] + 1.36 * vector
-    C_position = N_position + 1.36 * vector
+    C_position = get_nme_methyl_pos(carbon_position, oxygen_position, N_position)
 
     return N_position, C_position
 
