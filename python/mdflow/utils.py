@@ -13,6 +13,7 @@ import pandas as pd
 import parmed as pmd
 import yaml
 from mdflow.filenames import (
+    GLYCANS_RAW,
     INPCRD,
     LIGAND_FRCMOD,
     LIGAND_MOL2,
@@ -213,6 +214,51 @@ def get_ligand_mol2_filepath(system_dir):
 
 def get_ligand_frcmod_filepath(system_dir):
     return os.path.join(system_dir, LIGAND_FRCMOD)
+
+
+def get_glycans_raw_filepath(system_dir):
+    return os.path.join(system_dir, GLYCANS_RAW)
+
+
+SUGAR_MAP_FILENAME = "Carbohydrate_PDB_Glycam_Names.txt"
+
+
+def find_sugar_map():
+    """
+    Path to cpptraj's sugar name map, which defines every PDB sugar
+    residue name prepareforleap can convert to GLYCAM.
+
+    cpptraj looks for it in $CPPTRAJHOME/dat, but CPPTRAJHOME isn't set in
+    our environment (cpptraj then silently falls back to a smaller built-in
+    list), so look in the usual install locations and pass the file to
+    cpptraj explicitly via `resmapfile`.
+    """
+    prefixes = [os.environ.get("CPPTRAJHOME"), os.environ.get("AMBERHOME")]
+    prefixes.append(os.environ.get("CONDA_PREFIX"))
+    cpptraj = shutil.which("cpptraj")
+    if cpptraj:
+        prefixes.append(os.path.dirname(os.path.dirname(cpptraj)))
+    for prefix in filter(None, prefixes):
+        for sub in ("dat", os.path.join("AmberTools", "src", "cpptraj", "dat")):
+            path = os.path.join(prefix, sub, SUGAR_MAP_FILENAME)
+            if os.path.isfile(path):
+                return path
+    raise FileNotFoundError(
+        f"Couldn't find cpptraj's {SUGAR_MAP_FILENAME} (searched "
+        "CPPTRAJHOME, AMBERHOME, CONDA_PREFIX and the cpptraj install prefix).",
+    )
+
+
+def read_sugar_resnames(sugar_map_path):
+    """PDB residue names in the first section of cpptraj's sugar map."""
+    names = set()
+    with open(sugar_map_path) as f:
+        for line in f:
+            if not line.strip():
+                break  # the first section ends at the first blank line
+            if not line.startswith("#"):
+                names.add(line.split()[0])
+    return names
 
 
 def get_ligand_template(templates_dir, resname, logger=None):

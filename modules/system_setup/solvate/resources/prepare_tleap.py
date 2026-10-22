@@ -141,6 +141,49 @@ def build_ligand_replacements(
     }
 
 
+def build_glycan_replacements(system_dir, setup_cfg, logger):
+    """
+    Returns the PDB_IN / GLYCAN_SOURCE_BLOCK / GLYCAN_BOND_BLOCK
+    substitutions. Without glycans: the pdb4amber PDB and no extra lines,
+    i.e. the original behaviour.
+
+    With glycans (see prepare_glycans.py): load the GLYCAM-named PDB from
+    prepareforleap instead, source the GLYCAM force field, and apply its
+    bond lines. Those carry every non-peptide bond - glycan linkages AND
+    disulfides - because prepareforleap's PDB has no CONECT records.
+
+    has_glycans comes from the protein track and is set before
+    prepare_glycans can fail, so a failed glycan step stops the build here
+    instead of silently simulating the protein without its glycans.
+    """
+    system_data = utils.get_system_data(system_dir)
+    if not system_data.get("has_glycans"):
+        return {
+            "PDB_IN": utils.get_pdb_filepath(system_dir, PDBType.PDB4AMBER),
+            "GLYCAN_SOURCE_BLOCK": "",
+            "GLYCAN_BOND_BLOCK": "",
+        }
+
+    bond_lines = system_data.get("glycan_bond_lines")
+    glycam_pdb = utils.get_pdb_filepath(system_dir, PDBType.GLYCAM)
+    if not bond_lines or not os.path.isfile(glycam_pdb):
+        raise FileNotFoundError(
+            "This system has glycans but prepare_glycans didn't produce its "
+            f"bond lines / {PDBType.GLYCAM.filename()} - check the "
+            "prepare_glycans log.",
+        )
+
+    logger.info(
+        f"Including {len(system_data['glycan_residues'])} glycan residue(s) "
+        f"via {glycam_pdb} ({len(bond_lines)} bond line(s))",
+    )
+    return {
+        "PDB_IN": glycam_pdb,
+        "GLYCAN_SOURCE_BLOCK": f"source {setup_cfg['glycan_forcefield']}",
+        "GLYCAN_BOND_BLOCK": "\n".join(bond_lines),
+    }
+
+
 def stage_1(
     system_dir,
     output_dir,
@@ -157,17 +200,16 @@ def stage_1(
     solvent_box = setup_cfg["solvent_box"]
     padding = setup_cfg["solvation_padding"]
 
-    pdb_in = utils.get_pdb_filepath(system_dir, PDBType.PDB4AMBER)
     pdb_out = utils.get_pdb_filepath(output_dir, PDBType.WITH_SOLVENT)
 
     replacements = {
         "FORCEFIELD": forcefield,
         "WATER_MODEL": water_forcefield,
-        "PDB_IN": pdb_in,
         "SOLVENT_BOX": solvent_box,
         "PADDING": padding,
         "PDB_OUT": pdb_out,
     }
+    replacements.update(build_glycan_replacements(system_dir, setup_cfg, logger))
     replacements.update(
         build_ligand_replacements(
             system_dir,
@@ -198,7 +240,6 @@ def stage_2(
     padding = setup_cfg["solvation_padding"]
     ionic_strength = setup_cfg["ionic_strength"]
 
-    pdb_in = utils.get_pdb_filepath(system_dir, PDBType.PDB4AMBER)
     pdb_out = utils.get_pdb_filepath(output_dir, PDBType.WITH_SOLVENT)
     prmtop = utils.get_prmtop_filepath(output_dir)
     inpcrd = utils.get_inpcrd_filepath(output_dir)
@@ -209,7 +250,6 @@ def stage_2(
     replacements = {
         "FORCEFIELD": forcefield,
         "WATER_MODEL": water_forcefield,
-        "PDB_IN": pdb_in,
         "SOLVENT_BOX": solvent_box,
         "PADDING": padding,
         "NUMBER_IONS": n_ions,
@@ -217,6 +257,7 @@ def stage_2(
         "INPCRD": inpcrd,
         "PDB_OUT": pdb_out,
     }
+    replacements.update(build_glycan_replacements(system_dir, setup_cfg, logger))
     replacements.update(
         build_ligand_replacements(
             system_dir,

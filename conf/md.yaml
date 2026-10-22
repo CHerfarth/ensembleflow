@@ -14,6 +14,7 @@ system_setup:
   solvent_box: "OPCBOX"
   solvation_padding: 15.0      # Angstroms 
   ionic_strength: 0.15         # Molar
+  glycan_forcefield: "leaprc.GLYCAM_06j-1"   # only sourced when the input PDB has glycans
 
   # Energy minimization
   minimization_steps: 1000   
@@ -32,7 +33,7 @@ system_setup:
   protonation_pka_margin: 1.0
 
   # Number of trajectories for each systems
-  trajs_per_systems: 2
+  trajs_per_systems: 1
 
 ligand_parameterization:
   # Only used for rows whose CSV `ligand_resname` column is set - a
@@ -71,8 +72,8 @@ equilibration:
   reporter_frequency: 500      # steps
 
 production:
-  production_time: 1        # picoseconds 
-  trajectory_write_frequency: 1  # picoseconds -> 1000 frames in total 
+  production_time: 10000         # picoseconds 
+  trajectory_write_frequency: 10  # picoseconds -> 1000 frames in total 
 
 analysis:
   interface_cutoff: 5.0        # Angstroms (for interface residue selection)

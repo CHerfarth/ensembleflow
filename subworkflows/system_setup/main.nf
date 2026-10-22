@@ -2,6 +2,8 @@ include { process_row } from  '../../modules/system_setup/process_row/main.nf'
 include { extract_ligand } from '../../modules/ligand_parameterization/extract_ligand/main.nf'
 include { protonate_ligand } from '../../modules/ligand_parameterization/protonate_ligand/main.nf'
 include { parameterize_ligand } from '../../modules/ligand_parameterization/parameterize_ligand/main.nf'
+include { extract_glycans } from '../../modules/glycan_parameterization/extract_glycans/main.nf'
+include { prepare_glycans } from '../../modules/glycan_parameterization/prepare_glycans/main.nf'
 include { fix_pdb } from  '../../modules/system_setup/fix_pdb/main.nf'
 include { cap_termini } from  '../../modules/system_setup/cap_termini/main.nf'
 include { relax_pdb } from  '../../modules/system_setup/relax_pdb/main.nf'
@@ -184,6 +186,11 @@ workflow SYSTEM_SETUP {
         )
         ligand_out = parameterize_ligand.out
 
+        extract_glycans(
+            process_row.out,
+            md_config
+        )
+
         fix_pdb(
             process_row.out,
             md_config
@@ -222,8 +229,13 @@ workflow SYSTEM_SETUP {
         )
 
 
+        prepare_glycans(
+            clean.out.join(extract_glycans.out),
+            md_config
+        )
+
         solvate(
-            clean.out.join(ligand_out),
+            prepare_glycans.out.join(ligand_out),
             md_config,
             ligand_templates_dir
         )
