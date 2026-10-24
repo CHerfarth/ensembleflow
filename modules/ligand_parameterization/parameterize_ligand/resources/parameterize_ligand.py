@@ -42,7 +42,52 @@ def _run(cmd, cwd, logger):
         raise RuntimeError(f"{cmd[0]} exited {result.returncode}")
 
 
+def _apply_pdb_atom_names(mol2_path, pdb_path):
+    """
+    Renames the mol2's atoms to the protonated PDB's atom names, in order.
+
+    antechamber reads the SDF (see _run_antechamber), which has no atom
+    names, so it invents its own (C1, O2, ...). The parameter cache looks
+    atoms up by the PDB names, so put those back. protonate_ligand.py writes
+    the SDF and PDB from one RDKit molecule, so the atom order is the same;
+    the element check guards that assumption.
+    """
+    pdb_atoms = []
+    with open(pdb_path) as f:
+        for line in f:
+            if line.startswith(("ATOM", "HETATM")):
+                pdb_atoms.append((line[12:16].strip(), line[76:78].strip().upper()))
+
+    with open(mol2_path) as f:
+        lines = f.readlines()
+    out, in_atoms, i = [], False, 0
+    for line in lines:
+        if line.startswith("@<TRIPOS>"):
+            in_atoms = line.startswith("@<TRIPOS>ATOM")
+        elif in_atoms and line.strip():
+            parts = line.split()
+            name, element = pdb_atoms[i]
+            mol2_element = "".join(c for c in parts[1] if c.isalpha()).upper()
+            if not mol2_element.startswith(element[:1]):
+                raise ValueError(
+                    f"mol2 atom {i + 1} ({parts[1]}) doesn't match PDB atom "
+                    f"{name} ({element}) - atom order differs between "
+                    "antechamber's output and the protonated PDB.",
+                )
+            parts[1] = name
+            line = " ".join(parts) + "\n"
+            i += 1
+        out.append(line)
+    if i != len(pdb_atoms):
+        raise ValueError(
+            f"mol2 has {i} atoms but the protonated PDB has {len(pdb_atoms)}",
+        )
+    with open(mol2_path, "w") as f:
+        f.writelines(out)
+
+
 def _run_antechamber(
+    sdf_path,
     protonated_path,
     mol2_path,
     frcmod_path,
@@ -55,10 +100,14 @@ def _run_antechamber(
     _run(
         [
             "antechamber",
+            # The SDF, not the PDB: it carries the bond orders and formal
+            # charges from protonate_ligand.py. From the PDB, antechamber has
+            # to guess bond orders itself, and its bondtype step segfaults on
+            # charged polyphosphates (GDP in 5KXH).
             "-i",
-            os.path.abspath(protonated_path),
+            os.path.abspath(sdf_path),
             "-fi",
-            "pdb",
+            "mdl",
             "-o",
             os.path.abspath(mol2_path),
             "-fo",
@@ -79,6 +128,7 @@ def _run_antechamber(
     )
     if not os.path.isfile(mol2_path):
         raise RuntimeError("antechamber did not produce the expected .mol2 output")
+    _apply_pdb_atom_names(mol2_path, protonated_path)
 
     _run(
         [
@@ -198,6 +248,7 @@ def parameterize_ligand(
 
         if not used_cache:
             _run_antechamber(
+                sdf_path,
                 protonated_path,
                 mol2_path,
                 frcmod_path,

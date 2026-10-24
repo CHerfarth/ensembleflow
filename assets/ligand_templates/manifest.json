@@ -6,5 +6,13 @@
             "frcmod.phos"
         ],
         "source": "http://amber.manchester.ac.uk (Carlson polyphosphate parameters, J Comp Chem 2003, 24, 1016-1025)"
+    },
+    "GDP": {
+        "prep": "GDP.prep",
+        "prep_unit_name": "gdp",
+        "frcmods": [
+            "frcmod.phos"
+        ],
+        "source": "http://amber.manchester.ac.uk (Carlson polyphosphate parameters, J Comp Chem 2003, 24, 1016-1025); atom names changed from O5*/C5*/... to the O5'/C5'/... convention GTP.prep uses, charges/types/topology unchanged"
     }
 }
