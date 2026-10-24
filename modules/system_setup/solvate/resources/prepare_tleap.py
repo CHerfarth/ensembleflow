@@ -41,6 +41,7 @@ def render_tleap_file(tleap_file, replacements):
 def build_ligand_replacements(
     system_dir,
     ligand_dir,
+    output_dir,
     ligand_cfg,
     logger,
     ligand_templates_dir=None,
@@ -81,8 +82,9 @@ def build_ligand_replacements(
         # this resname (see their own template short-circuits), so the
         # only thing that made it into ligand_dir is the raw, untouched
         # extracted ligand PDB (copied forward for free by every stage's
-        # copy_pdb_files boilerplate). tleap loads that PDB directly and
-        # gets its charges/types from the template's own .prep/.frcmod.
+        # copy_pdb_files boilerplate). tleap loads a hydrogen-free copy of
+        # that PDB (see write_heavy_atom_pdb) and gets its charges/types -
+        # and every hydrogen - from the template's own .prep/.frcmod.
         if ligand_dir is None:
             raise FileNotFoundError(
                 f"ligand_resname={resname!r} has a static template but no "
@@ -95,6 +97,13 @@ def build_ligand_replacements(
                 f"ligand_resname={resname!r} has a static template but its "
                 f"raw extracted PDB is missing from {ligand_dir!r} - "
                 "extract_ligand.py failed upstream; check its logs.",
+            )
+        heavy_pdb_path = os.path.join(output_dir, "ligand_template_heavy.pdb")
+        n_h = ligand_files.write_heavy_atom_pdb(raw_pdb_path, heavy_pdb_path)
+        if n_h:
+            logger.info(
+                f"Dropped {n_h} deposited hydrogen(s) from {resname!r}; tleap "
+                "rebuilds them from the template",
             )
         logger.info(
             f"Including ligand {resname!r} via its static AMBER template "
@@ -110,7 +119,7 @@ def build_ligand_replacements(
             "LIGAND_SOURCE_BLOCK": (
                 f"{loadparams}\nloadamberprep {template['prep']}\n{alias}"
             ),
-            "LIGAND_LOAD_BLOCK": f"LIG = loadpdb {raw_pdb_path}",
+            "LIGAND_LOAD_BLOCK": f"LIG = loadpdb {heavy_pdb_path}",
             "SYSTEM_ASSEMBLY_LINE": "system = combine {protein LIG}",
         }
 
@@ -214,6 +223,7 @@ def stage_1(
         build_ligand_replacements(
             system_dir,
             ligand_dir,
+            output_dir,
             ligand_cfg,
             logger,
             ligand_templates_dir=ligand_templates_dir,
@@ -262,6 +272,7 @@ def stage_2(
         build_ligand_replacements(
             system_dir,
             ligand_dir,
+            output_dir,
             ligand_cfg,
             logger,
             ligand_templates_dir=ligand_templates_dir,

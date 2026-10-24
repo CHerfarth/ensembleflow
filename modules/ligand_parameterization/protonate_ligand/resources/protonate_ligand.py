@@ -107,6 +107,10 @@ def build_protonated_ligand(raw_pdb_path, smiles, ph, resname, logger, protonate
     raw_mol = Chem.MolFromPDBFile(raw_pdb_path, removeHs=False, sanitize=False)
     if raw_mol is None:
         raise ValueError(f"RDKit could not parse extracted ligand PDB: {raw_pdb_path}")
+    # High-resolution entries (e.g. 5KXH's GDP) deposit hydrogens. The SMILES
+    # template is heavy-atom only, so drop them here; AddHs below rebuilds
+    # them for the protonation state the SMILES defines.
+    raw_mol = Chem.RemoveHs(raw_mol, sanitize=False)
 
     try:
         heavy_atom_mol = AllChem.AssignBondOrdersFromTemplate(template, raw_mol)
