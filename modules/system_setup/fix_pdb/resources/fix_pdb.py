@@ -29,6 +29,11 @@ def fix(system_dir, output_dir, config):
         # residues are protonated with it present; clean strips it right
         # before pdb4amber, and tleap loads the separately parameterized copy.
         keep_resnames = utils.STANDARD_AA | utils.WATER_RESNAMES | utils.KNOWN_IONS
+        # Modified residues (MSE, SEP, PCA, ...) are HETATM records too.
+        # Keep the ones PDBFixer can map to a standard residue so
+        # replaceNonstandardResidues converts them in place; stripped here,
+        # PDBFixer would instead remodel them from scratch as a gap.
+        keep_resnames = keep_resnames | set(pdbfixer.pdbfixer.substitutions)
         ligand_resname = system_data.get("ligand_resname")
         if ligand_resname:
             keep_resnames = keep_resnames | {ligand_resname}
