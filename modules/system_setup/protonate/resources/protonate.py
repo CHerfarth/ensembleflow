@@ -90,7 +90,7 @@ def check_residue_ids(pdb_lines):
         if not line.startswith(("ATOM", "HETATM")):
             continue
         name = line[17:20].strip()
-        if name not in utils.STANDARD_AA:
+        if name not in utils.PROTEIN_RESNAMES:
             continue
         key = (line[21], int(line[22:26]))
         if line[26] != " ":

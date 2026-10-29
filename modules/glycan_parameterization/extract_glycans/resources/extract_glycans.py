@@ -4,7 +4,7 @@ Pulls the glycan residues' HETATM records out of the original, untouched
 input PDB, so they can bypass the protein track and be merged back in
 after clean (see prepare_glycans.py).
 
-The protein track can't carry them: fix_pdb's strip_unwanted_hetatms
+The protein track can't carry them: fix_pdb's remove_unwanted_heterogens
 removes every heterogen it has no template for, sugars included.
 
 A glycan residue is any HETATM whose residue name is in cpptraj's sugar

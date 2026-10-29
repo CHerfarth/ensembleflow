@@ -15,6 +15,7 @@ system_setup:
   solvation_padding: 15.0      # Angstroms 
   ionic_strength: 0.15         # Molar
   glycan_forcefield: "leaprc.GLYCAM_06j-1"   # only sourced when the input PDB has glycans
+  phospho_forcefield: "leaprc.phosaa19SB"    # only sourced when the input PDB has SEP/TPO/PTR
 
   # Energy minimization
   minimization_steps: 1000   

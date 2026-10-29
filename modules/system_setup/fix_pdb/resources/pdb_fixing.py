@@ -5,49 +5,93 @@ Moved here from python/mdflow/utils.py - these are only used by
 fix_pdb.py, so they live next to it in this module's resources/ folder.
 """
 
-import os
-
 import openmm
-from mdflow.utils import STANDARD_AA, _distance
+import openmm.app
+from mdflow.utils import PHOSPHO_AA, PROTEIN_RESNAMES, _distance
 
 
-def strip_unwanted_hetatms(pdb_path, keep_resnames, output_dir, logger=None):
+def hetatm_residue_keys(pdb_path):
     """
-    Writes a copy of pdb_path with every HETATM residue removed whose
-    resname isn't in keep_resnames, and returns the copy's path. ATOM
-    lines are left untouched.
-
-    Real depositions routinely carry crystallization additives (a
-    disulfide, glycerol, PEG, sulfate, DMSO...) that have no residue
-    template in ff19SB/GAFF2/tleap's ion library and aren't the ligand
-    this run declared via ligand_resname. Left in, tleap builds a
-    placeholder unit for them and only fails much later, at the final
-    parameter check ("Atom ... does not have a type") - by then it's
-    unclear which HETATM caused it. Stripping them here, with each
-    removal logged by name, means a real crystallization artifact is
-    dropped loudly instead of silently reaching tleap.
+    (chain_id, resSeq, insertion_code) of every residue pdb_path writes as
+    HETATM records - the only residues remove_unwanted_heterogens may
+    delete, so ATOM-record residues are never touched.
     """
-    stripped_path = os.path.join(output_dir, "_unwanted_hetatm_stripped.pdb")
+    keys = set()
+    with open(pdb_path) as f:
+        for line in f:
+            if line.startswith("HETATM") and len(line) >= 27:
+                keys.add((line[21], line[22:26].strip(), line[26].strip()))
+    return keys
+
+
+def remove_unwanted_heterogens(fixer, hetatm_keys, keep_resnames, logger=None):
+    """
+    Deletes from fixer every HETATM-record residue (see hetatm_residue_keys)
+    whose current name isn't in keep_resnames, and returns the deleted
+    residues.
+
+    Real depositions routinely carry crystallization additives (glycerol,
+    PEG, sulfate, DMSO...) that have no residue template in
+    ff19SB/GAFF2/tleap's ion library and aren't the ligand this run
+    declared via ligand_resname. Left in, tleap builds a placeholder unit
+    for them and only fails much later, at the final parameter check
+    ("Atom ... does not have a type") - by then it's unclear which HETATM
+    caused it. Removing them here, each logged by name, drops a real
+    crystallization artifact loudly instead of letting it reach tleap.
+
+    Must run after PDBFixer's own steps (findMissingResidues ...
+    addMissingAtoms). Modified residues (MSE, SEP, PCA, MODRES-declared
+    M3L...) are HETATM records too: removed before conversion, they become
+    SEQRES gaps that PDBFixer remodels from scratch, or crashes on when it
+    has no template for the name. By the time this runs, the convertible
+    ones carry their standard name and only the leftovers are removed.
+    Running it between those steps doesn't work either: findMissingResidues
+    aligns chains to SEQRES by exact residue name (an already-converted
+    MET no longer matches SEQRES's MSE, so the whole chain silently gets
+    no gaps), and its results are keyed by chain/residue index, which
+    deleting residues would shift.
+    """
+    to_delete = [
+        residue
+        for residue in fixer.topology.residues()
+        if (residue.chain.id, residue.id, residue.insertionCode.strip())
+        in hetatm_keys
+        and residue.name not in keep_resnames
+    ]
+    if not to_delete:
+        return []
+
     removed = {}
-    with open(pdb_path) as f_in, open(stripped_path, "w") as f_out:
-        for line in f_in:
-            if line.startswith("HETATM") and len(line) >= 20:
-                resname = line[17:20].strip()
-                if resname not in keep_resnames:
-                    removed[resname] = removed.get(resname, 0) + 1
-                    continue
-            f_out.write(line)
+    for residue in to_delete:
+        removed[residue.name] = removed.get(residue.name, 0) + 1
+        chain_residues = list(residue.chain.residues())
+        i = chain_residues.index(residue)
+        if any(r.name in PROTEIN_RESNAMES for r in chain_residues[:i]) and any(
+            r.name in PROTEIN_RESNAMES for r in chain_residues[i + 1 :]
+        ):
+            if logger is not None:
+                logger.warning(
+                    f"  Removing {residue.name} {residue.id} from inside "
+                    f"protein chain {residue.chain.id} - a modified residue "
+                    "PDBFixer could not convert (no substitution table "
+                    "entry or MODRES record). This leaves a chain break, "
+                    "which gets capped.",
+                )
 
-    if removed and logger is not None:
+    if logger is not None:
         for resname, count in sorted(removed.items()):
             logger.warning(
-                f"  Stripped unrecognized heterogen {resname!r} ({count} "
-                "atom(s)) - not a standard residue, water, known ion, or "
+                f"  Removed unrecognized heterogen {resname!r} ({count} "
+                "residue(s)) - not a protein residue, water, known ion, or "
                 "the declared ligand; treated as a crystallization "
                 "artifact with no tleap template.",
             )
 
-    return stripped_path
+    modeller = openmm.app.Modeller(fixer.topology, fixer.positions)
+    modeller.delete(to_delete)
+    fixer.topology = modeller.topology
+    fixer.positions = modeller.positions
+    return to_delete
 
 
 def chains_needing_caps(fixer):
@@ -79,7 +123,7 @@ def chains_needing_caps(fixer):
         residues = list(chain.residues())
         if not residues:
             continue
-        if not any(r.name.upper() in STANDARD_AA for r in residues):
+        if not any(r.name.upper() in PROTEIN_RESNAMES for r in residues):
             continue
         sequence = next(
             (s for s in fixer.sequences if s.chainId == chain.id),
@@ -88,12 +132,20 @@ def chains_needing_caps(fixer):
         if sequence is None or not sequence.residues:
             continue
 
+        # phosaa19SB has no N-/C-terminal variants of SEP/TPO/PTR, so a
+        # phospho residue at a genuine terminus is capped too.
         first = residues[0]
-        if first.name.upper() != sequence.residues[0].upper():
+        if (
+            first.name.upper() != sequence.residues[0].upper()
+            or first.name.upper() in PHOSPHO_AA
+        ):
             cap_n.append((chain.id, first))
 
         last = residues[-1]
-        if last.name.upper() != sequence.residues[-1].upper():
+        if (
+            last.name.upper() != sequence.residues[-1].upper()
+            or last.name.upper() in PHOSPHO_AA
+        ):
             cap_c.append((chain.id, last))
 
     return cap_n, cap_c
@@ -141,7 +193,7 @@ def unalignable_seqres_chains(fixer):
         residues = list(chain.residues())
         if not residues:
             continue
-        if not any(r.name.upper() in STANDARD_AA for r in residues):
+        if not any(r.name.upper() in PROTEIN_RESNAMES for r in residues):
             continue
         sequence = next(
             (s for s in fixer.sequences if s.chainId == chain.id),
@@ -195,7 +247,7 @@ def internal_chain_breaks(fixer, gap_distance_cutoff=2.0):
     """
     breaks = []
     for chain in fixer.topology.chains():
-        residues = [r for r in chain.residues() if r.name.upper() in STANDARD_AA]
+        residues = [r for r in chain.residues() if r.name.upper() in PROTEIN_RESNAMES]
         prev_res = None
         prev_c = None
         for res in residues:

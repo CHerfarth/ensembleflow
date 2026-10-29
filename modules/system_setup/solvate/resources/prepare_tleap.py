@@ -193,6 +193,29 @@ def build_glycan_replacements(system_dir, setup_cfg, logger):
     }
 
 
+def build_phospho_replacements(pdb_in, setup_cfg, logger):
+    """
+    Returns the PHOSPHO_SOURCE_BLOCK substitution: the phosphorylated
+    amino acid leaprc when PDB_IN has SEP/TPO/PTR (kept by fix_pdb instead
+    of being substituted to SER/THR/TYR), nothing otherwise.
+    """
+    with open(pdb_in) as f:
+        found = {
+            line[17:20].strip()
+            for line in f
+            if line.startswith(("ATOM", "HETATM"))
+            and line[17:20].strip() in utils.PHOSPHO_AA
+        }
+    if not found:
+        return {"PHOSPHO_SOURCE_BLOCK": ""}
+
+    logger.info(
+        f"Phosphorylated residue(s) {sorted(found)} present; sourcing "
+        f"{setup_cfg['phospho_forcefield']}",
+    )
+    return {"PHOSPHO_SOURCE_BLOCK": f"source {setup_cfg['phospho_forcefield']}"}
+
+
 def stage_1(
     system_dir,
     output_dir,
@@ -219,6 +242,9 @@ def stage_1(
         "PDB_OUT": pdb_out,
     }
     replacements.update(build_glycan_replacements(system_dir, setup_cfg, logger))
+    replacements.update(
+        build_phospho_replacements(replacements["PDB_IN"], setup_cfg, logger),
+    )
     replacements.update(
         build_ligand_replacements(
             system_dir,
@@ -268,6 +294,9 @@ def stage_2(
         "PDB_OUT": pdb_out,
     }
     replacements.update(build_glycan_replacements(system_dir, setup_cfg, logger))
+    replacements.update(
+        build_phospho_replacements(replacements["PDB_IN"], setup_cfg, logger),
+    )
     replacements.update(
         build_ligand_replacements(
             system_dir,

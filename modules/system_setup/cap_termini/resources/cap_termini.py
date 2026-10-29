@@ -162,10 +162,10 @@ def build_nme_universe(end_residue, resid, segid):
 
 def cap_chain(chain, chain_id, cap_n_resids, cap_c_resids):
     protein_chain = chain.select_atoms(
-        "resname " + " ".join(sorted(utils.STANDARD_AA)),
+        "resname " + " ".join(sorted(utils.PROTEIN_RESNAMES)),
     )
     non_protein_atoms = chain.select_atoms(
-        "not resname " + " ".join(sorted(utils.STANDARD_AA)),
+        "not resname " + " ".join(sorted(utils.PROTEIN_RESNAMES)),
     )
     residues = list(protein_chain.residues)
 
@@ -297,7 +297,7 @@ def cap_termini(system_dir, output_dir, config):
         for seg in u.segments:
             chain = seg.atoms
             is_protein = any(
-                name.upper() in utils.STANDARD_AA for name in chain.residues.resnames
+                name.upper() in utils.PROTEIN_RESNAMES for name in chain.residues.resnames
             )
             if is_protein and seg.segid in caps_by_chain:
                 flags = caps_by_chain[seg.segid]

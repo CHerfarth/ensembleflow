@@ -450,6 +450,17 @@ STANDARD_AA = {
     "VAL",
 }
 
+# Phosphorylated residues (dianionic, -2), kept as-is rather than
+# substituted back to SER/THR/TYR by PDBFixer - a phosphate in a deposited
+# model is a real covalent modification. tleap types them from
+# leaprc.phosaa19SB, whose atom names match the PDB's (OG/OG1/OH, P,
+# O1P-O3P) and which carries their ff19SB CMAP.
+PHOSPHO_AA = {"SEP", "TPO", "PTR"}
+
+# Every residue that is part of a protein chain - what chain-walking steps
+# (capping, break detection, renumbering) must treat as polymer.
+PROTEIN_RESNAMES = STANDARD_AA | PHOSPHO_AA
+
 WATER_RESNAMES = {"HOH", "WAT"}
 
 # PDB-deposition resnames (bare element symbol, or the PDB's own 2-4 char
@@ -458,7 +469,7 @@ WATER_RESNAMES = {"HOH", "WAT"}
 # Na+/Cl- this pipeline adds itself for neutralization. Anything NOT in
 # this set (or STANDARD_AA/WATER_RESNAMES/the declared ligand) has no
 # tleap template at all and gets stripped as an unwanted heterogen (see
-# strip_unwanted_hetatms in fix_pdb's resources) rather than crashing
+# remove_unwanted_heterogens in fix_pdb's resources) rather than crashing
 # tleap's final parameter check with "does not have a type".
 KNOWN_IONS = {
     "AG",
