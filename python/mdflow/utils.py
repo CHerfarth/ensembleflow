@@ -276,7 +276,10 @@ def get_ligand_template(templates_dir, resname, logger=None):
     doesn't exist, or has no manifest entry for resname - callers fall
     back to the antechamber/AM1-BCC track for any ligand without a
     template on file. Otherwise returns
-    {"prep": <abs path>, "prep_unit_name": <str>, "frcmods": [<abs path>, ...]}.
+    {"prep": <abs path>, "prep_unit_name": <str>, "frcmods": [<abs path>, ...],
+    "atom_renames": {<PDB name>: <template name>, ...}}. atom_renames lets a
+    ligand reuse another ligand's template, e.g. GNP (GppNHp) loaded as GTP
+    by renaming its bridging N3B to O3B; it's empty for most entries.
     prep_unit_name is the residue name the .prep file itself declares
     (often lowercase, e.g. "gtp" for a PDB residue named "GTP") - tleap
     registers the unit under exactly that name, so the caller needs it
@@ -327,6 +330,7 @@ def get_ligand_template(templates_dir, resname, logger=None):
         "prep": os.path.join(templates_dir, entry["prep"]),
         "prep_unit_name": entry["prep_unit_name"],
         "frcmods": [os.path.join(templates_dir, f) for f in entry["frcmods"]],
+        "atom_renames": entry.get("atom_renames", {}),
     }
 
 

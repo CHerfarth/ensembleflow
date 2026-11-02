@@ -99,11 +99,24 @@ def build_ligand_replacements(
                 "extract_ligand.py failed upstream; check its logs.",
             )
         heavy_pdb_path = os.path.join(output_dir, "ligand_template_heavy.pdb")
-        n_h = ligand_files.write_heavy_atom_pdb(raw_pdb_path, heavy_pdb_path)
+        n_h, n_renamed = ligand_files.write_heavy_atom_pdb(
+            raw_pdb_path, heavy_pdb_path, template["atom_renames"],
+        )
         if n_h:
             logger.info(
                 f"Dropped {n_h} deposited hydrogen(s) from {resname!r}; tleap "
                 "rebuilds them from the template",
+            )
+        if template["atom_renames"]:
+            if n_renamed == 0:
+                raise ValueError(
+                    f"{resname!r}: none of the atoms in "
+                    f"{template['atom_renames']} were found in its extracted "
+                    "PDB - check the ligand PDB's atom names.",
+                )
+            logger.info(
+                f"Renamed {template['atom_renames']} in {resname!r} to fit "
+                f"its {template['prep_unit_name']!r} template",
             )
         logger.info(
             f"Including ligand {resname!r} via its static AMBER template "
