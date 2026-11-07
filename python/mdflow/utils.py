@@ -88,7 +88,7 @@ def simulation_startup(
         timestep * openmm.unit.picoseconds,
     )
 
-    properties = {"DeterministicForces": "true", "Precision": "double"}
+    properties = {"DeterministicForces": "true", "Precision": "mixed"}
 
     try:
         platform = openmm.Platform.getPlatformByName("CUDA")
