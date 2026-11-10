@@ -225,6 +225,55 @@ def assign_protonation_states(pdb_path, pH, margin, input_ids, logger):
     logger.info(f"PROPKA assigned {len(variants)} non-default protonation states")
     return variants, pkas
 
+# Zn-coordinating atom -> (protonation state, cutoff in A). The bound
+# atom can't carry an H: a Cys SG on a Zn is a thiolate (Zn-S ~2.3 A), and
+# a His ring N on a Zn leaves the H on the other ring N (Zn-N ~2.0-2.1 A).
+ZN_LIGAND_STATES = {
+    ("CYS", "SG"): ("CYM", 2.6),
+    ("HIS", "ND1"): ("HIE", 2.5),
+    ("HIS", "NE2"): ("HID", 2.5),
+}
+
+
+def zinc_ligand_states(pdb_lines):
+    """
+    {(chain, resnum): (resname, state, atom, distance)} for every CYS/HIS
+    coordinating a Zn, with the protonation state that coordination
+    forces. These override PROPKA and reduce, which don't model the bond:
+    PROPKA sees Zn only as a +2 charge and treats the S around it as
+    H-bonded acids sharing one proton (1YCS: Cys176 -1.94, Cys238 9.69,
+    Cys242 19.17), and reduce occasionally puts the His H on the bound N.
+    A HIS with both ring N on a Zn is skipped (left to reduce/PROPKA).
+    """
+    zincs, atoms = [], {}
+    for line in pdb_lines:
+        if not line.startswith(("ATOM", "HETATM")):
+            continue
+        xyz = (float(line[30:38]), float(line[38:46]), float(line[46:54]))
+        resname = line[17:20].strip()
+        name = line[12:16].strip()
+        if resname == "ZN":
+            zincs.append(xyz)
+        elif (resname, name) in ZN_LIGAND_STATES:
+            # a list per atom, so every altloc position is checked
+            key = (line[21], int(line[22:26]))
+            atoms.setdefault(key, {}).setdefault((resname, name), []).append(xyz)
+
+    states = {}
+    for key, residue_atoms in atoms.items():
+        bound = []
+        for (resname, name), positions in residue_atoms.items():
+            state, cutoff = ZN_LIGAND_STATES[(resname, name)]
+            d = min(
+                (utils._distance(p, zn) for p in positions for zn in zincs),
+                default=None,
+            )
+            if d is not None and d < cutoff:
+                bound.append((resname, state, name, d))
+        if len(bound) == 1:
+            states[key] = bound[0]
+    return states
+
 
 def apply_renaming(pdb_text, propka_variants, logger):
     """
@@ -328,8 +377,22 @@ def protonate(system_dir, output_dir, config):
             logger,
         )
         variants.update(protonation_variants)
+
+        # Zn-coordinating Cys/His: overrides PROPKA and reduce.
+        zn_bound = zinc_ligand_states(reduce_lines)
+        for key, (resname, state, atom, dist) in sorted(zn_bound.items()):
+            before = variants.get(key, resname)
+            pka = pkas.get(key, (None, None))[1]
+            pka_text = f"{pka:.2f}" if pka is not None else "n/a"
+            logger.info(
+                f"  Zn-bound: {resname} {residue_label(key, input_ids)} "
+                f"({atom}-Zn {dist:.2f} A) -> {state} "
+                f"(was {before}, PROPKA pKa={pka_text})",
+            )
+            variants[key] = state
+
         for key, variant in sorted(variants.items()):
-            if variant in ("HID", "HIE"):
+            if variant in ("HID", "HIE") and key not in zn_bound:
                 logger.info(
                     f"  reduce: HIS {residue_label(key, input_ids)} → {variant}",
                 )
