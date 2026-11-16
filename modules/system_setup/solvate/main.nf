@@ -28,5 +28,8 @@ process solvate {
         python3 ${moduleDir}/resources/prepare_tleap.py --system_dir temp --ligand_dir ligand --output_dir solvated --stage 2 --tleap_file tleap_2.in --mdconfig ${md_config} --ligand_templates_dir "${ligand_templates_dir}"
         echo "============= Running tleap (stage 2) ==================" >> solvated/log.log
         tleap -f tleap_2.in >> solvated/log.log 2>&1
+
+        echo "============= 12-6-4 ion C4 terms ==================" >> solvated/log.log
+        python3 ${moduleDir}/resources/add_ion_1264.py solvated/system.prmtop ${md_config} >> solvated/log.log 2>&1
         """
 }

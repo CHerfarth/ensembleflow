@@ -128,6 +128,11 @@ def build_ligand_replacements(
         # "GTP") - alias it so LIGAND_LOAD_BLOCK's `loadpdb` (which reads
         # residue names straight from the PDB) resolves correctly.
         alias = f"{resname} = {template['prep_unit_name']}"
+        # The alias alone keeps the template's own residue name ("gtp") in
+        # the prmtop and every output PDB; rename the residue so the ligand
+        # appears under the same name as the input PDB and ligand_resname
+        # (e.g. GNP, which is simulated with the GTP template).
+        alias += f'\nset {resname}.1 name "{resname}"'
         return {
             "LIGAND_SOURCE_BLOCK": (
                 f"{loadparams}\nloadamberprep {template['prep']}\n{alias}"
@@ -229,6 +234,34 @@ def build_phospho_replacements(pdb_in, setup_cfg, logger):
     return {"PHOSPHO_SOURCE_BLOCK": f"source {setup_cfg['phospho_forcefield']}"}
 
 
+# Metal residue names (2+ and 3+ ions) that switch on the 12-6-4 ion model.
+# Systems with none of these keep the default 12-6 ions.
+METALS_1264 = {"MG", "CA", "ZN", "MN", "FE", "FE2", "CO", "NI", "CU", "CD", "HG", "SR", "BA"}
+
+
+def has_1264_metal(pdb_path):
+    """True if the PDB contains any residue named in METALS_1264."""
+    with open(pdb_path) as f:
+        return any(
+            line[17:20].strip() in METALS_1264
+            for line in f
+            if line.startswith(("ATOM", "HETATM"))
+        )
+
+
+def ion_1264_block(pdb_in, setup_cfg):
+    """
+    tleap line that loads the 12-6-4 ion sizes (placed after the water model
+    so it overrides the default 12-6 ones), or "" to keep the 12-6 ions.
+    Used only when ion_1264 is on AND the system has a metal; the matching
+    C4 terms are added after tleap by add_ion_1264.py.
+    """
+    if setup_cfg.get("ion_1264") and has_1264_metal(pdb_in):
+        logger.info("Metal ion present: using 12-6-4 ion parameters")
+        return "loadamberparams frcmod.ionslm_1264_opc"
+    return ""
+
+
 def stage_1(
     system_dir,
     output_dir,
@@ -255,6 +288,7 @@ def stage_1(
         "PDB_OUT": pdb_out,
     }
     replacements.update(build_glycan_replacements(system_dir, setup_cfg, logger))
+    replacements["ION_PARAMS_BLOCK"] = ion_1264_block(replacements["PDB_IN"], setup_cfg)
     replacements.update(
         build_phospho_replacements(replacements["PDB_IN"], setup_cfg, logger),
     )
@@ -307,6 +341,7 @@ def stage_2(
         "PDB_OUT": pdb_out,
     }
     replacements.update(build_glycan_replacements(system_dir, setup_cfg, logger))
+    replacements["ION_PARAMS_BLOCK"] = ion_1264_block(replacements["PDB_IN"], setup_cfg)
     replacements.update(
         build_phospho_replacements(replacements["PDB_IN"], setup_cfg, logger),
     )

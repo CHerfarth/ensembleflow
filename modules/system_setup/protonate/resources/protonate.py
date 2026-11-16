@@ -231,7 +231,7 @@ def assign_protonation_states(pdb_path, pH, margin, input_ids, logger):
 ZN_LIGAND_STATES = {
     ("CYS", "SG"): ("CYM", 2.6),
     ("HIS", "ND1"): ("HIE", 2.5),
-    ("HIS", "NE2"): ("HID", 2.5),
+    ("HIS", "NE2"): ("HID", 2.5), 
 }
 
 
