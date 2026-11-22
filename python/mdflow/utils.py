@@ -536,6 +536,85 @@ def _distance(a, b):
     return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2) ** 0.5
 
 
+# Zn-coordinating atoms -> cutoff (A), keyed by parent residue name. A real
+# Zn-S bond is ~2.3 A and a Zn-N(His) bond ~2.0-2.1 A.
+ZN_LIGAND_CUTOFFS = {
+    ("CYS", "SG"): 2.6,
+    ("HIS", "ND1"): 2.5,
+    ("HIS", "NE2"): 2.5,
+}
+
+# Every name a Cys/His can have in this pipeline: the PDB name before
+# protonate.py runs, and the protonation state it assigns.
+ZN_LIGAND_PARENT = {
+    "CYS": "CYS",
+    "CYM": "CYS",
+    "HIS": "HIS",
+    "HID": "HIS",
+    "HIE": "HIS",
+}
+
+
+def find_zinc_sites(pdb_lines):
+    """
+    The Cys/His atoms coordinating each Zn, read from PDB text lines.
+
+    Returns one dict per Zn residue, in file order:
+        {"key": (chain, resnum), "index": i, "ligands": [ligand, ...]}
+    and each ligand is
+        {"key": (chain, resnum), "index": i, "resname": "CYM",
+         "parent": "CYS", "atom": "SG", "distance": 2.42}
+
+    "index" is the residue's 0-based position in the file, counting a new
+    residue whenever (resname, chain, resnum, insertion code) changes. That
+    is how tleap numbers the residues of a unit read with loadpdb, so
+    index + 1 is the residue's tleap number, which `bond` lines need. It
+    can differ from the PDB residue number (caps, chains numbered from 1,
+    glycans).
+
+    Every altloc position of an atom is checked; the closest one counts.
+    A residue with an atom on two Zn appears in both sites' ligand lists.
+    """
+    zincs, atoms = [], {}
+    index, residue_id = -1, None
+    for line in pdb_lines:
+        if not line.startswith(("ATOM", "HETATM")):
+            continue
+        this_residue = (line[17:20], line[21], line[22:27])
+        if this_residue != residue_id:
+            index += 1
+            residue_id = this_residue
+        xyz = (float(line[30:38]), float(line[38:46]), float(line[46:54]))
+        resname = line[17:20].strip()
+        name = line[12:16].strip()
+        key = (line[21], int(line[22:26]))
+        if resname == "ZN":
+            zincs.append({"key": key, "index": index, "xyz": xyz})
+            continue
+        parent = ZN_LIGAND_PARENT.get(resname)
+        if (parent, name) in ZN_LIGAND_CUTOFFS:
+            atom = atoms.setdefault(
+                (key, name),
+                {"key": key, "index": index, "resname": resname,
+                 "parent": parent, "atom": name, "positions": []},
+            )
+            atom["positions"].append(xyz)
+
+    sites = []
+    for zn in zincs:
+        ligands = []
+        for atom in atoms.values():
+            cutoff = ZN_LIGAND_CUTOFFS[(atom["parent"], atom["atom"])]
+            d = min(_distance(p, zn["xyz"]) for p in atom["positions"])
+            if d < cutoff:
+                ligand = {k: v for k, v in atom.items() if k != "positions"}
+                ligand["distance"] = d
+                ligands.append(ligand)
+        ligands.sort(key=lambda lig: lig["index"])
+        sites.append({"key": zn["key"], "index": zn["index"], "ligands": ligands})
+    return sites
+
+
 def split_residue_lines(lines, resname):
     """
     Splits PDB lines into (kept, removed): removed is every ATOM/HETATM line

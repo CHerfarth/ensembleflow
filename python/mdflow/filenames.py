@@ -22,6 +22,7 @@ class PDBType(Enum):
     PDB4AMBER = "05_pdb4amber"
     GLYCAN_MERGED = "05a_glycans_merged"
     GLYCAM = "05b_glycam"
+    ZAFF = "05c_zaff"
     WITH_SOLVENT = "06_tleap_solvated"
     ENERGY_MINIMIZED = "07_energy_minimized"
     AFTER_NVT = "08_after_nvt"

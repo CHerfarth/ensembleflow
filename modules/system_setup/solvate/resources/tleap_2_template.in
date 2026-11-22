@@ -1,3 +1,8 @@
+# The Zn bonded-model parameters load first on purpose: for a type defined
+# twice, tleap uses the file loaded last, so ff19SB below overrides the
+# protein types (O2, N2, N3, NT) that ZAFF.frcmod also defines.
+# See build_zaff_replacements in prepare_tleap.py.
+ZAFF_SOURCE_BLOCK
 source FORCEFIELD
 PHOSPHO_SOURCE_BLOCK
 GLYCAN_SOURCE_BLOCK
@@ -7,6 +12,7 @@ LIGAND_SOURCE_BLOCK
 
 protein = loadpdb PDB_IN
 GLYCAN_BOND_BLOCK
+ZAFF_BOND_BLOCK
 LIGAND_LOAD_BLOCK
 SYSTEM_ASSEMBLY_LINE
 

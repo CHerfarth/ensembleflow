@@ -225,14 +225,11 @@ def assign_protonation_states(pdb_path, pH, margin, input_ids, logger):
     logger.info(f"PROPKA assigned {len(variants)} non-default protonation states")
     return variants, pkas
 
-# Zn-coordinating atom -> (protonation state, cutoff in A). The bound
-# atom can't carry an H: a Cys SG on a Zn is a thiolate (Zn-S ~2.3 A), and
-# a His ring N on a Zn leaves the H on the other ring N (Zn-N ~2.0-2.1 A).
-ZN_LIGAND_STATES = {
-    ("CYS", "SG"): ("CYM", 2.6),
-    ("HIS", "ND1"): ("HIE", 2.5),
-    ("HIS", "NE2"): ("HID", 2.5), 
-}
+# Zn-coordinating atom -> the protonation state it forces. The bound atom
+# can't carry an H: a Cys SG on a Zn is a thiolate, and a His ring N on a
+# Zn leaves the H on the other ring N. Which atoms count as bound (and the
+# distance cutoffs) is utils.find_zinc_sites, shared with prepare_tleap.
+ZN_BOUND_STATE = {"SG": "CYM", "ND1": "HIE", "NE2": "HID"}
 
 
 def zinc_ligand_states(pdb_lines):
@@ -245,33 +242,22 @@ def zinc_ligand_states(pdb_lines):
     Cys242 19.17), and reduce occasionally puts the His H on the bound N.
     A HIS with both ring N on a Zn is skipped (left to reduce/PROPKA).
     """
-    zincs, atoms = [], {}
-    for line in pdb_lines:
-        if not line.startswith(("ATOM", "HETATM")):
-            continue
-        xyz = (float(line[30:38]), float(line[38:46]), float(line[46:54]))
-        resname = line[17:20].strip()
-        name = line[12:16].strip()
-        if resname == "ZN":
-            zincs.append(xyz)
-        elif (resname, name) in ZN_LIGAND_STATES:
-            # a list per atom, so every altloc position is checked
-            key = (line[21], int(line[22:26]))
-            atoms.setdefault(key, {}).setdefault((resname, name), []).append(xyz)
+    bound = {}  # (chain, resnum) -> ligand records, from every Zn
+    for site in utils.find_zinc_sites(pdb_lines):
+        for ligand in site["ligands"]:
+            bound.setdefault(ligand["key"], []).append(ligand)
 
     states = {}
-    for key, residue_atoms in atoms.items():
-        bound = []
-        for (resname, name), positions in residue_atoms.items():
-            state, cutoff = ZN_LIGAND_STATES[(resname, name)]
-            d = min(
-                (utils._distance(p, zn) for p in positions for zn in zincs),
-                default=None,
-            )
-            if d is not None and d < cutoff:
-                bound.append((resname, state, name, d))
-        if len(bound) == 1:
-            states[key] = bound[0]
+    for key, ligands in bound.items():
+        if len({lig["atom"] for lig in ligands}) != 1:
+            continue  # both His ring N bound
+        closest = min(ligands, key=lambda lig: lig["distance"])
+        states[key] = (
+            closest["resname"],
+            ZN_BOUND_STATE[closest["atom"]],
+            closest["atom"],
+            closest["distance"],
+        )
     return states
 
 

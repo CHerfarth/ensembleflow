@@ -7,7 +7,7 @@ import sys
 import parmed
 from mdflow import utils
 from parmed.tools import add12_6_4
-from prepare_tleap import METALS_1264
+from prepare_tleap import METALS_1264, ZAFF_ZN_RESNAMES
 
 prmtop, mdconfig = sys.argv[1], sys.argv[2]
 setup_cfg = utils.load_md_config(mdconfig)["system_setup"]
@@ -28,7 +28,11 @@ polfile = os.path.join(amber_dir, "dat", "leap", "parm", "lj_1264_pol.dat")
 parm = parmed.load_file(prmtop)
 
 # Ions are the only one-atom residues: MG, CA, ZN, ... and the Na+/Cl- counterions.
-ions = sorted({res.name for res in parm.residues if len(res.atoms) == 1})
+# A ZAFF Zn (ZN1..ZN5) is also one atom, but it is bonded to its site, so it
+# is not an ion and gets no C4 term.
+ions = sorted(
+    {res.name for res in parm.residues if len(res.atoms) == 1} - ZAFF_ZN_RESNAMES,
+)
 
 # No metal -> tleap kept the default 12-6 ions (see prepare_tleap.ion_1264_block),
 # so there is nothing to add.
