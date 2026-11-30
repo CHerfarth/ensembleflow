@@ -179,4 +179,4 @@ If you use MDFlow, please also cite the tools it is built on: Nextflow, OpenMM, 
 
 ## License
 
-[To be added]
+MDFlow is released under the [MIT License](LICENSE). This covers MDFlow's own code only. Third-party dependencies keep their own licenses; in particular, PyRosetta (used only if `run_fastrelax: true`) needs a separate license and is free for non-commercial use only.
