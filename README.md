@@ -1,105 +1,84 @@
 # MDFlow
 
-A Nextflow pipeline for automated molecular dynamics (MD) simulations of protein complexes. MDFlow enables parallel processing of multiple complexes through a modular workflow optimized for high-performance computing clusters with GPU support.
+A Nextflow pipeline for automated molecular dynamics (MD) simulations of protein complexes. MDFlow prepares each complex from a PDB file, equilibrates it, runs one or more production trajectories with OpenMM, and analyses the results. Complexes run in parallel, and the pipeline is built for HPC clusters with GPUs.
 
 ## Quick Start
 
 ```bash
-# Run with Conda (local)
 nextflow run main.nf \
   -profile conda \
   --input_csv example/input/input.csv \
-  --input_dir example/input/pdbs/ \
+  --input_dir example/input/pdbs/
 ```
+
+The first run is slow because Conda builds the environment from `envs/env.yml`.
 
 ## Pipeline Overview
 
-MDFlow consists of four sequential modules:
+MDFlow runs four stages. Setup runs once per complex; its output is then copied into `trajs_per_systems` independent trajectories (default 2).
 
-1. **System Setup** — Prepares protein structures, adds solvent, and performs energy minimization
-2. **Equilibration** — NVT heating with restraints, followed by NPT equilibration with gradual restraint release
-3. **Production** — MD production run with trajectory recording
-4. **Analysis** — Calculates structural metrics (radius of gyration, TM-score, interface RMSD, contact changes)
-
-Each complex is processed in parallel, with results and logs written to individual subdirectories.
+1. **System setup**: cleans and repairs the structure, assigns protonation states, parameterizes ligands if there are any, solvates the system and minimizes its energy.
+2. **Equilibration**: NVT heating with position restraints, then NPT equilibration while the restraints are released in steps.
+3. **Production**: unrestrained MD with trajectory recording.
+4. **Analysis**: plots of the energy and temperature over time for each trajectory and for each complex.
 
 ## Requirements
 
-- **Nextflow** (≥25.10.2)
-- **Conda** or **Singularity** (for containerization)
-- **GPU** (optional but recommended for equilibration and production stages)
-- **Input CSV** with protein complex metadata
-- **PDB files** for each complex
+- **Nextflow** ≥ 25.10.2
+- **Conda** or **Singularity/Apptainer**
+- **GPU with CUDA** (recommended). OpenMM uses the CUDA platform if one is available. Otherwise it falls back to the fastest platform it can find, which is much slower.
 
-## Input Requirements
+The software environment (`envs/env.yml`) includes OpenMM, AmberTools (tleap, antechamber, parmchk2), PDBFixer, PROPKA, reduce, MDAnalysis and PyRosetta. These optional parts carry their own conditions:
 
-### CSV Format
+- **PyRosetta** is only used if `run_fastrelax: true`. It is installed from the RosettaCommons conda channel and has its own license terms (free for non-commercial use).
+- **dimorphite-dl** is only used if `ligand_parameterization.protonate: true`.
 
-Your input CSV must include:
+## Input
 
-**Required columns:**
-- `pdb_path` — Path to PDB file (relative to `--input_dir` or absolute)
-- `pdb_name` — Unique identifier for each complex
+### CSV format
 
-**Optional columns (required for analysis):**
-- `ligand_chains` — JSON array of ligand chain IDs (e.g., `"[\"A\", \"B\"]"`)
-- `receptor_chains` — JSON array of receptor chain IDs (e.g., `"[\"C\"]"`)
+| Column | Required | Description |
+|---|---|---|
+| `name` | Yes | Unique identifier for the complex. Used for output directory names. |
+| `pdb_path` | Yes | Path to the PDB file, relative to `--input_dir` |
+| `ligand_chains` | No | Chain ID(s) of the binder/ligand protein, e.g. `A` |
+| `receptor_chains` | No | Chain ID(s) of the receptor, e.g. `"[""B""]"` |
+| `ligand_resname` | No | Residue name of a small-molecule ligand to parameterize. If left blank, ligands that have a template in `assets/ligand_templates/` are detected automatically. |
+| `ligand_smiles` | No | SMILES string for the small-molecule ligand (used for protonation/charge assignment) |
 
-All columns are preserved throughout the pipeline and stored in output pickle files.
-
-### Example CSV
-
-See `example/input/input.csv` for a complete example with all required fields.
-
-## Output Structure
-
-For each complex, the pipeline creates a subdirectory in `results` (or what you set `-output_dir` to) containing:
-
-- `{complex_name}.log` — Cumulative log from all pipeline stages
-- `{complex_name}.dcd` — MD trajectory (heavy atoms only)
-- `{complex_name}.pkl` — Metadata dictionary (CSV row + analysis results)
-- `{complex_name}.chk` — OpenMM checkpoint file
-
-Results are organized by stage: `minimized/`, `equilibrated/`, `produced/`, `analyzed/`
+All other columns are kept and stored in each system's `system_data.pkl`. See `example/input/input.csv` for an example.
 
 ## Configuration
 
-### Basic Settings (`conf/md.yaml`)
+All simulation settings live in `conf/md.yaml`. To change them, edit that file. There is no command-line override.
 
-Adjust simulation parameters without modifying code:
+| Section | Key settings (defaults) |
+|---|---|
+| `shared` | `temperature` 298.15 K, `timestep` 2 fs, `friction` 1 ps⁻¹, `nonbonded_cutoff` 1.0 nm |
+| `system_setup` | `forcefield` ff19SB, `water_forcefield` OPC, `solvation_padding` 15 Å, `ionic_strength` 0.15 M, `minimization_steps` 1000, `run_fastrelax` false, `protonation_pH` 7.4, `protonation_pka_margin` 1.0, `trajs_per_systems` 2 |
+| `ligand_parameterization` | GAFF2 atom types, AM1-BCC charges, optional dimorphite-dl protonation, `net_charge_override` |
+| `equilibration` | `nvt_time` 200 ps × 8 heating stages from 10 K; `npt_time` 500 ps per restraint stage; `restraint_schedule` 500 → 0 kJ/mol/nm² |
+| `production` | `production_time` (ps), `trajectory_write_frequency` (ps) |
 
+> **Note:** set `production.production_time` to the trajectory length you actually want. The value in the repository is kept short for testing.
 
-### Advanced Customization
+For details on how protonation states are assigned, see [`PROTONATION_CHANGES.md`](PROTONATION_CHANGES.md).
 
-Modify Python scripts in `modules/{module_name}/resources/{file}.py` to:
-- Change force fields or simulation protocols
-- Add custom analysis metrics
-- Modify restraint schedules
-
-**Note:** If you add new Python dependencies, update `envs/env.yml` and rebuild the Singularity container.
+Process resources (CPUs, memory, time, retries) are set in `conf/base.config` or in your cluster config.
 
 ## Running the Pipeline
 
-### Local Execution (Conda)
+### Local (Conda)
 
-Best for testing or small datasets:
+Use this for testing or small datasets. See [Quick Start](#quick-start).
 
-```bash
-nextflow run main.nf \
-  -profile conda \
-  --input_csv example/input/input.csv \
-  --input_dir example/input/pdbs/ \
-```
+### Local (Singularity)
 
-**Note:** First run will be slow while Conda builds the environment.
-
-### Local Execution (Singularity)
-
-First build the container:
+Build the container. `envs/build_container.sh` is a SLURM batch script that runs `singularity build --fakeroot`. Submit it with `sbatch`, or run it with `bash`:
 
 ```bash
 cd envs
-bash make_sif.sh
+bash build_container.sh   # produces envs/env.sif from envs/Singularity.def
 ```
 
 Then run:
@@ -109,93 +88,94 @@ nextflow run main.nf \
   -profile singularity \
   --singularity_container envs/env.sif \
   --input_csv example/input/input.csv \
-  --input_dir example/input/pdbs/ \
+  --input_dir example/input/pdbs/
 ```
 
-### Cluster Execution
+### Cluster execution
 
-MDFlow is designed for parallel execution on HPC clusters. Configure your cluster by creating a custom config file (see `conf/kaust.config` as template).
-
-**Example (KAUST Ibex cluster):**
+Each complex and trajectory runs as its own job. To run on a cluster, write a config for your scheduler and pass it with `-c`. `conf/kaust.config` is a SLURM example for the KAUST Ibex cluster that requests V100/A100 GPUs for equilibration and production. Adapt the partition, GPU constraints and limits to your cluster.
 
 ```bash
 nextflow run main.nf \
   -profile singularity \
   -c conf/kaust.config \
-  --singularity_container /path/to/container.sif \
+  --singularity_container /path/to/env.sif \
   --input_csv data/complexes.csv \
-  --input_dir data/pdbs/ \
+  --input_dir data/pdbs/
 ```
 
-### Reanalyzing Existing Results
+On a cluster, submit the `nextflow run` command itself as a long-running batch job.
 
-To rerun only the analysis stage on existing production outputs:
+### Resuming
 
-```bash
-nextflow run just_analyse.nf \
-  -profile conda \
-  --input_dir results/produced/complexes/ \
-```
+Add `-resume` to restart a run from where it stopped. Task identity depends on each complex's row position in the CSV, so **only append new rows** to an existing CSV. Reordering or inserting rows causes those complexes to be recomputed.
+
+When you no longer need to resume, delete the `work/` directory or run `nextflow clean -f` to free space. The `results/` directory has everything you need.
 
 ## Parameters
 
 | Parameter | Required | Default | Description |
 |-----------|----------|---------|-------------|
-| `--input_csv` | Yes | - | Path to input CSV file |
-| `--input_dir` | No | `example/input` | Directory containing PDB files |
-| `--md_config_file` | No | `conf/md.yaml` | MD simulation configuration |
-| `--singularity_container` | Conditional* | - | Path to Singularity SIF file |
+| `--input_csv` | Yes | – | Path to the input CSV file |
+| `--input_dir` | Yes | – | Directory that `pdb_path` entries are resolved against |
+| `--outdir` | No | `results` | Output directory |
+| `--singularity_container` | With `-profile singularity` | – | Path to the Singularity SIF file |
+| `--publish_dir_mode` | No | `copy` | How results are published (`copy`, `symlink`, …) |
 
-*Required when using `-profile singularity`  
-**Only for `just_analyse.nf` workflow
+## Output Structure
+
+```
+results/
+├── {name}/
+│   ├── system_setup/          # setup output: system.prmtop, system.inpcrd, intermediate PDBs, checkpoint, log
+│   ├── analysis/              # energy/temperature plots
+│   ├── traj_0/
+│   │   ├── equilibration/     # NVT/NPT trajectories, after_equilibration.chk, stats.csv, log
+│   │   └── production/        # prod.dcd, after_production.chk, stats.csv, log
+│   └── traj_1/ …
+└── pipeline_info/             # Nextflow execution report, timeline, trace and DAG
+```
+
+Each stage writes `log.log` (a running log for the system) and `system_data.pkl` (the CSV row plus metadata collected so far). Intermediate structures are numbered by step: `00_original.pdb`, `01_post_pdb_fixer.pdb`, `02_capped.pdb`, …, `07_energy_minimized.pdb`.
 
 ## Module Details
 
-### System Setup
-- Splits input CSV for parallel processing
-- Stages PDB files with collision-safe naming
-- Fixes missing residues/atoms using PDBFixer
-- Relaxes structures with PyRosetta FastRelax
-- Adds solvent and performs energy minimization
+### System setup
+1. Split the CSV into one task per complex and stage the PDB files
+2. Detect small-molecule ligands. If any are found: extract them, optionally protonate them (dimorphite-dl) and parameterize them (antechamber/parmchk2, GAFF2, AM1-BCC)
+3. Repair missing residues and atoms (PDBFixer)
+4. Cap the termini
+5. Optionally relax the structure with PyRosetta FastRelax (off by default)
+6. Renumber residues, flip side chains with reduce and assign protonation states with PROPKA at `protonation_pH`
+7. Clean the structure for Amber (pdb4amber)
+8. Build the solvated, neutralized system with tleap (ff19SB + OPC water, plus GAFF2 for ligands)
+9. Minimize the energy with OpenMM
 
 ### Equilibration
-- **NVT phase**: Heats from 10K → 298.15K with position restraints 
-- **NPT phase**: In stages with gradual restraint release 
-- GPU-accelerated for performance
-- Saves checkpoint for production continuation
+- **NVT**: heating from 10 K to the target temperature in stages, with position restraints
+- **NPT**: restraints released step by step according to `restraint_schedule`
+- Saves a checkpoint that production continues from
 
 ### Production
-- Loads equilibration checkpoint
-- Runs unrestrained MD at target temperature/pressure
-- Records heavy-atom trajectory to DCD format
-- Logs energy and system properties to CSV
-- GPU-accelerated for performance
+- Loads the equilibration checkpoint
+- Runs unrestrained MD at the target temperature and pressure
+- Writes the trajectory (DCD) and energy and system properties (`stats.csv`)
 
 ### Analysis
-- Computes TM-score 
-- Calculates interface RMSD (5 Å cutoff)
-- Measures radius of gyration changes
-- Tracks center-of-mass distance
-- Counts ligand-receptor contacts
-
-## Performance Notes
-
-- **Parallel scaling**: Each complex runs independently; scales with available CPUs/GPUs
-- **Local execution**: Suitable for testing or <10 complexes
-- **Cluster execution**: Recommended for production workloads; supports hundreds of simultaneous simulations
-- **GPU acceleration**: Equilibration and production stages benefit significantly from CUDA-enabled GPUs
+- Collects `stats.csv` from all trajectories of a complex
+- Plots potential, kinetic and total energy and temperature (`pot_energy.png`, `kin_energy.png`, `tot_energy.png`, `temperature.png`): one overlay per complex, plus one plot per trajectory
 
 ## Troubleshooting
 
-**Complex skipped during processing:**  
-Check the complex's `.log` file for errors. Common issues: missing PDB file, malformed chain IDs, energy explostion during equilibration/production or missing required files from previous stages.
+**A complex was skipped or failed:**
+Check its `log.log` and the Nextflow work directory of the failed task (`nextflow log <run_name> -f 'process,status,hash'`). Common causes: a missing PDB file, chain IDs in the CSV that don't match, an unparameterizable ligand, or an energy explosion during equilibration or production.
 
-**Out of memory errors:**  
-Adjust process resources in `conf/base.config` or your cluster config file.
+**Out of memory or time limits:**
+Increase the resources in `conf/base.config` or in your cluster config.
 
 ## Citation
 
-Work in progress. Full citation list for dependencies (OpenMM, PyRosetta, MDAnalysis, etc.) coming soon.
+If you use MDFlow, please also cite the tools it is built on: Nextflow, OpenMM, AmberTools, PDBFixer, PROPKA, reduce, MDAnalysis, and, if you use them, PyRosetta and dimorphite-dl.
 
 ## License
 
