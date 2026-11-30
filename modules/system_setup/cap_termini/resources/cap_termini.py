@@ -10,10 +10,10 @@ import shutil
 import traceback
 import warnings
 
-import MDAnalysis
-import numpy as np
-from mdflow import utils
-from mdflow.filenames import PDBType
+#import MDAnalysis
+#import numpy as np
+#from mdflow import utils
+#from mdflow.filenames import PDBType
 from mdflow.step import PipelineStep
 
 warnings.filterwarnings("ignore")
