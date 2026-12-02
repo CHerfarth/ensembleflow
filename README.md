@@ -13,6 +13,10 @@ nextflow run main.nf \
 
 The first run is slow because Conda builds the environment from `envs/env.yml`.
 
+> **Run time:** with the settings in `conf/md.yaml`, equilibration alone is about 5 ns per trajectory (8 × 200 ps NVT heating + 7 × 500 ps NPT). That takes minutes to hours on a GPU, but days on a CPU. For a quick smoke test without a GPU, lower `equilibration.nvt_time`, `heating_stages` and `npt_time` (e.g. to 2 ps, 2 and 2 ps) before running.
+
+The example input runs one complex (`p53_AF2_82`) with two trajectories.
+
 ## Pipeline Overview
 
 MDFlow runs four stages. Setup runs once per complex; its output is then copied into `trajs_per_systems` independent trajectories (default 2).
@@ -24,11 +28,12 @@ MDFlow runs four stages. Setup runs once per complex; its output is then copied 
 
 ## Requirements
 
-- **Nextflow** ≥ 25.10.2
+- **Nextflow** ≥ 25.10.2 (enforced by the pipeline)
 - **Conda** or **Singularity/Apptainer**
+- **Linux (x86_64) or macOS (Intel or Apple Silicon)**. On Windows, use WSL. On Linux ARM (aarch64), PyRosetta is not available: remove the `pyrosetta` line from `envs/env.yml` (it is only needed for `run_fastrelax: true`).
 - **GPU with CUDA** (recommended). OpenMM uses the CUDA platform if one is available. Otherwise it falls back to the fastest platform it can find, which is much slower.
 
-The software environment (`envs/env.yml`) includes OpenMM, AmberTools (tleap, antechamber, parmchk2), PDBFixer, PROPKA, reduce, MDAnalysis and PyRosetta. These optional parts carry their own conditions:
+The software environment (`envs/env.yml`) includes OpenMM, AmberTools (tleap, antechamber, parmchk2, reduce, pdb4amber), PDBFixer, PROPKA, MDAnalysis, RDKit, dimorphite-dl and PyRosetta. Two of them are only used by optional steps:
 
 - **PyRosetta** is only used if `run_fastrelax: true`. It is installed from the RosettaCommons conda channel and has its own license terms (free for non-commercial use).
 - **dimorphite-dl** is only used if `ligand_parameterization.protonate: true`.
@@ -41,12 +46,18 @@ The software environment (`envs/env.yml`) includes OpenMM, AmberTools (tleap, an
 |---|---|---|
 | `name` | Yes | Unique identifier for the complex. Used for output directory names. |
 | `pdb_path` | Yes | Path to the PDB file, relative to `--input_dir` |
-| `ligand_chains` | No | Chain ID(s) of the binder/ligand protein, e.g. `A` |
-| `receptor_chains` | No | Chain ID(s) of the receptor, e.g. `"[""B""]"` |
+| `ligand_chains` | No | Chain ID(s) of the binder/ligand protein: a single ID such as `A`, or a JSON list such as `"[""A"",""C""]"` |
+| `receptor_chains` | No | Chain ID(s) of the receptor, same format, e.g. `"[""B""]"` |
 | `ligand_resname` | No | Residue name of a small-molecule ligand to parameterize. If left blank, ligands that have a template in `assets/ligand_templates/` are detected automatically. |
 | `ligand_smiles` | No | SMILES string for the small-molecule ligand (used for protonation/charge assignment) |
 
+If `ligand_chains` or `receptor_chains` is set, **all chains not listed in either column are removed** before simulation. Leave both empty to keep every chain.
+
 All other columns are kept and stored in each system's `system_data.pkl`. See `example/input/input.csv` for an example.
+
+### Example data
+
+The structures in `example/input/pdbs/` are protein–protein complexes from the [PPB-Affinity dataset](https://doi.org/10.1038/s41597-024-03997-4). `example/input/input.csv` uses one of them; add rows to run more. None of them contains a small-molecule ligand, so the example does not exercise ligand parameterization.
 
 ## Configuration
 
@@ -60,9 +71,9 @@ All simulation settings live in `conf/md.yaml`. To change them, edit that file. 
 | `equilibration` | `nvt_time` 200 ps × 8 heating stages from 10 K; `npt_time` 500 ps per restraint stage; `restraint_schedule` 500 → 0 kJ/mol/nm² |
 | `production` | `production_time` (ps), `trajectory_write_frequency` (ps) |
 
-> **Note:** set `production.production_time` to the trajectory length you actually want. The value in the repository is kept short for testing.
+> **Note:** set `production.production_time` to the trajectory length you actually want. The value in the repository (1 ps, one frame) is kept short for testing, so the analysis plots it produces contain a single point.
 
-For details on how protonation states are assigned, see [`PROTONATION_CHANGES.md`](PROTONATION_CHANGES.md).
+Protonation: PROPKA predicts pKa values at `protonation_pH`. ASP, GLU, LYS and CYS only change state (ASH, GLH, LYN, CYM) when the predicted pKa is past the pH by more than `protonation_pka_margin`; HIS becomes HIP whenever its pKa is above the pH, otherwise its tautomer is taken from reduce. Residues whose pKa lies within the margin are logged as warnings.
 
 Process resources (CPUs, memory, time, retries) are set in `conf/base.config` or in your cluster config.
 
@@ -81,6 +92,8 @@ cd envs
 bash build_container.sh   # produces envs/env.sif from envs/Singularity.def
 ```
 
+The build needs `--fakeroot` support, takes a while because it solves the Conda environment inside the image, and produces an image of about 9 GB.
+
 Then run:
 
 ```bash
@@ -93,7 +106,9 @@ nextflow run main.nf \
 
 ### Cluster execution
 
-Each complex and trajectory runs as its own job. To run on a cluster, write a config for your scheduler and pass it with `-c`. `conf/kaust.config` is a SLURM example for the KAUST Ibex cluster that requests V100/A100 GPUs for equilibration and production. Adapt the partition, GPU constraints and limits to your cluster.
+Each complex and trajectory runs as its own job. To run on a cluster, write a config for your scheduler and pass it with `-c`. `conf/kaust.config` is a SLURM example for the KAUST Ibex cluster that requests an A100 GPU for each OpenMM step (minimization, equilibration, production). Adapt the partition, GPU constraints and limits to your cluster.
+
+The OpenMM steps carry the `process_gpu` label. Nextflow's SLURM and local executors do not request GPUs on their own, so on SLURM add `--gres=gpu:1` (and any GPU constraint) to `clusterOptions` for that label, as `conf/kaust.config` does. Request the same GPU model for all steps: OpenMM checkpoints, which production restarts from, are not guaranteed to load on different GPU hardware.
 
 ```bash
 nextflow run main.nf \
@@ -127,7 +142,7 @@ When you no longer need to resume, delete the `work/` directory or run `nextflow
 ```
 results/
 ├── {name}/
-│   ├── system_setup/          # setup output: system.prmtop, system.inpcrd, intermediate PDBs, checkpoint, log
+│   ├── system_setup/          # setup output: system.prmtop, intermediate PDBs, after_energy_minimization.chk, log
 │   ├── analysis/              # energy/temperature plots
 │   ├── traj_0/
 │   │   ├── equilibration/     # NVT/NPT trajectories, after_equilibration.chk, stats.csv, log
@@ -136,7 +151,7 @@ results/
 └── pipeline_info/             # Nextflow execution report, timeline, trace and DAG
 ```
 
-Each stage writes `log.log` (a running log for the system) and `system_data.pkl` (the CSV row plus metadata collected so far). Intermediate structures are numbered by step: `00_original.pdb`, `01_post_pdb_fixer.pdb`, `02_capped.pdb`, …, `07_energy_minimized.pdb`.
+Each stage writes `log.log` (a running log for the system) and `system_data.pkl` (the CSV row plus metadata collected so far). Intermediate structures are numbered by step: `00_original.pdb`, `01_post_pdb_fixer.pdb`, `02_capped.pdb`, `03_post_fast_relax.pdb`, `04a_renumbered.pdb`, `04b_reduce_flip.pdb`, `04c_post_propka.pdb`, `05_pdb4amber.pdb`, `06_tleap_solvated.pdb` and `07_energy_minimized.pdb`; equilibration adds `08_after_nvt.pdb` and `09_after_npt.pdb`. `03_post_fast_relax.pdb` is written even when FastRelax is off; it is then an unchanged copy of the capped structure.
 
 ## Module Details
 
@@ -158,7 +173,7 @@ Each stage writes `log.log` (a running log for the system) and `system_data.pkl`
 
 ### Production
 - Loads the equilibration checkpoint
-- Runs unrestrained MD at the target temperature and pressure
+- Runs unrestrained MD at the target temperature with a Langevin thermostat at constant volume (NVT; the box size comes from the end of NPT equilibration)
 - Writes the trajectory (DCD) and energy and system properties (`stats.csv`)
 
 ### Analysis
@@ -168,14 +183,26 @@ Each stage writes `log.log` (a running log for the system) and `system_data.pkl`
 ## Troubleshooting
 
 **A complex was skipped or failed:**
-Check its `log.log` and the Nextflow work directory of the failed task (`nextflow log <run_name> -f 'process,status,hash'`). Common causes: a missing PDB file, chain IDs in the CSV that don't match, an unparameterizable ligand, or an energy explosion during equilibration or production.
+Errors inside a step are written to the complex's `log.log` and the remaining steps for that complex are skipped, but the Nextflow task itself still succeeds. A run that reports success can therefore still contain failed complexes: check `log.log` (search for `ERROR`) and, if needed, the task's work directory (`nextflow log <run_name> -f 'process,status,hash'`). Common causes: a missing PDB file, chain IDs in the CSV that don't match, an unparameterizable ligand, or an energy explosion during equilibration or production.
 
 **Out of memory or time limits:**
 Increase the resources in `conf/base.config` or in your cluster config.
 
+## Testing
+
+The system setup subworkflow has an [nf-test](https://www.nf-test.com/) test that runs it on the example input and compares the outputs to a stored snapshot:
+
+```bash
+nf-test test
+```
+
+It uses the `conda` profile by default (set in `nf-test.config`).
+
 ## Citation
 
 If you use MDFlow, please also cite the tools it is built on: Nextflow, OpenMM, AmberTools, PDBFixer, PROPKA, reduce, MDAnalysis, and, if you use them, PyRosetta and dimorphite-dl.
+
+If you use the example structures, cite PPB-Affinity: Liu, H. et al. PPB-Affinity: Protein-Protein Binding Affinity dataset for AI-based protein drug discovery. *Scientific Data* **11**, 1316 (2024). https://doi.org/10.1038/s41597-024-03997-4
 
 ## License
 

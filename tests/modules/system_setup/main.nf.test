@@ -16,8 +16,34 @@ nextflow_workflow {
         }
 
         then {
+            // Files whose content is not reproducible between runs:
+            // logs carry timestamps, tleap stamps the prmtop with the
+            // date, and minimization/checkpoints depend on the OpenMM
+            // platform and thread count. Only their presence is checked.
+            def unstable = ~/(log\.log|system\.prmtop|07_energy_minimized\.pdb|.*\.chk)$/
+
+            // OpenMM/PDBFixer write a dated "REMARK 1 CREATED WITH OPENMM
+            // <version>, <date>" line, so PDB files are hashed without
+            // their REMARK lines; other files are hashed as they are.
+            def digest = { f ->
+                def bytes = f.name.endsWith('.pdb')
+                    ? f.readLines().findAll { !it.startsWith('REMARK') }.join('\n').bytes
+                    : f.bytes
+                def md5 = java.security.MessageDigest.getInstance('MD5').digest(bytes).encodeHex()
+                "${f.name}:md5,${md5}"
+            }
+
             assert workflow.success
-            assert snapshot(workflow.out).match()
+            assert workflow.out[0].size() == 1
+
+            def (name, files) = workflow.out[0][0]
+            files = files.collect { file(it) }.sort { it.name }
+
+            assert snapshot(
+                name,
+                files.collect { it.name },
+                files.findAll { !(it.name ==~ unstable) }.collect(digest),
+            ).match()
         }
 
     }

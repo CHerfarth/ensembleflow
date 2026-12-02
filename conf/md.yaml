@@ -72,7 +72,7 @@ equilibration:
 
 production:
   production_time: 1        # picoseconds 
-  trajectory_write_frequency: 1  # picoseconds -> 1000 frames in total 
+  trajectory_write_frequency: 1  # picoseconds (frames = production_time / trajectory_write_frequency)
 
 analysis:
   interface_cutoff: 5.0        # Angstroms (for interface residue selection)
