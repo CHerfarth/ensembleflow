@@ -24,7 +24,11 @@ local.config
 
 nf-orchestrator_*.log
 
-work_control/
+work_control*/
+
+work_gly*/
+
+work_glycan*/
 
 work_og/
 
