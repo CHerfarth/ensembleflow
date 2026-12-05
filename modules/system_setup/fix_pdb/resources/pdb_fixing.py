@@ -94,7 +94,7 @@ def remove_unwanted_heterogens(fixer, hetatm_keys, keep_resnames, logger=None):
     return to_delete
 
 
-def chains_needing_caps(fixer):
+def chains_needing_caps(fixer, terminal_gaps=()):
     """
     Compares each chain's actual first/last present residue directly
     against SEQRES's first/last entry. A mismatch means something is
@@ -109,6 +109,13 @@ def chains_needing_caps(fixer):
     "no entry for this chain" indistinguishable from "checked, nothing
     missing". Comparing the raw first/last residue names directly doesn't
     depend on that alignment succeeding.
+
+    The name comparison alone misses an end whose first missing SEQRES
+    residue happens to share its name with the first present residue
+    (1YCS chain B: SEQRES starts PRO 291, structure starts PRO 327, 36
+    residues missing). So terminal_gaps - the ends where PDBFixer's own
+    alignment did find missing residues, as a set of (chain_id, "N"|"C") -
+    is unioned in. Either signal is enough to cap that end.
 
     Only polymer chains are considered (skips chains with no standard
     amino acid, e.g. a solvent block sharing a polymer's chain letter -
@@ -136,14 +143,16 @@ def chains_needing_caps(fixer):
         # phospho residue at a genuine terminus is capped too.
         first = residues[0]
         if (
-            first.name.upper() != sequence.residues[0].upper()
+            (chain.id, "N") in terminal_gaps
+            or first.name.upper() != sequence.residues[0].upper()
             or first.name.upper() in PHOSPHO_AA
         ):
             cap_n.append((chain.id, first))
 
         last = residues[-1]
         if (
-            last.name.upper() != sequence.residues[-1].upper()
+            (chain.id, "C") in terminal_gaps
+            or last.name.upper() != sequence.residues[-1].upper()
             or last.name.upper() in PHOSPHO_AA
         ):
             cap_c.append((chain.id, last))
