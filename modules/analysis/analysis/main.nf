@@ -4,6 +4,7 @@ process analysis {
                  workflow.containerEngine == 'docker' ? params.docker_container :
                  null }"
 
+    tag "${name}"
     label 'process_low'
 
     input:

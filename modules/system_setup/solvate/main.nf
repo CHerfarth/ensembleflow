@@ -4,6 +4,7 @@ process solvate {
                  workflow.containerEngine == 'docker' ? params.docker_container :
                  null }"
 
+    tag "${name}"
     label 'process_medium'
     input:
         tuple val(name), path('input/*'), path('ligand/*')

@@ -4,6 +4,7 @@ process equilibrate_systems {
                  workflow.containerEngine == 'docker' ? params.docker_container :
                  null }"
 
+    tag "${meta.id}"
     label 'process_long'
     label 'process_gpu'
 

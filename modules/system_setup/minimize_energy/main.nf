@@ -4,6 +4,7 @@ process minimize_energy {
                  workflow.containerEngine == 'docker' ? params.docker_container :
                  null }"
 
+    tag "${name}"
     label 'process_medium'
     label 'process_gpu'
 
