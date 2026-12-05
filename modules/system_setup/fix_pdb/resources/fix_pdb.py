@@ -49,6 +49,15 @@ def fix(system_dir, output_dir, config):
         )
         if keep_chains:
             all_chain_ids = {chain.id for chain in fixer.topology.chains()}
+            # A requested chain that isn't in the structure means a typo or
+            # a mis-parsed chain field; carrying on would silently drop it
+            # (or every chain), and the empty structure only fails later.
+            missing_chain_ids = sorted(keep_chains - all_chain_ids)
+            if missing_chain_ids:
+                raise ValueError(
+                    f"Requested chain(s) {missing_chain_ids} not found in "
+                    f"structure; available chains: {sorted(all_chain_ids)}",
+                )
             remove_chain_ids = sorted(all_chain_ids - keep_chains)
             if remove_chain_ids:
                 logger.info(
@@ -90,6 +99,9 @@ def fix(system_dir, output_dir, config):
             )
 
         # -2.2-- Filter out missing residues that won't be filled in
+        # Terminal gaps are remembered so chains_needing_caps can cap them
+        # even when the end residue's name happens to match SEQRES.
+        terminal_gaps = set()
         for key in list(fixer.missingResidues.keys()):
             chain_idx, index = key
             chain = list(fixer.topology.chains())[chain_idx]
@@ -97,6 +109,7 @@ def fix(system_dir, output_dir, config):
             residue_names = fixer.missingResidues[key]
 
             if index == 0 or index == chain_residue_count:
+                terminal_gaps.add((chain.id, "N" if index == 0 else "C"))
                 logger.info(
                     f"  Chain {chain.id}: leaving terminal gap of "
                     f"{len(residue_names)} residue(s) unfilled - terminal "
@@ -113,7 +126,10 @@ def fix(system_dir, output_dir, config):
                 del fixer.missingResidues[key]
 
         # -2.3-- Decide if termini need capping and flag ---
-        cap_n_residues, cap_c_residues = pdb_fixing.chains_needing_caps(fixer)
+        cap_n_residues, cap_c_residues = pdb_fixing.chains_needing_caps(
+            fixer,
+            terminal_gaps,
+        )
         cap_n_ids = {(chain_id, r.id) for chain_id, r in cap_n_residues}
         cap_c_ids = {(chain_id, r.id) for chain_id, r in cap_c_residues}
         if cap_n_ids or cap_c_ids:
