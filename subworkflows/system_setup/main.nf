@@ -245,6 +245,27 @@ workflow SYSTEM_SETUP {
             md_config
         )
 
+        // (step, system name) for every system each step produced output
+        // for. A failed task is ignored (conf/*.config errorStrategy), so a
+        // system simply stops appearing here; main.nf compares this against
+        // the input CSV to report where each dropped system stopped.
+        progress = channel.empty().mix(
+            process_row.out.map         { name, _f -> tuple('process_row', name) },
+            fix_pdb.out.map             { name, _f -> tuple('fix_pdb', name) },
+            cap_termini.out.map         { name, _f -> tuple('cap_termini', name) },
+            relaxed.map                 { name, _f -> tuple('relax', name) },
+            protonate.out.map           { name, _f -> tuple('protonate', name) },
+            clean.out.map               { name, _f -> tuple('clean', name) },
+            extract_glycans.out.map     { name, _f -> tuple('extract_glycans', name) },
+            prepare_glycans.out.map     { name, _f -> tuple('prepare_glycans', name) },
+            extract_ligand.out.map      { name, _f -> tuple('extract_ligand', name) },
+            protonate_ligand.out.map    { name, _f -> tuple('protonate_ligand', name) },
+            parameterize_ligand.out.map { name, _f -> tuple('parameterize_ligand', name) },
+            solvate.out.map             { name, _f -> tuple('solvate', name) },
+            minimize_energy.out.map     { name, _f -> tuple('minimize_energy', name) }
+        )
+
     emit:
-        minimize_energy.out
+        systems  = minimize_energy.out
+        progress = progress
 }
