@@ -37,6 +37,10 @@ def create_universe(n_atoms, name, resname, positions, resids, segid):
     u_new.atoms.positions = positions
     u_new.add_TopologyAttr("segid", n_atoms * [segid])
     u_new.add_TopologyAttr("chainID", n_atoms * [segid])
+    # MDAnalysis.Merge keeps only the attributes every piece has; without
+    # icodes on the caps, every insertion code in the structure is dropped
+    # (1YYL L95/95A/95B all became L95).
+    u_new.add_TopologyAttr("icodes", n_atoms * [""])
 
     return u_new
 
