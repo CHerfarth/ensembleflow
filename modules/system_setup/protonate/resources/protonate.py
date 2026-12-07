@@ -269,6 +269,9 @@ def apply_renaming(pdb_text, propka_variants, logger):
     Every HIS gets a name here (HIE/HID/HIP), plus ASP→ASH, GLU→GLH,
     LYS→LYN, CYS→CYM.
 
+    Only protein residues are renamed; a water, ion or ligand sharing the
+    same (chain, res_num) is left alone.
+
     Raises if a residue doesn't currently have the expected name (e.g. a
     LYN decision landing on a SER), or if a decision matched no residue.
     """
@@ -286,7 +289,10 @@ def apply_renaming(pdb_text, propka_variants, logger):
                 out_lines.append(line)
                 continue
             key = (chain_id, res_num)
-            if key in propka_variants:
+            # Only protein residues: renumber_residues.py renumbers just the
+            # protein, so a water/ion can end up with the same chain + number
+            # as a titrated residue (1YYL: HIS H200 -> H215 next to HOH H215).
+            if key in propka_variants and line[17:20].strip() in utils.PROTEIN_RESNAMES:
                 new_name = propka_variants[key]
                 old_name = line[17:20].strip()
                 if old_name != PARENT_RESNAME[new_name]:
