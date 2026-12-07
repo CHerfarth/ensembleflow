@@ -34,6 +34,6 @@ process solvate {
         python3 ${moduleDir}/resources/check_zaff.py solvated/system.prmtop solvated/system.inpcrd >> solvated/log.log 2>&1
 
         echo "============= 12-6-4 ion C4 terms ==================" >> solvated/log.log
-        python3 ${moduleDir}/resources/add_ion_1264.py solvated/system.prmtop ${md_config} >> solvated/log.log 2>&1
+        python3 ${moduleDir}/resources/add_ion_1264.py solvated/system.prmtop solvated/system.inpcrd ${md_config} >> solvated/log.log 2>&1
         """
 }

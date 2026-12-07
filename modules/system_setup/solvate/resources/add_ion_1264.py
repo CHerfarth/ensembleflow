@@ -9,7 +9,7 @@ from mdflow import utils
 from parmed.tools import add12_6_4
 from prepare_tleap import METALS_1264, ZAFF_ZN_RESNAMES
 
-prmtop, mdconfig = sys.argv[1], sys.argv[2]
+prmtop, inpcrd, mdconfig = sys.argv[1], sys.argv[2], sys.argv[3]
 setup_cfg = utils.load_md_config(mdconfig)["system_setup"]
 
 # Switch is off -> leave the prmtop alone.
@@ -25,7 +25,10 @@ if setup_cfg["water_forcefield"] != "leaprc.water.opc":
 amber_dir = os.path.dirname(os.path.dirname(shutil.which("tleap")))
 polfile = os.path.join(amber_dir, "dat", "leap", "parm", "lj_1264_pol.dat")
 
-parm = parmed.load_file(prmtop)
+# Load the coordinates too: ParmEd reorders atoms when a molecule's atoms are
+# not contiguous (e.g. glycans in 5UK5), so the inpcrd must be saved in the
+# same order as the prmtop or the coordinates get scrambled.
+parm = parmed.load_file(prmtop, xyz=inpcrd)
 
 # Ions are the only one-atom residues: MG, CA, ZN, ... and the Na+/Cl- counterions.
 # A ZAFF Zn (ZN1..ZN5) is also one atom, but it is bonded to its site, so it
@@ -42,4 +45,5 @@ if not METALS_1264 & set(ions):
 
 add12_6_4(parm, ":" + ",".join(ions), "watermodel", "OPC", "polfile", polfile).execute()
 parm.save(prmtop, overwrite=True)
+parm.save(inpcrd, format="rst7", overwrite=True)
 print(f"12-6-4: added C4 terms for {ions}")
