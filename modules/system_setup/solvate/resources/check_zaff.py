@@ -3,6 +3,7 @@
 
 Usage: check_zaff.py system.prmtop system.inpcrd
 """
+
 import sys
 
 import parmed
@@ -26,8 +27,12 @@ for res in zincs:
     report = []
     ok = len(partners) == 4
     for atom in partners:
-        dist = ((atom.xx - zn.xx) ** 2 + (atom.xy - zn.xy) ** 2 + (atom.xz - zn.xz) ** 2) ** 0.5
-        report.append(f"{atom.residue.name} {atom.residue.idx + 1}.{atom.name} {dist:.2f} A")
+        dist = (
+            (atom.xx - zn.xx) ** 2 + (atom.xy - zn.xy) ** 2 + (atom.xz - zn.xz) ** 2
+        ) ** 0.5
+        report.append(
+            f"{atom.residue.name} {atom.residue.idx + 1}.{atom.name} {dist:.2f} A",
+        )
         if (
             atom.name not in LIGAND_ATOMS
             or atom.residue.name not in LIGAND_RESNAMES

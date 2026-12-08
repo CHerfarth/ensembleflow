@@ -566,8 +566,14 @@ def find_zinc_sites(pdb_lines):
         if (parent, name) in ZN_LIGAND_CUTOFFS:
             atom = atoms.setdefault(
                 (key, name),
-                {"key": key, "index": index, "resname": resname,
-                 "parent": parent, "atom": name, "positions": []},
+                {
+                    "key": key,
+                    "index": index,
+                    "resname": resname,
+                    "parent": parent,
+                    "atom": name,
+                    "positions": [],
+                },
             )
             atom["positions"].append(xyz)
 

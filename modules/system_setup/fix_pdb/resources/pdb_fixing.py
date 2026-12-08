@@ -32,8 +32,7 @@ def remove_unwanted_heterogens(fixer, hetatm_keys, keep_resnames, logger=None):
     to_delete = [
         residue
         for residue in fixer.topology.residues()
-        if (residue.chain.id, residue.id, residue.insertionCode.strip())
-        in hetatm_keys
+        if (residue.chain.id, residue.id, residue.insertionCode.strip()) in hetatm_keys
         and residue.name not in keep_resnames
     ]
     if not to_delete:
@@ -44,17 +43,17 @@ def remove_unwanted_heterogens(fixer, hetatm_keys, keep_resnames, logger=None):
         removed[residue.name] = removed.get(residue.name, 0) + 1
         chain_residues = list(residue.chain.residues())
         i = chain_residues.index(residue)
-        if any(r.name in PROTEIN_RESNAMES for r in chain_residues[:i]) and any(
-            r.name in PROTEIN_RESNAMES for r in chain_residues[i + 1 :]
-        ):
-            if logger is not None:
-                logger.warning(
-                    f"  Removing {residue.name} {residue.id} from inside "
-                    f"protein chain {residue.chain.id} - a modified residue "
-                    "PDBFixer could not convert (no substitution table "
-                    "entry or MODRES record). This leaves a chain break, "
-                    "which gets capped.",
-                )
+        inside_chain = any(
+            r.name in PROTEIN_RESNAMES for r in chain_residues[:i]
+        ) and any(r.name in PROTEIN_RESNAMES for r in chain_residues[i + 1 :])
+        if inside_chain and logger is not None:
+            logger.warning(
+                f"  Removing {residue.name} {residue.id} from inside "
+                f"protein chain {residue.chain.id} - a modified residue "
+                "PDBFixer could not convert (no substitution table "
+                "entry or MODRES record). This leaves a chain break, "
+                "which gets capped.",
+            )
 
     if logger is not None:
         for resname, count in sorted(removed.items()):

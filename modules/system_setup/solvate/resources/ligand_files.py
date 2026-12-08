@@ -40,8 +40,11 @@ def write_heavy_atom_pdb(src_path, dst_path, atom_renames=None):
                     new = atom_renames[name]
                     line = line.rstrip("\n").ljust(80)
                     line = (
-                        line[:12] + f" {new:<3}"[:4] + line[16:76]
-                        + f"{new[0]:>2}" + line[78:]
+                        line[:12]
+                        + f" {new:<3}"[:4]
+                        + line[16:76]
+                        + f"{new[0]:>2}"
+                        + line[78:]
                     ).rstrip() + "\n"
                     n_renamed += 1
             dst.write(line)

@@ -24,12 +24,15 @@ LEAP_UNIT = "protein"  # unit name in the tleap templates
 
 
 def merge_glycans(protein_pdb_path, glycans_pdb_path, out_path):
-    """Appends the glycan atoms to the protein, before its CONECT records. Returns the atom count."""
+    """Appends the glycan atoms to the protein, before its CONECT records.
+
+    Returns the atom count.
+    """
     with open(protein_pdb_path) as f:
         protein = f.read().splitlines()
-    body = [l for l in protein if not l.startswith(("CONECT", "END"))]
-    conect = [l for l in protein if l.startswith("CONECT")]
-    serial = max(int(l[6:11]) for l in body if l.startswith(("ATOM", "HETATM")))
+    body = [ln for ln in protein if not ln.startswith(("CONECT", "END"))]
+    conect = [ln for ln in protein if ln.startswith("CONECT")]
+    serial = max(int(ln[6:11]) for ln in body if ln.startswith(("ATOM", "HETATM")))
 
     glycan = []
     with open(glycans_pdb_path) as f:
@@ -42,10 +45,17 @@ def merge_glycans(protein_pdb_path, glycans_pdb_path, out_path):
 
     with open(out_path, "w") as f:
         f.write("\n".join(body + glycan + conect + ["END"]) + "\n")
-    return sum(l.startswith("HETATM") for l in glycan)
+    return sum(ln.startswith("HETATM") for ln in glycan)
 
 
-def run_prepareforleap(merged_pdb, glycam_pdb, leap_file, problems_file, sugar_map, workdir):
+def run_prepareforleap(
+    merged_pdb,
+    glycam_pdb,
+    leap_file,
+    problems_file,
+    sugar_map,
+    workdir,
+):
     cpptraj_in = os.path.join(workdir, "prepareforleap.in")
     cpptraj_log = os.path.join(workdir, "prepareforleap.log")
     with open(cpptraj_in, "w") as f:
@@ -68,13 +78,14 @@ def run_prepareforleap(merged_pdb, glycam_pdb, leap_file, problems_file, sugar_m
         )
     if result.returncode != 0 or not os.path.isfile(glycam_pdb):
         raise RuntimeError(
-            f"cpptraj prepareforleap failed (exit {result.returncode}); see {cpptraj_log}",
+            f"cpptraj prepareforleap failed (exit {result.returncode}); "
+            f"see {cpptraj_log}",
         )
 
 
 def read_bond_lines(leap_file):
     with open(leap_file) as f:
-        return [l.strip() for l in f if l.startswith("bond ")]
+        return [ln.strip() for ln in f if ln.startswith("bond ")]
 
 
 def is_disulfide(bond_line):
@@ -83,7 +94,10 @@ def is_disulfide(bond_line):
 
 
 def count_sslink_pairs(system_dir):
-    path = utils.get_pdb_filepath(system_dir, PDBType.PDB4AMBER)[: -len(".pdb")] + "_sslink"
+    path = (
+        utils.get_pdb_filepath(system_dir, PDBType.PDB4AMBER)[: -len(".pdb")]
+        + "_sslink"
+    )
     if not os.path.isfile(path):
         return 0
     with open(path) as f:

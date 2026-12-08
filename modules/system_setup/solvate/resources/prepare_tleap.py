@@ -95,7 +95,9 @@ def build_ligand_replacements(
             )
         heavy_pdb_path = os.path.join(output_dir, "ligand_template_heavy.pdb")
         n_h, n_renamed = ligand_files.write_heavy_atom_pdb(
-            raw_pdb_path, heavy_pdb_path, template["atom_renames"],
+            raw_pdb_path,
+            heavy_pdb_path,
+            template["atom_renames"],
         )
         if n_h:
             logger.info(
@@ -211,7 +213,21 @@ def build_phospho_replacements(pdb_in, setup_cfg, logger):
 
 
 # Metals (2+/3+) that switch on 12-6-4 ions.
-METALS_1264 = {"MG", "CA", "ZN", "MN", "FE", "FE2", "CO", "NI", "CU", "CD", "HG", "SR", "BA"}
+METALS_1264 = {
+    "MG",
+    "CA",
+    "ZN",
+    "MN",
+    "FE",
+    "FE2",
+    "CO",
+    "NI",
+    "CU",
+    "CD",
+    "HG",
+    "SR",
+    "BA",
+}
 
 
 def has_1264_metal(pdb_path):
@@ -252,13 +268,18 @@ def plan_zaff_sites(pdb_lines, logger):
         chain, resnum = site["key"]
         label = f"ZN {chain}{resnum}"
         ligands = site["ligands"]
-        desc = ", ".join(
-            f"{lig['resname']} {lig['key'][0]}{lig['key'][1]} {lig['atom']}"
-            for lig in ligands
-        ) or "none"
+        desc = (
+            ", ".join(
+                f"{lig['resname']} {lig['key'][0]}{lig['key'][1]} {lig['atom']}"
+                for lig in ligands
+            )
+            or "none"
+        )
 
         n_cys = sum(lig["parent"] == "CYS" for lig in ligands)
-        his_atoms = tuple(sorted(lig["atom"] for lig in ligands if lig["parent"] == "HIS"))
+        his_atoms = tuple(
+            sorted(lig["atom"] for lig in ligands if lig["parent"] == "HIS"),
+        )
         center = ZAFF_CENTERS.get((n_cys, his_atoms)) if len(ligands) == 4 else None
 
         if len({lig["index"] for lig in ligands}) != len(ligands):
@@ -286,7 +307,12 @@ def plan_zaff_sites(pdb_lines, logger):
             )
         logger.info(f"{label}: ZAFF center {center_id} ({desc})")
         plans.append(
-            {"label": label, "center": center, "renames": renames, "bond_lines": bond_lines},
+            {
+                "label": label,
+                "center": center,
+                "renames": renames,
+                "bond_lines": bond_lines,
+            },
         )
     return plans
 
@@ -337,7 +363,8 @@ def build_zaff_replacements(pdb_in, output_dir, setup_cfg, logger):
     zinc_model = setup_cfg.get("zinc_model", "nonbonded")
     if zinc_model not in ("zaff", "nonbonded"):
         raise ValueError(
-            f"system_setup.zinc_model must be 'zaff' or 'nonbonded', got {zinc_model!r}",
+            "system_setup.zinc_model must be 'zaff' or 'nonbonded', "
+            f"got {zinc_model!r}",
         )
     if zinc_model == "nonbonded":
         return unchanged
@@ -355,11 +382,13 @@ def build_zaff_replacements(pdb_in, output_dir, setup_cfg, logger):
     type_specs = " ".join(
         f'{{ "{t}" "{"Zn" if t == "ZN" else t[0]}" "sp3" }}' for t in atom_types
     )
-    source_block = "\n".join([
-        f"addAtomTypes {{ {type_specs} }}",
-        f"loadamberprep {os.path.join(ZAFF_DIR, 'ZAFF.prep')}",
-        f"loadamberparams {os.path.join(ZAFF_DIR, 'ZAFF.frcmod')}",
-    ])
+    source_block = "\n".join(
+        [
+            f"addAtomTypes {{ {type_specs} }}",
+            f"loadamberprep {os.path.join(ZAFF_DIR, 'ZAFF.prep')}",
+            f"loadamberparams {os.path.join(ZAFF_DIR, 'ZAFF.frcmod')}",
+        ],
+    )
     bond_block = "\n".join(line for plan in plans for line in plan["bond_lines"])
 
     logger.info(
@@ -373,7 +402,10 @@ def build_zaff_replacements(pdb_in, output_dir, setup_cfg, logger):
 
 
 def ion_1264_block(pdb_in, setup_cfg):
-    """12-6-4 ion parameters if enabled and a metal is present (C4 terms are added by add_ion_1264.py)."""
+    """12-6-4 ion parameters if enabled and a metal is present.
+
+    C4 terms are added by add_ion_1264.py.
+    """
     if setup_cfg.get("ion_1264") and has_1264_metal(pdb_in):
         logger.info("Metal ion present: using 12-6-4 ion parameters")
         return "loadamberparams frcmod.ionslm_1264_opc"

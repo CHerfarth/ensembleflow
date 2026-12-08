@@ -86,9 +86,7 @@ def extract_glycan_residues(pdb_path, sugar_resnames, out_path, kept_chains):
         lines = f.readlines()
     if not kept_chains:
         # No chains given: all chains are kept (as in fix_pdb).
-        kept_chains = {
-            l[21] for l in lines if l.startswith(("ATOM", "HETATM"))
-        }
+        kept_chains = {ln[21] for ln in lines if ln.startswith(("ATOM", "HETATM"))}
     keep = attached_glycan_keys(lines, sugar_resnames, set(kept_chains))
 
     out_lines, residues, dropped, last = [], [], [], None

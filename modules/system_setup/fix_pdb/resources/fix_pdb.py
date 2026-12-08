@@ -26,9 +26,7 @@ def fix(system_dir, output_dir, config):
         pdb_path = utils.get_pdb_filepath(system_dir, PDBType.ORIGINAL)
 
         # Keep the ligand for reduce/PROPKA; clean strips it before pdb4amber.
-        keep_resnames = (
-            utils.PROTEIN_RESNAMES | utils.WATER_RESNAMES | utils.KNOWN_IONS
-        )
+        keep_resnames = utils.PROTEIN_RESNAMES | utils.WATER_RESNAMES | utils.KNOWN_IONS
         ligand_resname = system_data.get("ligand_resname")
         if ligand_resname:
             keep_resnames = keep_resnames | {ligand_resname}

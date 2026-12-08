@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Add the 12-6-4 C4 term for every ion to system.prmtop (OPC water only)."""
+
 import os
 import shutil
 import sys

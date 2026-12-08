@@ -58,7 +58,7 @@ def run_reduce(in_path, out_path, logger):
         )
     with open(out_path, "w") as f:
         f.write(result.stdout)
-    added = [l for l in result.stderr.splitlines() if l.startswith("Added")]
+    added = [ln for ln in result.stderr.splitlines() if ln.startswith("Added")]
     logger.info(f"  reduce -FLIP: {added[0] if added else 'done'}")
     return result.stdout.splitlines(keepends=True)
 
@@ -146,7 +146,7 @@ def his_tautomers_from_reduce(pdb_lines, input_ids, propka_hip, logger):
     return tautomers
 
 
-def assign_protonation_states(pdb_path, pH, margin, input_ids, logger):
+def assign_protonation_states(pdb_path, ph, margin, input_ids, logger):
     """
     Runs PROPKA on the structure and returns
       variants: {(chain_id, res_num): variant_name} for non-default states
@@ -191,18 +191,18 @@ def assign_protonation_states(pdb_path, pH, margin, input_ids, logger):
         label = residue_label((chain, res_id), input_ids)
 
         variant = None
-        if res_name == "HIS" and pka > pH:
+        if res_name == "HIS" and pka > ph:
             variant = "HIP"
-        elif res_name == "ASP" and pka > pH + margin:
+        elif res_name == "ASP" and pka > ph + margin:
             variant = "ASH"
-        elif res_name == "GLU" and pka > pH + margin:
+        elif res_name == "GLU" and pka > ph + margin:
             variant = "GLH"
-        elif res_name == "LYS" and pka < pH - margin:
+        elif res_name == "LYS" and pka < ph - margin:
             variant = "LYN"
-        elif res_name == "CYS" and pka < pH - margin:
+        elif res_name == "CYS" and pka < ph - margin:
             variant = "CYM"
 
-        if res_name in ("HIS", "ASP", "GLU", "LYS", "CYS") and abs(pka - pH) < margin:
+        if res_name in ("HIS", "ASP", "GLU", "LYS", "CYS") and abs(pka - ph) < margin:
             if variant:
                 assigned = variant
             elif res_name == "HIS":
@@ -211,7 +211,7 @@ def assign_protonation_states(pdb_path, pH, margin, input_ids, logger):
                 assigned = "standard state"
             logger.warning(
                 f"  check {res_name} {label}: pKa={pka:.2f} is within "
-                f"{margin} of pH {pH} (assigned {assigned})",
+                f"{margin} of pH {ph} (assigned {assigned})",
             )
 
         if variant is not None:
@@ -222,6 +222,7 @@ def assign_protonation_states(pdb_path, pH, margin, input_ids, logger):
 
     logger.info(f"PROPKA assigned {len(variants)} non-default protonation states")
     return variants, pkas
+
 
 # Zn-bound atom -> forced protonation state (the bound atom carries no H).
 ZN_BOUND_STATE = {"SG": "CYM", "ND1": "HIE", "NE2": "HID"}

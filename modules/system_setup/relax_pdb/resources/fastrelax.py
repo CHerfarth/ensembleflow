@@ -119,9 +119,7 @@ def fastrelax(system_dir, output_dir, config):
         if ligand_lines:
             relaxed_path = utils.get_pdb_filepath(output_dir, PDBType.RELAXED)
             with open(relaxed_path) as f:
-                lines = [
-                    line for line in f if not line.startswith(("CONECT", "END"))
-                ]
+                lines = [line for line in f if not line.startswith(("CONECT", "END"))]
             with open(relaxed_path, "w") as f:
                 f.writelines(lines + ligand_lines + ["TER\n", "END\n"])
             os.remove(capped_pdb_path)

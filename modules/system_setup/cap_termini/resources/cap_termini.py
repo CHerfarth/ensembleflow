@@ -10,8 +10,8 @@ import traceback
 import warnings
 
 import MDAnalysis
-from MDAnalysis.lib.distances import distance_array
 import numpy as np
+from MDAnalysis.lib.distances import distance_array
 from mdflow import utils
 from mdflow.filenames import PDBType
 from mdflow.step import PipelineStep
@@ -43,15 +43,15 @@ def create_universe(n_atoms, name, resname, positions, resids, segid):
     return u_new
 
 
-def get_nme_methyl_pos(carbon_position, oxygen_position, N_position):
+def get_nme_methyl_pos(carbon_position, oxygen_position, n_position):
     """NME methyl at trans peptide geometry (C-N-C 120 deg, N-C 1.45 A)."""
-    u = carbon_position - N_position
+    u = carbon_position - n_position
     u /= np.sqrt(sum(u**2))
     w = oxygen_position - carbon_position
     w -= np.dot(w, u) * u
     w /= np.sqrt(sum(w**2))
     angle = np.radians(120.0)
-    return N_position + 1.45 * (np.cos(angle) * u + np.sin(angle) * w)
+    return n_position + 1.45 * (np.cos(angle) * u + np.sin(angle) * w)
 
 
 def get_nme_pos(end_residue):
@@ -140,9 +140,15 @@ def get_ace_pos(end_residue, env_positions=None):
         new = np.array([o_pos, ch3_pos])
         score = np.inf
         if len(env):
-            score = np.linalg.norm(env[:, None] - np.vstack([new, c_pos])[None], axis=2).min()
+            score = np.linalg.norm(
+                env[:, None] - np.vstack([new, c_pos])[None],
+                axis=2,
+            ).min()
         if len(own_far):
-            score = min(score, np.linalg.norm(own_far[:, None] - new[None], axis=2).min())
+            score = min(
+                score,
+                np.linalg.norm(own_far[:, None] - new[None], axis=2).min(),
+            )
         candidates.append((score, phi, (c_pos, ch3_pos, o_pos)))
 
     best = max(score for score, _, _ in candidates)
@@ -352,7 +358,8 @@ def cap_termini(system_dir, output_dir, config):
         for seg in u.segments:
             chain = seg.atoms
             is_protein = any(
-                name.upper() in utils.PROTEIN_RESNAMES for name in chain.residues.resnames
+                name.upper() in utils.PROTEIN_RESNAMES
+                for name in chain.residues.resnames
             )
             if is_protein and seg.segid in caps_by_chain:
                 flags = caps_by_chain[seg.segid]
