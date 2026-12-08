@@ -1,6 +1,6 @@
 import os
 
-from mdflow.utils import PROTEIN_RESNAMES, _distance
+from ensembleflow.utils import PROTEIN_RESNAMES, _distance
 
 
 def renumber_chains_sequential(

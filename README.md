@@ -1,6 +1,6 @@
-# MDFlow
+# EnsembleFlow
 
-A Nextflow pipeline for automated molecular dynamics (MD) simulations of protein complexes. MDFlow prepares each complex from a PDB file, equilibrates it, runs one or more production trajectories with OpenMM, and analyses the results. Complexes run in parallel, and the pipeline is built for HPC clusters with GPUs.
+A Nextflow pipeline for automated molecular dynamics (MD) simulations of protein complexes. EnsembleFlow prepares each complex from a PDB file, equilibrates it, runs one or more production trajectories with OpenMM, and analyses the results. Complexes run in parallel, and the pipeline is built for HPC clusters with GPUs.
 
 ## Quick Start
 
@@ -19,7 +19,7 @@ The example input runs one complex (`p53_AF2_82`) with two trajectories.
 
 ## Pipeline Overview
 
-MDFlow runs four stages. Setup runs once per complex; its output is then copied into `trajs_per_systems` independent trajectories (default 2).
+EnsembleFlow runs four stages. Setup runs once per complex; its output is then copied into `trajs_per_systems` independent trajectories (default 2).
 
 1. **System setup**: cleans and repairs the structure, assigns protonation states, parameterizes ligands if there are any, solvates the system and minimizes its energy.
 2. **Equilibration**: NVT heating with position restraints, then NPT equilibration while the restraints are released in steps.
@@ -200,10 +200,10 @@ It uses the `conda` profile by default (set in `nf-test.config`).
 
 ## Citation
 
-If you use MDFlow, please also cite the tools it is built on: Nextflow, OpenMM, AmberTools, PDBFixer, PROPKA, reduce, MDAnalysis, and, if you use them, PyRosetta and dimorphite-dl.
+If you use EnsembleFlow, please also cite the tools it is built on: Nextflow, OpenMM, AmberTools, PDBFixer, PROPKA, reduce, MDAnalysis, and, if you use them, PyRosetta and dimorphite-dl.
 
 If you use the example structures, cite PPB-Affinity: Liu, H. et al. PPB-Affinity: Protein-Protein Binding Affinity dataset for AI-based protein drug discovery. *Scientific Data* **11**, 1316 (2024). https://doi.org/10.1038/s41597-024-03997-4
 
 ## License
 
-MDFlow is released under the [MIT License](LICENSE). This covers MDFlow's own code only. Third-party dependencies keep their own licenses; in particular, PyRosetta (used only if `run_fastrelax: true`) needs a separate license and is free for non-commercial use only.
+EnsembleFlow is released under the [MIT License](LICENSE). This covers EnsembleFlow's own code only. Third-party dependencies keep their own licenses; in particular, PyRosetta (used only if `run_fastrelax: true`) needs a separate license and is free for non-commercial use only.

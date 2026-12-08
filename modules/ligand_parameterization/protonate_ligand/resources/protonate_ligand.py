@@ -34,9 +34,9 @@ parameterize_ligand.py.
 import logging
 import traceback
 
-from mdflow import utils
-from mdflow.filenames import LigandPDBType
-from mdflow.step import PipelineStep
+from ensembleflow import utils
+from ensembleflow.filenames import LigandPDBType
+from ensembleflow.step import PipelineStep
 from rdkit import Chem
 from rdkit.Chem import AllChem, rdmolops
 

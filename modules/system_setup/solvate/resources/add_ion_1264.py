@@ -6,7 +6,7 @@ import shutil
 import sys
 
 import parmed
-from mdflow import utils
+from ensembleflow import utils
 from parmed.tools import add12_6_4
 from prepare_tleap import METALS_1264, ZAFF_ZN_RESNAMES
 

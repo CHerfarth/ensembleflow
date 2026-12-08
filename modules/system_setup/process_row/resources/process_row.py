@@ -8,8 +8,8 @@ import shutil
 import traceback
 
 import ligand_detection
-from mdflow import utils
-from mdflow.filenames import PDBType
+from ensembleflow import utils
+from ensembleflow.filenames import PDBType
 
 logger = logging.getLogger(__name__)
 

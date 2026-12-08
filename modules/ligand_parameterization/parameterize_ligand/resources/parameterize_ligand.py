@@ -24,9 +24,9 @@ import subprocess
 import traceback
 
 import ligand_param_cache as lpc
-from mdflow import utils
-from mdflow.filenames import LigandPDBType
-from mdflow.step import PipelineStep
+from ensembleflow import utils
+from ensembleflow.filenames import LigandPDBType
+from ensembleflow.step import PipelineStep
 
 logger = logging.getLogger(__name__)
 

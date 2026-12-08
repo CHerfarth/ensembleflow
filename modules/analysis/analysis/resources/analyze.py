@@ -7,8 +7,8 @@ import os
 
 import matplotlib as mpl
 import matplotlib.pyplot as plt
-from mdflow import utils
-from mdflow.filenames import TrajectoryType
+from ensembleflow import utils
+from ensembleflow.filenames import TrajectoryType
 
 mpl.use("Agg")
 

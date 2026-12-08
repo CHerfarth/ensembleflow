@@ -5,9 +5,9 @@ import tempfile
 import traceback
 
 import pyrosetta as pr
-from mdflow import utils
-from mdflow.filenames import PDBType
-from mdflow.step import PipelineStep
+from ensembleflow import utils
+from ensembleflow.filenames import PDBType
+from ensembleflow.step import PipelineStep
 from openmm.app import Modeller, PDBFile
 from pyrosetta.rosetta.core.kinematics import MoveMap
 from pyrosetta.rosetta.protocols.relax import FastRelax

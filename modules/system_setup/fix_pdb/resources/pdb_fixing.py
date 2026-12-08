@@ -1,13 +1,13 @@
 """
 PDB-gap/capping helpers specific to the fix_pdb step.
 
-Moved here from python/mdflow/utils.py - these are only used by
+Moved here from python/ensembleflow/utils.py - these are only used by
 fix_pdb.py, so they live next to it in this module's resources/ folder.
 """
 
 import openmm
 import openmm.app
-from mdflow.utils import PHOSPHO_AA, PROTEIN_RESNAMES, _distance
+from ensembleflow.utils import PHOSPHO_AA, PROTEIN_RESNAMES, _distance
 
 
 def hetatm_residue_keys(pdb_path):

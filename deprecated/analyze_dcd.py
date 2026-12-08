@@ -10,10 +10,10 @@ import traceback
 
 import MDAnalysis
 import numpy as np
+from ensembleflow import utils
+from ensembleflow.deprecated import copy_system_files
+from ensembleflow.filenames import PDBType, TrajectoryType
 from MDAnalysis.analysis import contacts, rms
-from mdflow import utils
-from mdflow.deprecated import copy_system_files
-from mdflow.filenames import PDBType, TrajectoryType
 from tmscoring import get_tm
 
 logger = logging.getLogger(__name__)

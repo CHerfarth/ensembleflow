@@ -5,14 +5,14 @@ Ligand auto-detection helper specific to the process_row step.
 import json
 import os
 
-from mdflow.utils import KNOWN_IONS, PROTEIN_RESNAMES, WATER_RESNAMES
+from ensembleflow.utils import KNOWN_IONS, PROTEIN_RESNAMES, WATER_RESNAMES
 
 
 def detect_templated_ligand_resname(pdb_path, templates_dir, logger=None):
     """
     Scans pdb_path's HETATM records for a resname covered by
     templates_dir's manifest.json (see get_ligand_template in
-    mdflow.utils), for CSV rows that leave ligand_resname blank. This only
+    ensembleflow.utils), for CSV rows that leave ligand_resname blank. This only
     works for the static-template track: recognizing "this HETATM has a
     template" needs nothing but its resname, unlike the
     antechamber/AM1-BCC fallback track, which still needs an explicit
