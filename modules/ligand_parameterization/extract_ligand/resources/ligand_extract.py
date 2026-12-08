@@ -1,7 +1,7 @@
 """
 HETATM-ligand extraction helper specific to the extract_ligand step.
 
-Moved here from python/mdflow/utils.py - it's only used by
+Moved here from python/ensembleflow/utils.py - it's only used by
 extract_ligand.py, so it lives next to it in this module's resources/
 folder.
 """

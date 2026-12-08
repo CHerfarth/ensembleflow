@@ -3,7 +3,7 @@ import logging
 import os
 import sys
 
-from mdflow import utils
+from ensembleflow import utils
 
 logger = logging.getLogger(__name__)
 

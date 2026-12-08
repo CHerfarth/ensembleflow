@@ -1,21 +1,21 @@
 """
-Helpers from mdflow.utils that currently have no callers in the pipeline.
+Helpers from ensembleflow.utils that currently have no callers in the pipeline.
 
 They are kept (not deleted) in case they're needed again - import from
-here as `from mdflow.deprecated import ...`. Everything still in
-mdflow.utils is used by at least one resource script.
+here as `from ensembleflow.deprecated import ...`. Everything still in
+ensembleflow.utils is used by at least one resource script.
 
 Contents:
 - serialize_simulation / deserialize_simulation - OpenMM checkpoint
   round-tripping via XmlSerializer; superseded by the checkpoint file
-  handling in mdflow.utils (get_checkpoint_filepath etc.).
+  handling in ensembleflow.utils (get_checkpoint_filepath etc.).
 - get_forcefield - ForceField construction; only relevant to the old
   PDBFile-based (non-AMBER-prmtop) simulation startup path.
 - copy_system_files - copies every file from one system dir to another;
   superseded by the targeted copy_pdb_files/move_log_file/copy_prmtop_file
-  helpers in mdflow.utils.
+  helpers in ensembleflow.utils.
 - log_coordinate_stats_prot - protein-only variant of
-  mdflow.utils.log_coordinate_stats; never wired into any step.
+  ensembleflow.utils.log_coordinate_stats; never wired into any step.
 """
 
 import os

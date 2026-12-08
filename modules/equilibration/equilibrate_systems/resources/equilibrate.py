@@ -6,9 +6,9 @@ import traceback
 
 import numpy as np
 import openmm
-from mdflow import utils
-from mdflow.filenames import CheckpointType, PDBType, TrajectoryType
-from mdflow.step import PipelineStep
+from ensembleflow import utils
+from ensembleflow.filenames import CheckpointType, PDBType, TrajectoryType
+from ensembleflow.step import PipelineStep
 from openmm.app import PDBFile, StateDataReporter
 
 logger = logging.getLogger(__name__)

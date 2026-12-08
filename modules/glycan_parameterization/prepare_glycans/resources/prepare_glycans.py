@@ -14,9 +14,9 @@ import os
 import subprocess
 import traceback
 
-from mdflow import utils
-from mdflow.filenames import PDBType
-from mdflow.step import PipelineStep
+from ensembleflow import utils
+from ensembleflow.filenames import PDBType
+from ensembleflow.step import PipelineStep
 
 logger = logging.getLogger(__name__)
 

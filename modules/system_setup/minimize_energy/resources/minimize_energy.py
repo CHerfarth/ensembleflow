@@ -3,9 +3,9 @@ import logging
 import os
 import traceback
 
-from mdflow import utils
-from mdflow.filenames import CheckpointType, PDBType
-from mdflow.step import PipelineStep
+from ensembleflow import utils
+from ensembleflow.filenames import CheckpointType, PDBType
+from ensembleflow.step import PipelineStep
 from openmm.app.amberinpcrdfile import AmberInpcrdFile
 
 logger = logging.getLogger(__name__)

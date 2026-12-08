@@ -12,7 +12,7 @@ import openmm
 import pandas as pd
 import parmed as pmd
 import yaml
-from mdflow.filenames import (
+from ensembleflow.filenames import (
     GLYCANS_RAW,
     INPCRD,
     LIGAND_FRCMOD,

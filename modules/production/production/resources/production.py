@@ -5,9 +5,9 @@ import traceback
 from sys import stdout
 
 import openmm
-from mdflow import utils
-from mdflow.filenames import CheckpointType, PDBType, TrajectoryType
-from mdflow.step import PipelineStep
+from ensembleflow import utils
+from ensembleflow.filenames import CheckpointType, PDBType, TrajectoryType
+from ensembleflow.step import PipelineStep
 
 logger = logging.getLogger(__name__)
 
