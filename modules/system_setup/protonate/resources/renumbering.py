@@ -1,6 +1,6 @@
 import os
 
-from mdflow.utils import STANDARD_AA, _distance
+from mdflow.utils import PROTEIN_RESNAMES, _distance
 
 
 def renumber_chains_sequential(
@@ -34,7 +34,7 @@ def renumber_chains_sequential(
        the discontinuity and inserts a TER there, same as it correctly
        should for a real break.
 
-       Only STANDARD_AA residues are touched (mirrors chains_needing_caps/
+       Only PROTEIN_RESNAMES residues are touched (mirrors chains_needing_caps/
        unalignable_seqres_chains: a water/ion/hetero residue has no
        head/tail template, so it was never subject to parmed's check and its
        own numbering, gapped or not, is left alone). Each chain's new
@@ -70,7 +70,7 @@ def renumber_chains_sequential(
     for line in lines:
         if not line.startswith(("ATOM", "HETATM")) or len(line) < 27:
             continue
-        if line[17:20].strip() not in STANDARD_AA:
+        if line[17:20].strip() not in PROTEIN_RESNAMES:
             continue
         chain_id = line[21]
         old_resnum = line[22:26]
@@ -132,7 +132,7 @@ def renumber_chains_sequential(
         if (
             line.startswith(("ATOM", "HETATM"))
             and len(line) >= 27
-            and line[17:20].strip() in STANDARD_AA
+            and line[17:20].strip() in PROTEIN_RESNAMES
         ):
             new_num = residue_map[(line[21], line[22:26], line[26])]
             line = line[:22] + f"{new_num:>4d}" + " " + line[27:]

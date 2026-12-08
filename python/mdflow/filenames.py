@@ -7,6 +7,7 @@ PRMTOP = "system.prmtop"
 INPCRD = "system.inpcrd"
 LIGAND_MOL2 = "ligand.mol2"
 LIGAND_FRCMOD = "ligand.frcmod"
+GLYCANS_RAW = "glycans_raw.pdb"
 
 
 class PDBType(Enum):
@@ -17,7 +18,11 @@ class PDBType(Enum):
     RENUMBERED = "04a_renumbered"
     REDUCE_FLIP = "04b_reduce_flip"
     PROPKA = "04c_post_propka"
+    LIGAND_STRIPPED = "04d_ligand_stripped"
     PDB4AMBER = "05_pdb4amber"
+    GLYCAN_MERGED = "05a_glycans_merged"
+    GLYCAM = "05b_glycam"
+    ZAFF = "05c_zaff"
     WITH_SOLVENT = "06_tleap_solvated"
     ENERGY_MINIMIZED = "07_energy_minimized"
     AFTER_NVT = "08_after_nvt"

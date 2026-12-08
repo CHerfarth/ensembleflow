@@ -5,6 +5,8 @@ reduce -FLIP -> PROPKA -> rename every titratable residue -> strip all H.
 The residue names carry the protonation decisions through pdb4amber's
 renumbering (`clean` runs `pdb4amber --nohyd`), and tleap rebuilds the
 hydrogens from the residue templates.
+
+The declared ligand is still present here; `clean` strips it.
 """
 
 import logging
@@ -87,7 +89,7 @@ def check_residue_ids(pdb_lines):
         if not line.startswith(("ATOM", "HETATM")):
             continue
         name = line[17:20].strip()
-        if name not in utils.STANDARD_AA:
+        if name not in utils.PROTEIN_RESNAMES:
             continue
         key = (line[21], int(line[22:26]))
         if line[26] != " ":
@@ -114,11 +116,11 @@ def residue_label(key, input_ids):
     return label
 
 
-def his_tautomers_from_reduce(pdb_lines, input_ids, logger):
+def his_tautomers_from_reduce(pdb_lines, input_ids, propka_hip, logger):
     """
     HID/HIE for every HIS, from the ring N reduce put the hydrogen on
     (HD1 -> HID, HE2 -> HIE). If reduce protonated both N or neither,
-    defaults to HIE with a warning. PROPKA's HIP overrides this later.
+    defaults to HIE (warning unless PROPKA says HIP).
     """
     ring_h = {}
     for line in pdb_lines:
@@ -135,10 +137,12 @@ def his_tautomers_from_reduce(pdb_lines, input_ids, logger):
             tautomers[key] = "HIE"
         else:
             tautomers[key] = "HIE"
-            logger.warning(
-                f"  reduce put {'both' if atoms else 'no'} ring H on HIS "
-                f"{residue_label(key, input_ids)}; using HIE unless PROPKA says HIP",
-            )
+            if key not in propka_hip:
+                logger.warning(
+                    f"  reduce put {'both' if atoms else 'no'} ring H on HIS "
+                    f"{residue_label(key, input_ids)} but PROPKA says neutral; "
+                    "using HIE",
+                )
     return tautomers
 
 
@@ -219,6 +223,33 @@ def assign_protonation_states(pdb_path, pH, margin, input_ids, logger):
     logger.info(f"PROPKA assigned {len(variants)} non-default protonation states")
     return variants, pkas
 
+# Zn-bound atom -> forced protonation state (the bound atom carries no H).
+ZN_BOUND_STATE = {"SG": "CYM", "ND1": "HIE", "NE2": "HID"}
+
+
+def zinc_ligand_states(pdb_lines):
+    """
+    {(chain, resnum): (resname, state, atom, distance)} for each Zn-bound
+    CYS/HIS. Overrides PROPKA/reduce, which don't model the bond.
+    """
+    bound = {}
+    for site in utils.find_zinc_sites(pdb_lines):
+        for ligand in site["ligands"]:
+            bound.setdefault(ligand["key"], []).append(ligand)
+
+    states = {}
+    for key, ligands in bound.items():
+        if len({lig["atom"] for lig in ligands}) != 1:
+            continue  # both His ring N bound
+        closest = min(ligands, key=lambda lig: lig["distance"])
+        states[key] = (
+            closest["resname"],
+            ZN_BOUND_STATE[closest["atom"]],
+            closest["atom"],
+            closest["distance"],
+        )
+    return states
+
 
 def apply_renaming(pdb_text, propka_variants, logger):
     """
@@ -245,7 +276,8 @@ def apply_renaming(pdb_text, propka_variants, logger):
                 out_lines.append(line)
                 continue
             key = (chain_id, res_num)
-            if key in propka_variants:
+            # A water/ion can share a protein residue's chain + number.
+            if key in propka_variants and line[17:20].strip() in utils.PROTEIN_RESNAMES:
                 new_name = propka_variants[key]
                 old_name = line[17:20].strip()
                 if old_name != PARENT_RESNAME[new_name]:
@@ -314,10 +346,29 @@ def protonate(system_dir, output_dir, config):
         # Every HIS needs an explicit name: plain HIS silently becomes HIE
         # in ff19SB, and pdb4amber --nohyd can't tell HID from HIE. HIP
         # from PROPKA overrides reduce's neutral tautomer.
-        variants = his_tautomers_from_reduce(reduce_lines, input_ids, logger)
+        propka_hip = {k for k, v in protonation_variants.items() if v == "HIP"}
+        variants = his_tautomers_from_reduce(
+            reduce_lines,
+            input_ids,
+            propka_hip,
+            logger,
+        )
         variants.update(protonation_variants)
+
+        zn_bound = zinc_ligand_states(reduce_lines)
+        for key, (resname, state, atom, dist) in sorted(zn_bound.items()):
+            before = variants.get(key, resname)
+            pka = pkas.get(key, (None, None))[1]
+            pka_text = f"{pka:.2f}" if pka is not None else "n/a"
+            logger.info(
+                f"  Zn-bound: {resname} {residue_label(key, input_ids)} "
+                f"({atom}-Zn {dist:.2f} A) -> {state} "
+                f"(was {before}, PROPKA pKa={pka_text})",
+            )
+            variants[key] = state
+
         for key, variant in sorted(variants.items()):
-            if variant in ("HID", "HIE"):
+            if variant in ("HID", "HIE") and key not in zn_bound:
                 logger.info(
                     f"  reduce: HIS {residue_label(key, input_ids)} → {variant}",
                 )

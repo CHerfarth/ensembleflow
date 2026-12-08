@@ -2,6 +2,8 @@ include { process_row } from  '../../modules/system_setup/process_row/main.nf'
 include { extract_ligand } from '../../modules/ligand_parameterization/extract_ligand/main.nf'
 include { protonate_ligand } from '../../modules/ligand_parameterization/protonate_ligand/main.nf'
 include { parameterize_ligand } from '../../modules/ligand_parameterization/parameterize_ligand/main.nf'
+include { extract_glycans } from '../../modules/glycan_parameterization/extract_glycans/main.nf'
+include { prepare_glycans } from '../../modules/glycan_parameterization/prepare_glycans/main.nf'
 include { fix_pdb } from  '../../modules/system_setup/fix_pdb/main.nf'
 include { cap_termini } from  '../../modules/system_setup/cap_termini/main.nf'
 include { relax_pdb } from  '../../modules/system_setup/relax_pdb/main.nf'
@@ -184,6 +186,11 @@ workflow SYSTEM_SETUP {
         )
         ligand_out = parameterize_ligand.out
 
+        extract_glycans(
+            process_row.out,
+            md_config
+        )
+
         fix_pdb(
             process_row.out,
             md_config
@@ -222,8 +229,13 @@ workflow SYSTEM_SETUP {
         )
 
 
+        prepare_glycans(
+            clean.out.join(extract_glycans.out),
+            md_config
+        )
+
         solvate(
-            clean.out.join(ligand_out),
+            prepare_glycans.out.join(ligand_out),
             md_config,
             ligand_templates_dir
         )
@@ -233,6 +245,24 @@ workflow SYSTEM_SETUP {
             md_config
         )
 
+        // (step, name) per completed step, for main.nf's dropped-systems report.
+        progress = channel.empty().mix(
+            process_row.out.map         { name, _f -> tuple('process_row', name) },
+            fix_pdb.out.map             { name, _f -> tuple('fix_pdb', name) },
+            cap_termini.out.map         { name, _f -> tuple('cap_termini', name) },
+            relaxed.map                 { name, _f -> tuple('relax', name) },
+            protonate.out.map           { name, _f -> tuple('protonate', name) },
+            clean.out.map               { name, _f -> tuple('clean', name) },
+            extract_glycans.out.map     { name, _f -> tuple('extract_glycans', name) },
+            prepare_glycans.out.map     { name, _f -> tuple('prepare_glycans', name) },
+            extract_ligand.out.map      { name, _f -> tuple('extract_ligand', name) },
+            protonate_ligand.out.map    { name, _f -> tuple('protonate_ligand', name) },
+            parameterize_ligand.out.map { name, _f -> tuple('parameterize_ligand', name) },
+            solvate.out.map             { name, _f -> tuple('solvate', name) },
+            minimize_energy.out.map     { name, _f -> tuple('minimize_energy', name) }
+        )
+
     emit:
-        minimize_energy.out
+        systems  = minimize_energy.out
+        progress = progress
 }

@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 def parse_chain_field(value, field_name):
     """
     Normalize ligand_chains / receptor_chains from CSV into a Python list of strings.
+    Accepts '["B", "C"]', "B,C" or "B".
     """
     if value is None:
         return []
@@ -37,7 +38,7 @@ def parse_chain_field(value, field_name):
         if isinstance(parsed, list):
             return [str(x).strip() for x in parsed if str(x).strip()]
         return [str(parsed).strip()] if str(parsed).strip() else []
-    return [s]
+    return [c.strip() for c in s.split(",") if c.strip()]
 
 
 def process_pdb_row(row, output_dir, config, ligand_templates_dir=None):

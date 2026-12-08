@@ -4,6 +4,7 @@ process fix_pdb {
                  workflow.containerEngine == 'docker' ? params.docker_container :
                  null }"
 
+    tag "${name}"
     label 'process_low'
     input:
         tuple val(name), path('input/*')

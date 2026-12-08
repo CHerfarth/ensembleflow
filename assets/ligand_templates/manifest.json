@@ -6,5 +6,40 @@
             "frcmod.phos"
         ],
         "source": "http://amber.manchester.ac.uk (Carlson polyphosphate parameters, J Comp Chem 2003, 24, 1016-1025)"
+    },
+    "GDP": {
+        "prep": "GDP.prep",
+        "prep_unit_name": "gdp",
+        "frcmods": [
+            "frcmod.phos"
+        ],
+        "source": "http://amber.manchester.ac.uk (Carlson polyphosphate parameters, J Comp Chem 2003, 24, 1016-1025); atom names changed from O5*/C5*/... to the O5'/C5'/... convention GTP.prep uses, charges/types/topology unchanged"
+    },
+    "ADP": {
+        "prep": "ADP.prep",
+        "prep_unit_name": "adp",
+        "frcmods": [
+            "frcmod.phos"
+        ],
+        "source": "http://amber.manchester.ac.uk (Meagher, Redman & Carlson polyphosphate parameters, J Comp Chem 2003, 24, 1016-1025); atom names changed from O5*/C5*/H50/... to the O5'/C5'/H5'1/... convention GTP.prep uses, charges/types/topology unchanged"
+    },
+    "ATP": {
+        "prep": "ATP.prep",
+        "prep_unit_name": "atp",
+        "frcmods": [
+            "frcmod.phos"
+        ],
+        "source": "Built from GTP.prep (triphosphate + ribose, Meagher et al. J Comp Chem 2003, 24, 1016-1025) with the guanine C1'..C4 block replaced by ADP.prep's adenine block; both blocks are the ff94 RG/RA base charges (each sums to +0.1160), so the net charge stays -4. Not the downloaded Bryce-database ATP.prep"
+    },
+    "GNP": {
+        "prep": "GTP.prep",
+        "prep_unit_name": "gtp",
+        "frcmods": [
+            "frcmod.phos"
+        ],
+        "atom_renames": {
+            "N3B": "O3B"
+        },
+        "source": "GppNHp simulated as GTP: the beta-gamma bridging N3B is renamed to O3B (and its HNB3 dropped with the other hydrogens) so the GTP.prep template applies. GppNHp is a non-hydrolysable crystallization stand-in for GTP"
     }
 }
