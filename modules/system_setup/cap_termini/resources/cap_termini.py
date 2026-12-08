@@ -11,10 +11,10 @@ import warnings
 
 import MDAnalysis
 import numpy as np
-from MDAnalysis.lib.distances import distance_array
 from ensembleflow import utils
 from ensembleflow.filenames import PDBType
 from ensembleflow.step import PipelineStep
+from MDAnalysis.lib.distances import distance_array
 
 warnings.filterwarnings("ignore")
 
