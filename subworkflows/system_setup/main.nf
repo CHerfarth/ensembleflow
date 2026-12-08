@@ -245,10 +245,7 @@ workflow SYSTEM_SETUP {
             md_config
         )
 
-        // (step, system name) for every system each step produced output
-        // for. A failed task is ignored (conf/*.config errorStrategy), so a
-        // system simply stops appearing here; main.nf compares this against
-        // the input CSV to report where each dropped system stopped.
+        // (step, name) per completed step, for main.nf's dropped-systems report.
         progress = channel.empty().mix(
             process_row.out.map         { name, _f -> tuple('process_row', name) },
             fix_pdb.out.map             { name, _f -> tuple('fix_pdb', name) },

@@ -6,8 +6,7 @@ The residue names carry the protonation decisions through pdb4amber's
 renumbering (`clean` runs `pdb4amber --nohyd`), and tleap rebuilds the
 hydrogens from the residue templates.
 
-A declared ligand is still in the structure here, so reduce's flips and
-PROPKA's pKas account for it; `clean` strips it before pdb4amber.
+The declared ligand is still present here; `clean` strips it.
 """
 
 import logging
@@ -121,8 +120,7 @@ def his_tautomers_from_reduce(pdb_lines, input_ids, propka_hip, logger):
     """
     HID/HIE for every HIS, from the ring N reduce put the hydrogen on
     (HD1 -> HID, HE2 -> HIE). If reduce protonated both N or neither,
-    defaults to HIE, with a warning unless the residue is in propka_hip
-    (PROPKA's HIP overrides this later, so there is no mismatch).
+    defaults to HIE (warning unless PROPKA says HIP).
     """
     ring_h = {}
     for line in pdb_lines:
@@ -225,24 +223,16 @@ def assign_protonation_states(pdb_path, pH, margin, input_ids, logger):
     logger.info(f"PROPKA assigned {len(variants)} non-default protonation states")
     return variants, pkas
 
-# Zn-coordinating atom -> the protonation state it forces. The bound atom
-# can't carry an H: a Cys SG on a Zn is a thiolate, and a His ring N on a
-# Zn leaves the H on the other ring N. Which atoms count as bound (and the
-# distance cutoffs) is utils.find_zinc_sites, shared with prepare_tleap.
+# Zn-bound atom -> forced protonation state (the bound atom carries no H).
 ZN_BOUND_STATE = {"SG": "CYM", "ND1": "HIE", "NE2": "HID"}
 
 
 def zinc_ligand_states(pdb_lines):
     """
-    {(chain, resnum): (resname, state, atom, distance)} for every CYS/HIS
-    coordinating a Zn, with the protonation state that coordination
-    forces. These override PROPKA and reduce, which don't model the bond:
-    PROPKA sees Zn only as a +2 charge and treats the S around it as
-    H-bonded acids sharing one proton (1YCS: Cys176 -1.94, Cys238 9.69,
-    Cys242 19.17), and reduce occasionally puts the His H on the bound N.
-    A HIS with both ring N on a Zn is skipped (left to reduce/PROPKA).
+    {(chain, resnum): (resname, state, atom, distance)} for each Zn-bound
+    CYS/HIS. Overrides PROPKA/reduce, which don't model the bond.
     """
-    bound = {}  # (chain, resnum) -> ligand records, from every Zn
+    bound = {}
     for site in utils.find_zinc_sites(pdb_lines):
         for ligand in site["ligands"]:
             bound.setdefault(ligand["key"], []).append(ligand)
@@ -269,9 +259,6 @@ def apply_renaming(pdb_text, propka_variants, logger):
     Every HIS gets a name here (HIE/HID/HIP), plus ASP→ASH, GLU→GLH,
     LYS→LYN, CYS→CYM.
 
-    Only protein residues are renamed; a water, ion or ligand sharing the
-    same (chain, res_num) is left alone.
-
     Raises if a residue doesn't currently have the expected name (e.g. a
     LYN decision landing on a SER), or if a decision matched no residue.
     """
@@ -289,9 +276,7 @@ def apply_renaming(pdb_text, propka_variants, logger):
                 out_lines.append(line)
                 continue
             key = (chain_id, res_num)
-            # Only protein residues: renumber_residues.py renumbers just the
-            # protein, so a water/ion can end up with the same chain + number
-            # as a titrated residue (1YYL: HIS H200 -> H215 next to HOH H215).
+            # A water/ion can share a protein residue's chain + number.
             if key in propka_variants and line[17:20].strip() in utils.PROTEIN_RESNAMES:
                 new_name = propka_variants[key]
                 old_name = line[17:20].strip()
@@ -370,7 +355,6 @@ def protonate(system_dir, output_dir, config):
         )
         variants.update(protonation_variants)
 
-        # Zn-coordinating Cys/His: overrides PROPKA and reduce.
         zn_bound = zinc_ligand_states(reduce_lines)
         for key, (resname, state, atom, dist) in sorted(zn_bound.items()):
             before = variants.get(key, resname)

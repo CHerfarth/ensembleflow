@@ -1,18 +1,8 @@
 #!/usr/bin/env python3
 """
-Pulls the glycan residues' HETATM records out of the original, untouched
-input PDB, so they can bypass the protein track and be merged back in
-after clean (see prepare_glycans.py).
-
-The protein track can't carry them: fix_pdb's remove_unwanted_heterogens
-removes every heterogen it has no template for, sugars included.
-
-A glycan residue is any HETATM whose residue name is in cpptraj's sugar
-map, i.e. exactly the sugars prepareforleap knows how to convert to
-GLYCAM. Atoms are written unchanged (coordinates are what prepareforleap
-uses to find the linkages), one TER per residue.
-
-Systems without glycans pass through with system_data["has_glycans"] = False.
+Extracts glycan HETATMs (residue names in cpptraj's sugar map) from the
+original PDB; fix_pdb would strip them. prepare_glycans.py merges them
+back after clean.
 """
 
 import logging
@@ -38,19 +28,8 @@ def _residue_key(line):
 
 def attached_glycan_keys(lines, sugar_resnames, kept_chains):
     """
-    Returns the set of sugar residue keys whose glycan tree is covalently
-    attached to a residue of one of kept_chains.
-
-    Sugars are grouped into trees by inter-residue atom contacts within
-    BOND_CUTOFF; a tree is kept if any of its atoms is within BOND_CUTOFF of a
-    non-sugar, non-water atom on a kept chain. Geometry rather than LINK
-    records, since LINK is often missing, and rather than the sugar's chain
-    ID, since glycans frequently carry their own chain letter (3UEZ: NAG I/J/K/L
-    hang off protein chains A/B/C/D).
-
-    Without this, glycans on chains the run drops reach prepareforleap with
-    no protein partner and fail as "unrecognized linkage" / "incomplete
-    sugar with no linkages".
+    Keys of sugar residues whose glycan tree is bonded (by distance, as LINK
+    records and sugar chain IDs are unreliable) to an atom of kept_chains.
     """
     sugar_atoms, anchor_atoms = [], []
     for line in lines:
@@ -62,7 +41,6 @@ def attached_glycan_keys(lines, sugar_resnames, kept_chains):
         elif line[21] in kept_chains and resname not in ("HOH", "WAT"):
             anchor_atoms.append(_xyz(line))
 
-    # Spatial hash so this stays fast on large assemblies (3B2U has ~30 NAGs).
     def cell(p):
         return tuple(int(c // BOND_CUTOFF) for c in p)
 
@@ -82,7 +60,6 @@ def attached_glycan_keys(lines, sugar_resnames, kept_chains):
     for key, q in sugar_atoms:
         sugar_grid.setdefault(cell(q), []).append((key, q))
 
-    # Union-find over sugar residues bonded to each other.
     parent = {key: key for key, _ in sugar_atoms}
 
     def find(k):
@@ -104,16 +81,11 @@ def attached_glycan_keys(lines, sugar_resnames, kept_chains):
 
 
 def extract_glycan_residues(pdb_path, sugar_resnames, out_path, kept_chains):
-    """
-    Writes every sugar HETATM attached (via its glycan tree) to one of
-    kept_chains to out_path, one TER per residue.
-    Returns (kept, dropped): [(resname, chain, resnum), ...] in file order.
-    """
+    """Writes the attached sugars to out_path; returns (kept, dropped) residue keys."""
     with open(pdb_path) as f:
         lines = f.readlines()
     if not kept_chains:
-        # Same rule as fix_pdb: no ligand_chains/receptor_chains in the CSV
-        # means every chain is kept, so any chain can anchor a glycan.
+        # No chains given: all chains are kept (as in fix_pdb).
         kept_chains = {
             l[21] for l in lines if l.startswith(("ATOM", "HETATM"))
         }
@@ -191,6 +163,7 @@ def extract_glycans(system_dir, output_dir, config):
         name = utils.get_system_data(system_dir)["name"]
         logger.error(f"Failed extracting glycans for {name}: {e}")
         logger.error(traceback.format_exc())
+        raise
 
     finally:
         file_handler.close()

@@ -225,13 +225,8 @@ SUGAR_MAP_FILENAME = "Carbohydrate_PDB_Glycam_Names.txt"
 
 def find_sugar_map():
     """
-    Path to cpptraj's sugar name map, which defines every PDB sugar
-    residue name prepareforleap can convert to GLYCAM.
-
-    cpptraj looks for it in $CPPTRAJHOME/dat, but CPPTRAJHOME isn't set in
-    our environment (cpptraj then silently falls back to a smaller built-in
-    list), so look in the usual install locations and pass the file to
-    cpptraj explicitly via `resmapfile`.
+    Path to cpptraj's sugar name map. CPPTRAJHOME is unset in our
+    environment, so search the usual install locations.
     """
     prefixes = [os.environ.get("CPPTRAJHOME"), os.environ.get("AMBERHOME")]
     prefixes.append(os.environ.get("CONDA_PREFIX"))
@@ -250,12 +245,11 @@ def find_sugar_map():
 
 
 def read_sugar_resnames(sugar_map_path):
-    """PDB residue names in the first section of cpptraj's sugar map."""
     names = set()
     with open(sugar_map_path) as f:
         for line in f:
             if not line.strip():
-                break  # the first section ends at the first blank line
+                break  # end of the first section
             if not line.startswith("#"):
                 names.add(line.split()[0])
     return names
@@ -277,9 +271,7 @@ def get_ligand_template(templates_dir, resname, logger=None):
     back to the antechamber/AM1-BCC track for any ligand without a
     template on file. Otherwise returns
     {"prep": <abs path>, "prep_unit_name": <str>, "frcmods": [<abs path>, ...],
-    "atom_renames": {<PDB name>: <template name>, ...}}. atom_renames lets a
-    ligand reuse another ligand's template, e.g. GNP (GppNHp) loaded as GTP
-    by renaming its bridging N3B to O3B; it's empty for most entries.
+    "atom_renames": {<PDB name>: <template name>, ...}} (e.g. GNP as GTP).
     prep_unit_name is the residue name the .prep file itself declares
     (often lowercase, e.g. "gtp" for a PDB residue named "GTP") - tleap
     registers the unit under exactly that name, so the caller needs it
@@ -454,15 +446,9 @@ STANDARD_AA = {
     "VAL",
 }
 
-# Phosphorylated residues (dianionic, -2), kept as-is rather than
-# substituted back to SER/THR/TYR by PDBFixer - a phosphate in a deposited
-# model is a real covalent modification. tleap types them from
-# leaprc.phosaa19SB, whose atom names match the PDB's (OG/OG1/OH, P,
-# O1P-O3P) and which carries their ff19SB CMAP.
+# Phosphorylated residues, parameterized by leaprc.phosaa19SB.
 PHOSPHO_AA = {"SEP", "TPO", "PTR"}
 
-# Every residue that is part of a protein chain - what chain-walking steps
-# (capping, break detection, renumbering) must treat as polymer.
 PROTEIN_RESNAMES = STANDARD_AA | PHOSPHO_AA
 
 WATER_RESNAMES = {"HOH", "WAT"}
@@ -536,16 +522,13 @@ def _distance(a, b):
     return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2) ** 0.5
 
 
-# Zn-coordinating atoms -> cutoff (A), keyed by parent residue name. A real
-# Zn-S bond is ~2.3 A and a Zn-N(His) bond ~2.0-2.1 A.
+# Zn-ligand distance cutoffs (A).
 ZN_LIGAND_CUTOFFS = {
     ("CYS", "SG"): 2.6,
     ("HIS", "ND1"): 2.5,
     ("HIS", "NE2"): 2.5,
 }
 
-# Every name a Cys/His can have in this pipeline: the PDB name before
-# protonate.py runs, and the protonation state it assigns.
 ZN_LIGAND_PARENT = {
     "CYS": "CYS",
     "CYM": "CYS",
@@ -557,23 +540,11 @@ ZN_LIGAND_PARENT = {
 
 def find_zinc_sites(pdb_lines):
     """
-    The Cys/His atoms coordinating each Zn, read from PDB text lines.
-
-    Returns one dict per Zn residue, in file order:
-        {"key": (chain, resnum), "index": i, "ligands": [ligand, ...]}
-    and each ligand is
-        {"key": (chain, resnum), "index": i, "resname": "CYM",
-         "parent": "CYS", "atom": "SG", "distance": 2.42}
-
-    "index" is the residue's 0-based position in the file, counting a new
-    residue whenever (resname, chain, resnum, insertion code) changes. That
-    is how tleap numbers the residues of a unit read with loadpdb, so
-    index + 1 is the residue's tleap number, which `bond` lines need. It
-    can differ from the PDB residue number (caps, chains numbered from 1,
-    glycans).
-
-    Every altloc position of an atom is checked; the closest one counts.
-    A residue with an atom on two Zn appears in both sites' ligand lists.
+    The Cys/His atoms coordinating each Zn. One dict per Zn:
+    {"key": (chain, resnum), "index": i, "ligands": [...]}, each ligand
+    with key, index, resname, parent, atom and distance. "index" is the
+    0-based residue position in the file, so index + 1 is the tleap
+    residue number.
     """
     zincs, atoms = [], {}
     index, residue_id = -1, None
@@ -617,12 +588,8 @@ def find_zinc_sites(pdb_lines):
 
 def split_residue_lines(lines, resname):
     """
-    Splits PDB lines into (kept, removed): removed is every ATOM/HETATM line
-    of residue `resname`, kept is everything else minus CONECT records.
-    CONECT is dropped because its atom serials point at the removed atoms
-    (OpenMM writes CONECT for any non-standard residue, e.g. a ligand), and
-    nothing downstream needs it - pdb4amber and tleap find bonds from the
-    residue templates and disulfide distances.
+    Splits PDB lines into (kept, removed) atom lines of `resname`. CONECT
+    records are dropped, as their serials point at removed atoms.
     """
     kept, removed = [], []
     for line in lines:

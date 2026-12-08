@@ -11,11 +11,7 @@ from mdflow.utils import PHOSPHO_AA, PROTEIN_RESNAMES, _distance
 
 
 def hetatm_residue_keys(pdb_path):
-    """
-    (chain_id, resSeq, insertion_code) of every residue pdb_path writes as
-    HETATM records - the only residues remove_unwanted_heterogens may
-    delete, so ATOM-record residues are never touched.
-    """
+    """(chain_id, resSeq, insertion_code) of every HETATM residue in pdb_path."""
     keys = set()
     with open(pdb_path) as f:
         for line in f:
@@ -26,30 +22,12 @@ def hetatm_residue_keys(pdb_path):
 
 def remove_unwanted_heterogens(fixer, hetatm_keys, keep_resnames, logger=None):
     """
-    Deletes from fixer every HETATM-record residue (see hetatm_residue_keys)
-    whose current name isn't in keep_resnames, and returns the deleted
-    residues.
+    Deletes every HETATM residue whose current name isn't in
+    keep_resnames (crystallization additives with no tleap template) and
+    returns them.
 
-    Real depositions routinely carry crystallization additives (glycerol,
-    PEG, sulfate, DMSO...) that have no residue template in
-    ff19SB/GAFF2/tleap's ion library and aren't the ligand this run
-    declared via ligand_resname. Left in, tleap builds a placeholder unit
-    for them and only fails much later, at the final parameter check
-    ("Atom ... does not have a type") - by then it's unclear which HETATM
-    caused it. Removing them here, each logged by name, drops a real
-    crystallization artifact loudly instead of letting it reach tleap.
-
-    Must run after PDBFixer's own steps (findMissingResidues ...
-    addMissingAtoms). Modified residues (MSE, SEP, PCA, MODRES-declared
-    M3L...) are HETATM records too: removed before conversion, they become
-    SEQRES gaps that PDBFixer remodels from scratch, or crashes on when it
-    has no template for the name. By the time this runs, the convertible
-    ones carry their standard name and only the leftovers are removed.
-    Running it between those steps doesn't work either: findMissingResidues
-    aligns chains to SEQRES by exact residue name (an already-converted
-    MET no longer matches SEQRES's MSE, so the whole chain silently gets
-    no gaps), and its results are keyed by chain/residue index, which
-    deleting residues would shift.
+    Must run after addMissingAtoms: modified residues are HETATM too and
+    have to be converted to their standard names first.
     """
     to_delete = [
         residue
@@ -110,12 +88,8 @@ def chains_needing_caps(fixer, terminal_gaps=()):
     missing". Comparing the raw first/last residue names directly doesn't
     depend on that alignment succeeding.
 
-    The name comparison alone misses an end whose first missing SEQRES
-    residue happens to share its name with the first present residue
-    (1YCS chain B: SEQRES starts PRO 291, structure starts PRO 327, 36
-    residues missing). So terminal_gaps - the ends where PDBFixer's own
-    alignment did find missing residues, as a set of (chain_id, "N"|"C") -
-    is unioned in. Either signal is enough to cap that end.
+    An end in terminal_gaps ((chain_id, "N"|"C")) is capped too, since the
+    names can match by chance (1YCS chain B: PRO 291 vs PRO 327).
 
     Only polymer chains are considered (skips chains with no standard
     amino acid, e.g. a solvent block sharing a polymer's chain letter -
@@ -139,8 +113,7 @@ def chains_needing_caps(fixer, terminal_gaps=()):
         if sequence is None or not sequence.residues:
             continue
 
-        # phosaa19SB has no N-/C-terminal variants of SEP/TPO/PTR, so a
-        # phospho residue at a genuine terminus is capped too.
+        # phosaa19SB has no terminal variants of SEP/TPO/PTR: always cap.
         first = residues[0]
         if (
             (chain.id, "N") in terminal_gaps

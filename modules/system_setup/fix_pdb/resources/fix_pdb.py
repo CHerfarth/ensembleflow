@@ -25,9 +25,7 @@ def fix(system_dir, output_dir, config):
         system_data = utils.get_system_data(system_dir)
         pdb_path = utils.get_pdb_filepath(system_dir, PDBType.ORIGINAL)
 
-        # The ligand stays in through reduce and PROPKA so binding-site
-        # residues are protonated with it present; clean strips it right
-        # before pdb4amber, and tleap loads the separately parameterized copy.
+        # Keep the ligand for reduce/PROPKA; clean strips it before pdb4amber.
         keep_resnames = (
             utils.PROTEIN_RESNAMES | utils.WATER_RESNAMES | utils.KNOWN_IONS
         )
@@ -49,9 +47,6 @@ def fix(system_dir, output_dir, config):
         )
         if keep_chains:
             all_chain_ids = {chain.id for chain in fixer.topology.chains()}
-            # A requested chain that isn't in the structure means a typo or
-            # a mis-parsed chain field; carrying on would silently drop it
-            # (or every chain), and the empty structure only fails later.
             missing_chain_ids = sorted(keep_chains - all_chain_ids)
             if missing_chain_ids:
                 raise ValueError(
@@ -99,8 +94,6 @@ def fix(system_dir, output_dir, config):
             )
 
         # -2.2-- Filter out missing residues that won't be filled in
-        # Terminal gaps are remembered so chains_needing_caps can cap them
-        # even when the end residue's name happens to match SEQRES.
         terminal_gaps = set()
         for key in list(fixer.missingResidues.keys()):
             chain_idx, index = key
@@ -138,15 +131,9 @@ def fix(system_dir, output_dir, config):
             )
 
         # -3--- Find  and replace nonstandard residues---
-        # Heterogens are still present here: modified residues (MSE, SEP,
-        # PCA, MODRES-declared M3L...) are HETATM records too, and PDBFixer
-        # can only convert the ones it still sees.
         logger.info("Finding and fixing nonstandard residues/atoms...")
         fixer.findNonstandardResidues()
-        # PDBFixer would turn SEP/TPO/PTR back into SER/THR/TYR, silently
-        # dropping the phosphate; keep them for leaprc.phosaa19SB instead.
-        # PDBFixer has no template for them, so a phosphate atom missing
-        # from the deposition is rebuilt by tleap, not here.
+        # Keep SEP/TPO/PTR (phosaa19SB) instead of converting them.
         for res, _ in fixer.nonstandardResidues:
             if res.name in utils.PHOSPHO_AA:
                 logger.info(
@@ -197,9 +184,7 @@ def fix(system_dir, output_dir, config):
 
         fixer.addMissingAtoms()
 
-        # -4.0-- Remove leftover heterogens (additives, unknown ligands) ---
-        # Last, so PDBFixer's gap and conversion steps above saw the deposited
-        # structure intact - see remove_unwanted_heterogens.
+        # -4.0-- Remove leftover heterogens (after PDBFixer's own steps) ---
         pdb_fixing.remove_unwanted_heterogens(
             fixer,
             hetatm_keys,

@@ -78,14 +78,8 @@ def build_ligand_replacements(
 
     template = utils.get_ligand_template(ligand_templates_dir, resname, logger=logger)
     if template is not None:
-        # A published AMBER template needs no antechamber/AM1-BCC run at
-        # all - protonate_ligand.py/parameterize_ligand.py both no-op for
-        # this resname (see their own template short-circuits), so the
-        # only thing that made it into ligand_dir is the raw, untouched
-        # extracted ligand PDB (copied forward for free by every stage's
-        # copy_pdb_files boilerplate). tleap loads a hydrogen-free copy of
-        # that PDB (see write_heavy_atom_pdb) and gets its charges/types -
-        # and every hydrogen - from the template's own .prep/.frcmod.
+        # Static template: tleap loads the raw ligand without hydrogens and
+        # takes charges, types and hydrogens from the .prep/.frcmod.
         if ligand_dir is None:
             raise FileNotFoundError(
                 f"ligand_resname={resname!r} has a static template but no "
@@ -124,15 +118,9 @@ def build_ligand_replacements(
             f"({template['prep']}) in the tleap build",
         )
         loadparams = "\n".join(f"loadamberparams {f}" for f in template["frcmods"])
-        # The community .prep file registers its unit under its own name
-        # (often lowercase, e.g. "gtp"), not the PDB's residue name (e.g.
-        # "GTP") - alias it so LIGAND_LOAD_BLOCK's `loadpdb` (which reads
-        # residue names straight from the PDB) resolves correctly.
+        # The .prep unit name (e.g. "gtp") differs from the PDB resname;
+        # alias it for loadpdb and keep the PDB resname in the output.
         alias = f"{resname} = {template['prep_unit_name']}"
-        # The alias alone keeps the template's own residue name ("gtp") in
-        # the prmtop and every output PDB; rename the residue so the ligand
-        # appears under the same name as the input PDB and ligand_resname
-        # (e.g. GNP, which is simulated with the GTP template).
         alias += f'\nset {resname}.1 name "{resname}"'
         return {
             "LIGAND_SOURCE_BLOCK": (
@@ -171,18 +159,9 @@ def build_ligand_replacements(
 
 def build_glycan_replacements(system_dir, setup_cfg, logger):
     """
-    Returns the PDB_IN / GLYCAN_SOURCE_BLOCK / GLYCAN_BOND_BLOCK
-    substitutions. Without glycans: the pdb4amber PDB and no extra lines,
-    i.e. the original behaviour.
-
-    With glycans (see prepare_glycans.py): load the GLYCAM-named PDB from
-    prepareforleap instead, source the GLYCAM force field, and apply its
-    bond lines. Those carry every non-peptide bond - glycan linkages AND
-    disulfides - because prepareforleap's PDB has no CONECT records.
-
-    has_glycans comes from the protein track and is set before
-    prepare_glycans can fail, so a failed glycan step stops the build here
-    instead of silently simulating the protein without its glycans.
+    PDB_IN / GLYCAN_SOURCE_BLOCK / GLYCAN_BOND_BLOCK substitutions. With
+    glycans, loads prepareforleap's PDB and its bond lines, which include
+    the disulfides (that PDB has no CONECT records).
     """
     system_data = utils.get_system_data(system_dir)
     if not system_data.get("has_glycans"):
@@ -213,11 +192,7 @@ def build_glycan_replacements(system_dir, setup_cfg, logger):
 
 
 def build_phospho_replacements(pdb_in, setup_cfg, logger):
-    """
-    Returns the PHOSPHO_SOURCE_BLOCK substitution: the phosphorylated
-    amino acid leaprc when PDB_IN has SEP/TPO/PTR (kept by fix_pdb instead
-    of being substituted to SER/THR/TYR), nothing otherwise.
-    """
+    """Sources the phospho-amino-acid leaprc if PDB_IN has SEP/TPO/PTR."""
     with open(pdb_in) as f:
         found = {
             line[17:20].strip()
@@ -235,13 +210,11 @@ def build_phospho_replacements(pdb_in, setup_cfg, logger):
     return {"PHOSPHO_SOURCE_BLOCK": f"source {setup_cfg['phospho_forcefield']}"}
 
 
-# Metal residue names (2+ and 3+ ions) that switch on the 12-6-4 ion model.
-# Systems with none of these keep the default 12-6 ions.
+# Metals (2+/3+) that switch on 12-6-4 ions.
 METALS_1264 = {"MG", "CA", "ZN", "MN", "FE", "FE2", "CO", "NI", "CU", "CD", "HG", "SR", "BA"}
 
 
 def has_1264_metal(pdb_path):
-    """True if the PDB contains any residue named in METALS_1264."""
     with open(pdb_path) as f:
         return any(
             line[17:20].strip() in METALS_1264
@@ -252,15 +225,8 @@ def has_1264_metal(pdb_path):
 
 ZAFF_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "zaff")
 
-# Which Cys/His bind each Zn: utils.find_zinc_sites (the same cutoffs
-# protonate.py used to make them CYM/HIE/HID). Each ligand has "parent"
-# (CYS/HIS) and "atom" (SG/ND1/NE2) for the ZAFF_CENTERS lookup below, and
-# "index" + 1 is its tleap residue number for the `bond` lines.
-
-# The 4-coordinate Cys/His centers of ZAFF (Peters et al., JCTC 2010).
-# Key: (number of Cys, sorted His atoms bound to the Zn).
-# Value: (center ID, Zn resname, Cys resname, His resname, new atom types).
-# The bound His atom fixes the tautomer: ND1-bound = HIE, NE2-bound = HID.
+# ZAFF centers (Peters et al., JCTC 2010).
+# (n Cys, bound His atoms) -> (center ID, Zn, Cys, His resnames, atom types)
 ZAFF_CENTERS = {
     (4, ()): (1, "ZN1", "CY1", None, ("S1",)),
     (3, ("ND1",)): (2, "ZN2", "CY2", "HE1", ("S2", "N1")),
@@ -273,26 +239,12 @@ ZAFF_ZN_RESNAMES = {center[1] for center in ZAFF_CENTERS.values()}
 
 def plan_zaff_sites(pdb_lines, logger):
     """
-    Matches every Zn in the PDB to a ZAFF center and works out what tleap
-    needs for it. Returns one dict per Zn that gets ZAFF:
-        {"label": "ZN A388",
-         "center": the ZAFF_CENTERS value,
-         "renames": {(chain, resnum): new resname},   # the Zn and its 4 ligands
-         "bond_lines": ["bond protein.388.ZN protein.81.SG", ...]}
-
-    renames uses the PDB's own (chain, resnum), read straight from each
-    line by write_zaff_pdb. The bond lines use tleap's residue numbers
-    instead (utils.find_zinc_sites "index" + 1: tleap counts residues
-    1.. in file order) and the unit name "protein" from the tleap
-    templates.
-
-    A Zn stays on the nonbonded model, with a warning, when a His binds it
-    with both ring N, a ligand also binds another Zn (e.g. Zn clusters - a
-    residue can't take two ZAFF names), or its ligands aren't 4 Cys/His in
-    a combination ZAFF_CENTERS has (e.g. a water or Asp ligand).
+    Matches each Zn to a ZAFF center. Returns one dict per matched Zn with
+    its center, residue renames keyed by PDB (chain, resnum), and tleap
+    bond lines (which use tleap's residue numbering). Unmatched Zn stay
+    nonbonded, with a warning.
     """
     sites = utils.find_zinc_sites(pdb_lines)
-    # How many Zn each ligand atom/residue is bound to, over all sites.
     residue_use = Counter(lig["index"] for site in sites for lig in site["ligands"])
 
     plans = []
@@ -341,19 +293,9 @@ def plan_zaff_sites(pdb_lines, logger):
 
 def write_zaff_pdb(pdb_lines, plans, out_path):
     """
-    Writes pdb_lines to out_path with each ZAFF site's residues renamed
-    (plan["renames"], from plan_zaff_sites) and a TER on both sides of each
-    ZAFF Zn.
-
-    Only the residue name (columns 18-20) of the renamed residues changes;
-    every other line, CONECT records included, is copied unchanged.
-    CONECT records are how disulfides reach tleap, which is why this edits
-    the text instead of re-writing the file with parmed/OpenMM (both drop
-    them).
-
-    The TERs matter because a ZAFF Zn template has chain-link atoms like an
-    amino acid: without a TER, tleap would bond the Zn into the chain next
-    to it.
+    Copies pdb_lines with the ZAFF residues renamed and a TER around each
+    ZAFF Zn (its template has chain-link atoms). Edits text so CONECT
+    records (disulfides) survive.
     """
     renames = {}
     for plan in plans:
@@ -363,7 +305,7 @@ def write_zaff_pdb(pdb_lines, plans, out_path):
     out = []
     for line in pdb_lines:
         if line.startswith("TER") and out and out[-1].startswith("TER"):
-            continue  # a TER was already added after a ZAFF Zn
+            continue
         if not line.startswith(("ATOM", "HETATM")):
             out.append(line)
             continue
@@ -384,32 +326,12 @@ def write_zaff_pdb(pdb_lines, plans, out_path):
 
 def build_zaff_replacements(pdb_in, output_dir, setup_cfg, logger):
     """
-    Returns the PDB_IN / ZAFF_SOURCE_BLOCK / ZAFF_BOND_BLOCK substitutions
-    for the tleap templates.
+    PDB_IN / ZAFF_SOURCE_BLOCK / ZAFF_BOND_BLOCK substitutions. With
+    zinc_model "zaff", matched Zn sites are renamed, parameterized and
+    bonded; otherwise PDB_IN is unchanged and the blocks are empty.
 
-    With zinc_model "zaff", every Zn that plan_zaff_sites matches to a ZAFF
-    center is built as a bonded site: PDB_IN becomes a copy of the input
-    PDB with the site renamed (write_zaff_pdb), the source block loads the
-    ZAFF atom types and parameter files, and the bond block bonds each Zn
-    to its 4 ligand atoms. The renamed Zn (ZN1-ZN5) is not in
-    METALS_1264, so ion_1264_block - which reads the new PDB_IN - doesn't
-    switch on 12-6-4 ions for it.
-
-    With zinc_model "nonbonded" (the default, the behaviour before ZAFF), or
-    when no Zn matches a ZAFF center, PDB_IN is unchanged and both blocks
-    are empty.
-
-    The templates put the source block BEFORE the force field, on purpose.
-    ZAFF.frcmod also defines O2, N2, N3 and NT, which are standard ff19SB
-    types (O2 = Asp/Glu carboxylate O, N2 = Arg N, N3 = Lys NZ / N-term).
-    tleap uses the last-loaded definition of a type, so loading ZAFF after
-    ff19SB gave every Asp/Glu oxygen ZAFF's LJ (1.77/0.152 instead of
-    1.6612/0.21). Loaded first, ff19SB wins those types. ZAFF's own types
-    (ZN, S1-S5, N1, N4) and all its Zn bonded terms aren't in ff19SB, so
-    they survive. The only ZAFF_CENTERS types it overrides are N2/N3
-    (centers 3 and 4), whose LJ is 1.82/0.17 in ZAFF vs 1.824/0.17 in
-    ff19SB. A center added later whose Zn-bound atom is typed O2 or NT
-    would silently get the ff19SB values, so check this before adding one.
+    ZAFF is loaded before ff19SB so ff19SB keeps its own O2/N2/N3/NT
+    types, which ZAFF.frcmod redefines.
     """
     unchanged = {"PDB_IN": pdb_in, "ZAFF_SOURCE_BLOCK": "", "ZAFF_BOND_BLOCK": ""}
     zinc_model = setup_cfg.get("zinc_model", "nonbonded")
@@ -429,8 +351,6 @@ def build_zaff_replacements(pdb_in, output_dir, setup_cfg, logger):
     zaff_pdb = utils.get_pdb_filepath(output_dir, PDBType.ZAFF)
     write_zaff_pdb(pdb_lines, plans, zaff_pdb)
 
-    # addAtomTypes tells tleap each new type's element and hybridization:
-    # ZN is zinc, S1-S5 are sulfur and N1-N4 nitrogen (ZAFF_CENTERS).
     atom_types = sorted({"ZN"}.union(*(plan["center"][4] for plan in plans)))
     type_specs = " ".join(
         f'{{ "{t}" "{"Zn" if t == "ZN" else t[0]}" "sp3" }}' for t in atom_types
@@ -453,12 +373,7 @@ def build_zaff_replacements(pdb_in, output_dir, setup_cfg, logger):
 
 
 def ion_1264_block(pdb_in, setup_cfg):
-    """
-    tleap line that loads the 12-6-4 ion sizes (placed after the water model
-    so it overrides the default 12-6 ones), or "" to keep the 12-6 ions.
-    Used only when ion_1264 is on AND the system has a metal; the matching
-    C4 terms are added after tleap by add_ion_1264.py.
-    """
+    """12-6-4 ion parameters if enabled and a metal is present (C4 terms are added by add_ion_1264.py)."""
     if setup_cfg.get("ion_1264") and has_1264_metal(pdb_in):
         logger.info("Metal ion present: using 12-6-4 ion parameters")
         return "loadamberparams frcmod.ionslm_1264_opc"
@@ -491,8 +406,7 @@ def stage_1(
         "PDB_OUT": pdb_out,
     }
     replacements.update(build_glycan_replacements(system_dir, setup_cfg, logger))
-    # After the glycans (it renames whichever PDB tleap will load) and
-    # before ion_1264_block (which must see the renamed ZAFF Zn).
+    # ZAFF renames PDB_IN; ion_1264_block must see the renamed Zn.
     replacements.update(
         build_zaff_replacements(replacements["PDB_IN"], output_dir, setup_cfg, logger),
     )
@@ -549,8 +463,7 @@ def stage_2(
         "PDB_OUT": pdb_out,
     }
     replacements.update(build_glycan_replacements(system_dir, setup_cfg, logger))
-    # After the glycans (it renames whichever PDB tleap will load) and
-    # before ion_1264_block (which must see the renamed ZAFF Zn).
+    # ZAFF renames PDB_IN; ion_1264_block must see the renamed Zn.
     replacements.update(
         build_zaff_replacements(replacements["PDB_IN"], output_dir, setup_cfg, logger),
     )

@@ -71,8 +71,7 @@ def fastrelax(system_dir, output_dir, config):
 
         capped_pdb_path = utils.get_pdb_filepath(system_dir, PDBType.CAPPED)
 
-        # Rosetta has no params for the ligand: relax without it, then put
-        # its input coordinates back so reduce/PROPKA still see it.
+        # Rosetta has no ligand params: relax without it, then add it back.
         ligand_resname = utils.get_system_data(system_dir).get("ligand_resname")
         ligand_lines = []
         if ligand_resname:

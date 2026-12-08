@@ -1,14 +1,11 @@
 include { SYSTEM_SETUP } from './subworkflows/system_setup/main.nf'
 include { EQUILIBRATE } from './subworkflows/equilibration/main.nf'
-// include { RUN_PRODUCTION } from './subworkflows/production/main.nf'
-// include { ANALYSE } from './subworkflows/analysis/main.nf'
+include { RUN_PRODUCTION } from './subworkflows/production/main.nf'
+include { ANALYSE } from './subworkflows/analysis/main.nf'
 
 
 def reportDroppedSystems(expected, progress, n_trajectories) {
-    // Pipeline steps in dependency order: a system's first step without output
-    // is the one it failed at (everything after it never ran for that system).
-    // The ligand and glycan branches run in parallel with the main chain, so a
-    // branch step can be the failure even though later main-chain steps ran.
+    // In dependency order: the first step without output is where it failed.
     def setup_steps = [
         'process_row', 'fix_pdb', 'extract_glycans', 'extract_ligand',
         'cap_termini', 'relax', 'protonate', 'clean', 'prepare_glycans',
@@ -79,6 +76,19 @@ workflow {
         }
 
         equilibrated = EQUILIBRATE(replicated)
+
+        // Report systems that dropped out (maps stop combine() flattening).
+        expected_names = channel.fromPath(params.input_csv)
+            .splitCsv(header: true)
+            .map { row -> row.name }
+            .toList()
+        all_progress = setup.progress
+            .mix(equilibrated.map { meta, _size, _files -> tuple('equilibrate', meta.name) })
+            .toList()
+        expected_names.map { names -> [names: names] }
+            .combine(all_progress.map { p -> [progress: p] })
+            .subscribe { e, p -> reportDroppedSystems(e.names, p.progress, n_trajectories) }
+
         produced = RUN_PRODUCTION(equilibrated)
         analyzed = ANALYSE(produced)
 

@@ -17,9 +17,7 @@ logger = logging.getLogger(__name__)
 def parse_chain_field(value, field_name):
     """
     Normalize ligand_chains / receptor_chains from CSV into a Python list of strings.
-
-    Accepts a JSON list ('["B", "C"]'), a comma-separated string ("B,C"),
-    or a single chain ID ("B").
+    Accepts '["B", "C"]', "B,C" or "B".
     """
     if value is None:
         return []

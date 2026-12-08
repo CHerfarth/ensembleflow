@@ -1,30 +1,12 @@
 #!/usr/bin/env python3
 """
-Puts the extracted glycans back next to the cleaned protein and runs
-cpptraj's prepareforleap on the result, after clean and before solvate.
-
-Why here: prepareforleap writes tleap `bond` lines using the residue
-numbers of its own output PDB, so it has to run on the final structure,
-after pdb4amber's renumbering. It finds each glycan linkage from geometry
-(sugar C1 within bonding distance of Asn ND2 / Ser OG / Thr OG1 / another
-sugar's O), which works because no protein-track step moves heavy atoms
+Merges the extracted glycans into the pdb4amber PDB and runs cpptraj
+prepareforleap. It must run after pdb4amber's renumbering, and finds the
+linkages from geometry, so it assumes heavy atoms weren't moved
 (FastRelax off).
 
-This is also where every non-peptide bond becomes an explicit tleap `bond`
-line, disulfides included:
-  - pdb4amber has already renamed disulfide cysteines to CYX and recorded
-    the S-S pairs only as CONECT records. prepareforleap's output PDB drops
-    CONECT, so `existingdisulfides cysmask :CYX@SG` is needed to turn them
-    into bond lines (its default mask, :CYS@SG, matches nothing after the
-    rename and the S-S bonds would be silently lost).
-  - glycan linkages are written as bond lines by default.
-
-The bond lines are stored in system_data["glycan_bond_lines"] (the pkl is
-carried through both tleap stages; loose files aren't), and the
-GLYCAM-named PDB is written as PDBType.GLYCAM. prepare_tleap.py loads that
-PDB instead of 05_pdb4amber.pdb and applies the bond lines.
-
-Systems without glycans pass through unchanged.
+The tleap bond lines (glycan linkages and disulfides, since the output PDB
+has no CONECT records) go into system_data["glycan_bond_lines"].
 """
 
 import logging
@@ -38,17 +20,11 @@ from mdflow.step import PipelineStep
 
 logger = logging.getLogger(__name__)
 
-LEAP_UNIT = "protein"  # must match the unit name in the tleap templates
+LEAP_UNIT = "protein"  # unit name in the tleap templates
 
 
 def merge_glycans(protein_pdb_path, glycans_pdb_path, out_path):
-    """
-    Writes the protein followed by the glycan atoms (original coordinates)
-    to out_path. The glycans go before the protein's CONECT records, with
-    atom serials continuing after the last protein atom, so pdb4amber's
-    disulfide CONECT records still point at the right atoms.
-    Returns the number of glycan atoms merged.
-    """
+    """Appends the glycan atoms to the protein, before its CONECT records. Returns the atom count."""
     with open(protein_pdb_path) as f:
         protein = f.read().splitlines()
     body = [l for l in protein if not l.startswith(("CONECT", "END"))]
@@ -107,7 +83,6 @@ def is_disulfide(bond_line):
 
 
 def count_sslink_pairs(system_dir):
-    """S-S pairs pdb4amber found (one per line in its _sslink file)."""
     path = utils.get_pdb_filepath(system_dir, PDBType.PDB4AMBER)[: -len(".pdb")] + "_sslink"
     if not os.path.isfile(path):
         return 0
@@ -131,9 +106,7 @@ def prepare_glycans(system_dir, glycan_dir, output_dir, config):
             utils.dump_system_data(output_dir, system_data)
             return
 
-        # Record that glycans are expected before doing anything that can
-        # fail: prepare_tleap.py refuses to build a has_glycans system
-        # without bond lines, instead of silently dropping the glycans.
+        # Set before anything can fail, so prepare_tleap won't drop the glycans.
         glycan_residues = glycan_data["glycan_residues"]
         system_data["has_glycans"] = True
         system_data["glycan_residues"] = glycan_residues
@@ -171,7 +144,6 @@ def prepare_glycans(system_dir, glycan_dir, output_dir, config):
         ss_lines = [b for b in bond_lines if is_disulfide(b)]
         glycan_lines = [b for b in bond_lines if not is_disulfide(b)]
 
-        # Every S-S pair pdb4amber found must come back as a bond line.
         expected_ss = count_sslink_pairs(system_dir)
         if len(ss_lines) != expected_ss:
             raise ValueError(
@@ -180,8 +152,7 @@ def prepare_glycans(system_dir, glycan_dir, output_dir, config):
                 "would be absent from the topology.",
             )
 
-        # Every sugar is linked through its anomeric C1 (to the protein or
-        # to another sugar), so each needs one C1 bond line.
+        # Each sugar is linked through its C1.
         n_c1 = sum(".C1" in b for b in glycan_lines)
         if n_c1 < len(glycan_residues):
             raise ValueError(
@@ -204,6 +175,7 @@ def prepare_glycans(system_dir, glycan_dir, output_dir, config):
         name = utils.get_system_data(system_dir)["name"]
         logger.error(f"Failed preparing glycans for {name}: {e}")
         logger.error(traceback.format_exc())
+        raise
 
     finally:
         file_handler.close()

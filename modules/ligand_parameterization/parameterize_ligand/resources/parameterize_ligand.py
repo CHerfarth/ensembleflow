@@ -44,13 +44,9 @@ def _run(cmd, cwd, logger):
 
 def _apply_pdb_atom_names(mol2_path, pdb_path):
     """
-    Renames the mol2's atoms to the protonated PDB's atom names, in order.
-
-    antechamber reads the SDF (see _run_antechamber), which has no atom
-    names, so it invents its own (C1, O2, ...). The parameter cache looks
-    atoms up by the PDB names, so put those back. protonate_ligand.py writes
-    the SDF and PDB from one RDKit molecule, so the atom order is the same;
-    the element check guards that assumption.
+    Renames the mol2's atoms to the PDB's names (antechamber invents names
+    when reading the SDF). Both come from one RDKit molecule, so the order
+    matches.
     """
     pdb_atoms = []
     with open(pdb_path) as f:
@@ -100,10 +96,8 @@ def _run_antechamber(
     _run(
         [
             "antechamber",
-            # The SDF, not the PDB: it carries the bond orders and formal
-            # charges from protonate_ligand.py. From the PDB, antechamber has
-            # to guess bond orders itself, and its bondtype step segfaults on
-            # charged polyphosphates (GDP in 5KXH).
+            # SDF carries bond orders/charges; guessing them from the PDB
+            # segfaults on polyphosphates (GDP in 5KXH).
             "-i",
             os.path.abspath(sdf_path),
             "-fi",

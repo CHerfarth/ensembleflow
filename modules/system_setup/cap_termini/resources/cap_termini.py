@@ -37,22 +37,14 @@ def create_universe(n_atoms, name, resname, positions, resids, segid):
     u_new.atoms.positions = positions
     u_new.add_TopologyAttr("segid", n_atoms * [segid])
     u_new.add_TopologyAttr("chainID", n_atoms * [segid])
-    # MDAnalysis.Merge keeps only the attributes every piece has; without
-    # icodes on the caps, every insertion code in the structure is dropped
-    # (1YYL L95/95A/95B all became L95).
+    # Merge drops attributes missing from any piece, incl. insertion codes.
     u_new.add_TopologyAttr("icodes", n_atoms * [""])
 
     return u_new
 
 
 def get_nme_methyl_pos(carbon_position, oxygen_position, N_position):
-    """
-    Places NME's methyl carbon as a trans peptide would place the next
-    residue's CA: in the O=C-N plane, C-N-C angle 120 deg, N-C 1.45 A,
-    on the same side as O (omega = 180 deg). Extending the C->N line
-    instead gives a linear C-N-C that PROPKA cannot protonate (it
-    divides by a zero-length vector placing the amide H).
-    """
+    """NME methyl at trans peptide geometry (C-N-C 120 deg, N-C 1.45 A)."""
     u = carbon_position - N_position
     u /= np.sqrt(sum(u**2))
     w = oxygen_position - carbon_position
@@ -76,11 +68,9 @@ def get_nme_pos(end_residue):
         index = np.where(end_residue.names == "OXT")[0][0]
         N_position = end_residue.positions[index]
     else:
-        # find midpoint of O and CA
         index_ca = np.where(end_residue.names == "CA")[0][0]
         mid_point = (oxygen_position + end_residue.positions[index_ca]) / 2
 
-        # find vector connecting mid_point and C
         vector = carbon_position - mid_point
         vector /= np.sqrt(sum(vector**2))
         N_position = carbon_position + 1.36 * vector
@@ -91,11 +81,7 @@ def get_nme_pos(end_residue):
 
 
 def place_atom(a, b, c, bond, angle_deg, torsion_deg):
-    """
-    Returns the position d with |c-d| = bond, angle b-c-d = angle_deg and
-    dihedral a-b-c-d = torsion_deg (standard NeRF internal-coordinate
-    placement).
-    """
+    """NeRF: d with |c-d| = bond, angle b-c-d and dihedral a-b-c-d."""
     bc = c - b
     bc /= np.linalg.norm(bc)
     n = np.cross(b - a, bc)
@@ -109,18 +95,15 @@ def place_atom(a, b, c, bond, angle_deg, torsion_deg):
     )
 
 
-# ff19SB/ff14SB equilibrium values for the backbone peptide unit
-# (C-N, C=O, C-CT bond lengths; CA-N-C, N-C-O, N-C-CT angles).
+# ff19SB peptide bond lengths and angles.
 PEPTIDE_CN, PEPTIDE_CO, PEPTIDE_CCT = 1.335, 1.229, 1.522
 ANGLE_CA_N_C, ANGLE_N_C_O, ANGLE_N_C_CT = 121.9, 122.9, 116.6
-# Preferred phi for the capped residue when several are clash-free.
 DEFAULT_PHI = -65.0
 CLASH_FREE = 3.0
 
 
 def ace_from_carbon(c_pos, n_pos, ca_pos):
-    """O and CH3 for an ACE whose carbonyl C is at c_pos: a planar trans
-    peptide, so CH3 is trans to the residue's CA (omega = 180) and O cis."""
+    """O and CH3 of an ACE at c_pos, as a planar trans peptide."""
     o_pos = place_atom(ca_pos, n_pos, c_pos, PEPTIDE_CO, ANGLE_N_C_O, 0.0)
     ch3_pos = place_atom(ca_pos, n_pos, c_pos, PEPTIDE_CCT, ANGLE_N_C_CT, 180.0)
     return o_pos, ch3_pos
@@ -128,35 +111,23 @@ def ace_from_carbon(c_pos, n_pos, ca_pos):
 
 def get_ace_pos(end_residue, env_positions=None):
     """
-    Places ACE's carbonyl C, methyl C, and carbonyl O as a proper trans
-    peptide bonded to the residue's N.
-
-    Proline: its N already has CA and CD, so the C goes in their plane,
-    opposite their bisector (planar trigonal N); phi is fixed by the ring.
-
-    Other residues: the only free parameter is phi (C(ACE)-N-CA-C).
-    It is scanned in 10 degree steps and scored by the closest distance
-    from the new atoms to env_positions (every other atom in the
-    structure). The phi nearest DEFAULT_PHI among clash-free choices
-    (>= CLASH_FREE A) wins; if none is clash-free, the least clashing one.
+    ACE C, CH3 and O as a trans peptide on the residue's N. Proline: C in
+    the CD-CA-N plane. Others: scan phi, take the clash-free value closest
+    to DEFAULT_PHI (or the least clashing one).
     """
     names = list(end_residue.names)
     pos = {name: end_residue.positions[names.index(name)] for name in names}
     n_pos, ca_pos = pos["N"], pos["CA"]
 
     if end_residue.resnames[0].upper() == "PRO" and "CD" in pos:
-        # In the CD-CA-N plane, opposite CD, with an ideal CA-N-C angle.
-        # Deliberately not the CA/CD bisector: a ring PDBFixer rebuilt can
-        # be badly off (1YCS B PRO327: N-CD 1.89 A, CA-N-CD 77 deg), and
-        # the bisector would carry that error into the cap.
+        # Not the CA/CD bisector: a rebuilt ring can be badly distorted.
         c_pos = place_atom(pos["CD"], ca_pos, n_pos, PEPTIDE_CN, ANGLE_CA_N_C, 180.0)
         o_pos, ch3_pos = ace_from_carbon(c_pos, n_pos, ca_pos)
         return c_pos, ch3_pos, o_pos
 
     env = np.zeros((0, 3)) if env_positions is None else np.asarray(env_positions)
     own = end_residue.positions
-    # Drop the residue's own atoms from the environment; they are scored
-    # separately below, skipping N and CA, which are bonded/angle partners.
+    # Own atoms are scored separately, without bonded N and CA.
     if len(env):
         is_own = np.min(np.linalg.norm(env[:, None] - own[None], axis=2), axis=1) < 1e-3
         env = env[~is_own]
@@ -277,12 +248,7 @@ WATER_CLASH = 2.5
 
 
 def remove_clashing_waters(atoms):
-    """
-    Drops crystal waters with any atom within WATER_CLASH A of an ACE/NME
-    cap atom. Such a water usually H-bonded to the charged terminus (or sat
-    where the missing residue would be); left in, tleap keeps it and the
-    overlap blows up minimization.
-    """
+    """Drops crystal waters within WATER_CLASH A of an ACE/NME cap."""
     caps = atoms.select_atoms("resname ACE NME")
     waters = atoms.select_atoms(f"resname {WATER_RESNAMES}")
     if len(caps) == 0 or len(waters) == 0:
@@ -379,9 +345,7 @@ def cap_termini(system_dir, output_dir, config):
                 residue_number,
             )
         u = MDAnalysis.Universe(fixed_pdb_path)
-        # Crystal waters don't steer ACE placement: the ones in the way were
-        # H-bonded to the free terminus the cap replaces, and are removed
-        # below by remove_clashing_waters instead.
+        # Waters are excluded; clashing ones are removed afterwards.
         env_positions = u.select_atoms(f"not resname {WATER_RESNAMES}").positions
 
         pieces = []

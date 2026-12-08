@@ -1,4 +1,2 @@
 target_id,binder,name,ligand_chains,receptor_chains,pdb_path
-Transferase,True,4KRL,A,B,4KRL.pdb
-GalNAcT2,True,5AJO,B,A,5AJO.pdb
-RAC/P67PHOX-COMPLEX,True,1E96,A,B,1E96.pdb
+Mdm2,True,p53_AF2_82,A,"[""B""]",p53_AF2_82.pdb
