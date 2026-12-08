@@ -13,6 +13,7 @@ import pandas as pd
 import parmed as pmd
 import yaml
 from mdflow.filenames import (
+    GLYCANS_RAW,
     INPCRD,
     LIGAND_FRCMOD,
     LIGAND_MOL2,
@@ -87,7 +88,7 @@ def simulation_startup(
         timestep * openmm.unit.picoseconds,
     )
 
-    properties = {"DeterministicForces": "true", "Precision": "double"}
+    properties = {"DeterministicForces": "true", "Precision": "mixed"}
 
     try:
         platform = openmm.Platform.getPlatformByName("CUDA")
@@ -215,6 +216,45 @@ def get_ligand_frcmod_filepath(system_dir):
     return os.path.join(system_dir, LIGAND_FRCMOD)
 
 
+def get_glycans_raw_filepath(system_dir):
+    return os.path.join(system_dir, GLYCANS_RAW)
+
+
+SUGAR_MAP_FILENAME = "Carbohydrate_PDB_Glycam_Names.txt"
+
+
+def find_sugar_map():
+    """
+    Path to cpptraj's sugar name map. CPPTRAJHOME is unset in our
+    environment, so search the usual install locations.
+    """
+    prefixes = [os.environ.get("CPPTRAJHOME"), os.environ.get("AMBERHOME")]
+    prefixes.append(os.environ.get("CONDA_PREFIX"))
+    cpptraj = shutil.which("cpptraj")
+    if cpptraj:
+        prefixes.append(os.path.dirname(os.path.dirname(cpptraj)))
+    for prefix in filter(None, prefixes):
+        for sub in ("dat", os.path.join("AmberTools", "src", "cpptraj", "dat")):
+            path = os.path.join(prefix, sub, SUGAR_MAP_FILENAME)
+            if os.path.isfile(path):
+                return path
+    raise FileNotFoundError(
+        f"Couldn't find cpptraj's {SUGAR_MAP_FILENAME} (searched "
+        "CPPTRAJHOME, AMBERHOME, CONDA_PREFIX and the cpptraj install prefix).",
+    )
+
+
+def read_sugar_resnames(sugar_map_path):
+    names = set()
+    with open(sugar_map_path) as f:
+        for line in f:
+            if not line.strip():
+                break  # end of the first section
+            if not line.startswith("#"):
+                names.add(line.split()[0])
+    return names
+
+
 def get_ligand_template(templates_dir, resname, logger=None):
     """
     Looks up resname in templates_dir's manifest.json (see
@@ -230,7 +270,8 @@ def get_ligand_template(templates_dir, resname, logger=None):
     doesn't exist, or has no manifest entry for resname - callers fall
     back to the antechamber/AM1-BCC track for any ligand without a
     template on file. Otherwise returns
-    {"prep": <abs path>, "prep_unit_name": <str>, "frcmods": [<abs path>, ...]}.
+    {"prep": <abs path>, "prep_unit_name": <str>, "frcmods": [<abs path>, ...],
+    "atom_renames": {<PDB name>: <template name>, ...}} (e.g. GNP as GTP).
     prep_unit_name is the residue name the .prep file itself declares
     (often lowercase, e.g. "gtp" for a PDB residue named "GTP") - tleap
     registers the unit under exactly that name, so the caller needs it
@@ -281,6 +322,7 @@ def get_ligand_template(templates_dir, resname, logger=None):
         "prep": os.path.join(templates_dir, entry["prep"]),
         "prep_unit_name": entry["prep_unit_name"],
         "frcmods": [os.path.join(templates_dir, f) for f in entry["frcmods"]],
+        "atom_renames": entry.get("atom_renames", {}),
     }
 
 
@@ -404,6 +446,11 @@ STANDARD_AA = {
     "VAL",
 }
 
+# Phosphorylated residues, parameterized by leaprc.phosaa19SB.
+PHOSPHO_AA = {"SEP", "TPO", "PTR"}
+
+PROTEIN_RESNAMES = STANDARD_AA | PHOSPHO_AA
+
 WATER_RESNAMES = {"HOH", "WAT"}
 
 # PDB-deposition resnames (bare element symbol, or the PDB's own 2-4 char
@@ -412,7 +459,7 @@ WATER_RESNAMES = {"HOH", "WAT"}
 # Na+/Cl- this pipeline adds itself for neutralization. Anything NOT in
 # this set (or STANDARD_AA/WATER_RESNAMES/the declared ligand) has no
 # tleap template at all and gets stripped as an unwanted heterogen (see
-# strip_unwanted_hetatms in fix_pdb's resources) rather than crashing
+# remove_unwanted_heterogens in fix_pdb's resources) rather than crashing
 # tleap's final parameter check with "does not have a type".
 KNOWN_IONS = {
     "AG",
@@ -473,3 +520,81 @@ KNOWN_IONS = {
 
 def _distance(a, b):
     return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2) ** 0.5
+
+
+# Zn-ligand distance cutoffs (A).
+ZN_LIGAND_CUTOFFS = {
+    ("CYS", "SG"): 2.6,
+    ("HIS", "ND1"): 2.5,
+    ("HIS", "NE2"): 2.5,
+}
+
+ZN_LIGAND_PARENT = {
+    "CYS": "CYS",
+    "CYM": "CYS",
+    "HIS": "HIS",
+    "HID": "HIS",
+    "HIE": "HIS",
+}
+
+
+def find_zinc_sites(pdb_lines):
+    """
+    The Cys/His atoms coordinating each Zn. One dict per Zn:
+    {"key": (chain, resnum), "index": i, "ligands": [...]}, each ligand
+    with key, index, resname, parent, atom and distance. "index" is the
+    0-based residue position in the file, so index + 1 is the tleap
+    residue number.
+    """
+    zincs, atoms = [], {}
+    index, residue_id = -1, None
+    for line in pdb_lines:
+        if not line.startswith(("ATOM", "HETATM")):
+            continue
+        this_residue = (line[17:20], line[21], line[22:27])
+        if this_residue != residue_id:
+            index += 1
+            residue_id = this_residue
+        xyz = (float(line[30:38]), float(line[38:46]), float(line[46:54]))
+        resname = line[17:20].strip()
+        name = line[12:16].strip()
+        key = (line[21], int(line[22:26]))
+        if resname == "ZN":
+            zincs.append({"key": key, "index": index, "xyz": xyz})
+            continue
+        parent = ZN_LIGAND_PARENT.get(resname)
+        if (parent, name) in ZN_LIGAND_CUTOFFS:
+            atom = atoms.setdefault(
+                (key, name),
+                {"key": key, "index": index, "resname": resname,
+                 "parent": parent, "atom": name, "positions": []},
+            )
+            atom["positions"].append(xyz)
+
+    sites = []
+    for zn in zincs:
+        ligands = []
+        for atom in atoms.values():
+            cutoff = ZN_LIGAND_CUTOFFS[(atom["parent"], atom["atom"])]
+            d = min(_distance(p, zn["xyz"]) for p in atom["positions"])
+            if d < cutoff:
+                ligand = {k: v for k, v in atom.items() if k != "positions"}
+                ligand["distance"] = d
+                ligands.append(ligand)
+        ligands.sort(key=lambda lig: lig["index"])
+        sites.append({"key": zn["key"], "index": zn["index"], "ligands": ligands})
+    return sites
+
+
+def split_residue_lines(lines, resname):
+    """
+    Splits PDB lines into (kept, removed) atom lines of `resname`. CONECT
+    records are dropped, as their serials point at removed atoms.
+    """
+    kept, removed = [], []
+    for line in lines:
+        if line.startswith(("ATOM", "HETATM")) and line[17:20].strip() == resname:
+            removed.append(line)
+        elif not line.startswith("CONECT"):
+            kept.append(line)
+    return kept, removed

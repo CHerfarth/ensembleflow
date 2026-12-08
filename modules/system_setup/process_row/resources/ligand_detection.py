@@ -5,7 +5,7 @@ Ligand auto-detection helper specific to the process_row step.
 import json
 import os
 
-from mdflow.utils import KNOWN_IONS, STANDARD_AA, WATER_RESNAMES
+from mdflow.utils import KNOWN_IONS, PROTEIN_RESNAMES, WATER_RESNAMES
 
 
 def detect_templated_ligand_resname(pdb_path, templates_dir, logger=None):
@@ -40,7 +40,7 @@ def detect_templated_ligand_resname(pdb_path, templates_dir, logger=None):
     if not manifest:
         return None
 
-    excluded = STANDARD_AA | WATER_RESNAMES | KNOWN_IONS
+    excluded = PROTEIN_RESNAMES | WATER_RESNAMES | KNOWN_IONS
     found = set()
     with open(pdb_path) as f:
         for line in f:

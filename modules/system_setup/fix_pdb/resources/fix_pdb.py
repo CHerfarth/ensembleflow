@@ -25,26 +25,18 @@ def fix(system_dir, output_dir, config):
         system_data = utils.get_system_data(system_dir)
         pdb_path = utils.get_pdb_filepath(system_dir, PDBType.ORIGINAL)
 
-        # ligands are parametrized seperately and readded later --> strip them
+        # Keep the ligand for reduce/PROPKA; clean strips it before pdb4amber.
+        keep_resnames = (
+            utils.PROTEIN_RESNAMES | utils.WATER_RESNAMES | utils.KNOWN_IONS
+        )
         ligand_resname = system_data.get("ligand_resname")
         if ligand_resname:
-            pdb_path = pdb_fixing.strip_hetatm_residue(
-                pdb_path,
-                ligand_resname,
-                output_dir,
-            )
+            keep_resnames = keep_resnames | {ligand_resname}
             logger.info(
-                f"Stripped ligand residue {ligand_resname!r} before PDBFixer; "
-                "it is parameterized separately by ligand_parameterization",
+                f"Keeping ligand residue {ligand_resname!r} through protonation; "
+                "it is stripped before pdb4amber",
             )
-
-        keep_resnames = utils.STANDARD_AA | utils.WATER_RESNAMES | utils.KNOWN_IONS
-        pdb_path = pdb_fixing.strip_unwanted_hetatms(
-            pdb_path,
-            keep_resnames,
-            output_dir,
-            logger=logger,
-        )
+        hetatm_keys = pdb_fixing.hetatm_residue_keys(pdb_path)
 
         fixer = pdbfixer.PDBFixer(filename=pdb_path)
 
@@ -55,6 +47,12 @@ def fix(system_dir, output_dir, config):
         )
         if keep_chains:
             all_chain_ids = {chain.id for chain in fixer.topology.chains()}
+            missing_chain_ids = sorted(keep_chains - all_chain_ids)
+            if missing_chain_ids:
+                raise ValueError(
+                    f"Requested chain(s) {missing_chain_ids} not found in "
+                    f"structure; available chains: {sorted(all_chain_ids)}",
+                )
             remove_chain_ids = sorted(all_chain_ids - keep_chains)
             if remove_chain_ids:
                 logger.info(
@@ -96,6 +94,7 @@ def fix(system_dir, output_dir, config):
             )
 
         # -2.2-- Filter out missing residues that won't be filled in
+        terminal_gaps = set()
         for key in list(fixer.missingResidues.keys()):
             chain_idx, index = key
             chain = list(fixer.topology.chains())[chain_idx]
@@ -103,6 +102,7 @@ def fix(system_dir, output_dir, config):
             residue_names = fixer.missingResidues[key]
 
             if index == 0 or index == chain_residue_count:
+                terminal_gaps.add((chain.id, "N" if index == 0 else "C"))
                 logger.info(
                     f"  Chain {chain.id}: leaving terminal gap of "
                     f"{len(residue_names)} residue(s) unfilled - terminal "
@@ -119,7 +119,10 @@ def fix(system_dir, output_dir, config):
                 del fixer.missingResidues[key]
 
         # -2.3-- Decide if termini need capping and flag ---
-        cap_n_residues, cap_c_residues = pdb_fixing.chains_needing_caps(fixer)
+        cap_n_residues, cap_c_residues = pdb_fixing.chains_needing_caps(
+            fixer,
+            terminal_gaps,
+        )
         cap_n_ids = {(chain_id, r.id) for chain_id, r in cap_n_residues}
         cap_c_ids = {(chain_id, r.id) for chain_id, r in cap_c_residues}
         if cap_n_ids or cap_c_ids:
@@ -130,6 +133,18 @@ def fix(system_dir, output_dir, config):
         # -3--- Find  and replace nonstandard residues---
         logger.info("Finding and fixing nonstandard residues/atoms...")
         fixer.findNonstandardResidues()
+        # Keep SEP/TPO/PTR (phosaa19SB) instead of converting them.
+        for res, _ in fixer.nonstandardResidues:
+            if res.name in utils.PHOSPHO_AA:
+                logger.info(
+                    f"  Keeping phosphorylated residue {res.name} {res.id} "
+                    f"chain {res.chain.id} (parameterized by phosaa19SB)",
+                )
+        fixer.nonstandardResidues = [
+            (res, std_name)
+            for res, std_name in fixer.nonstandardResidues
+            if res.name not in utils.PHOSPHO_AA
+        ]
         if fixer.nonstandardResidues:
             for res, std_name in fixer.nonstandardResidues:
                 logger.info(
@@ -168,6 +183,14 @@ def fix(system_dir, output_dir, config):
                 del fixer.missingTerminals[residue]
 
         fixer.addMissingAtoms()
+
+        # -4.0-- Remove leftover heterogens (after PDBFixer's own steps) ---
+        pdb_fixing.remove_unwanted_heterogens(
+            fixer,
+            hetatm_keys,
+            keep_resnames,
+            logger=logger,
+        )
 
         # -4.1-- Detect internal breaks and flag both sides for capping ---
         for chain_id, prev_res, next_res in pdb_fixing.internal_chain_breaks(fixer):

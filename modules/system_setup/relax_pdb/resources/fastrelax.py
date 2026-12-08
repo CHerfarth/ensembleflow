@@ -70,6 +70,26 @@ def fastrelax(system_dir, output_dir, config):
             relaxed_pdb_path = relaxed_pdb_file.name
 
         capped_pdb_path = utils.get_pdb_filepath(system_dir, PDBType.CAPPED)
+
+        # Rosetta has no ligand params: relax without it, then add it back.
+        ligand_resname = utils.get_system_data(system_dir).get("ligand_resname")
+        ligand_lines = []
+        if ligand_resname:
+            with open(capped_pdb_path) as f:
+                kept, ligand_lines = utils.split_residue_lines(
+                    f.readlines(),
+                    ligand_resname,
+                )
+            if ligand_lines:
+                capped_pdb_path = os.path.join(output_dir, "_relax_input.pdb")
+                with open(capped_pdb_path, "w") as f:
+                    f.writelines(kept)
+                logger.warning(
+                    f"Relaxing without ligand {ligand_resname!r}; its input "
+                    "coordinates are restored afterwards and may clash with "
+                    "the relaxed pocket",
+                )
+
         logger.info("Running PyRosetta FastRelax...")
         pr_relax(capped_pdb_path, relaxed_pdb_path, config)
 
@@ -95,6 +115,16 @@ def fastrelax(system_dir, output_dir, config):
             topology=modeller.topology,
             positions=modeller.positions,
         )
+
+        if ligand_lines:
+            relaxed_path = utils.get_pdb_filepath(output_dir, PDBType.RELAXED)
+            with open(relaxed_path) as f:
+                lines = [
+                    line for line in f if not line.startswith(("CONECT", "END"))
+                ]
+            with open(relaxed_path, "w") as f:
+                f.writelines(lines + ligand_lines + ["TER\n", "END\n"])
+            os.remove(capped_pdb_path)
 
         try:
             os.remove(relaxed_pdb_path)

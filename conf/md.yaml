@@ -14,6 +14,10 @@ system_setup:
   solvent_box: "OPCBOX"
   solvation_padding: 15.0      # Angstroms 
   ionic_strength: 0.15         # Molar
+  glycan_forcefield: "leaprc.GLYCAM_06j-1"   # only sourced when the input PDB has glycans
+  phospho_forcefield: "leaprc.phosaa19SB"    # only sourced when the input PDB has SEP/TPO/PTR
+  ion_1264: true   # 12-6-4 ions (better Mg/Ca/Zn distances); false = old 12-6 ions
+  zinc_model: "zaff" #could be "nonbonded" or "zaff"
 
   # Energy minimization
   minimization_steps: 1000   

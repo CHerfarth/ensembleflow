@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import logging
 import os
+from collections import Counter
 
 import ligand_files
 from mdflow import utils
@@ -41,6 +42,7 @@ def render_tleap_file(tleap_file, replacements):
 def build_ligand_replacements(
     system_dir,
     ligand_dir,
+    output_dir,
     ligand_cfg,
     logger,
     ligand_templates_dir=None,
@@ -76,13 +78,8 @@ def build_ligand_replacements(
 
     template = utils.get_ligand_template(ligand_templates_dir, resname, logger=logger)
     if template is not None:
-        # A published AMBER template needs no antechamber/AM1-BCC run at
-        # all - protonate_ligand.py/parameterize_ligand.py both no-op for
-        # this resname (see their own template short-circuits), so the
-        # only thing that made it into ligand_dir is the raw, untouched
-        # extracted ligand PDB (copied forward for free by every stage's
-        # copy_pdb_files boilerplate). tleap loads that PDB directly and
-        # gets its charges/types from the template's own .prep/.frcmod.
+        # Static template: tleap loads the raw ligand without hydrogens and
+        # takes charges, types and hydrogens from the .prep/.frcmod.
         if ligand_dir is None:
             raise FileNotFoundError(
                 f"ligand_resname={resname!r} has a static template but no "
@@ -96,21 +93,40 @@ def build_ligand_replacements(
                 f"raw extracted PDB is missing from {ligand_dir!r} - "
                 "extract_ligand.py failed upstream; check its logs.",
             )
+        heavy_pdb_path = os.path.join(output_dir, "ligand_template_heavy.pdb")
+        n_h, n_renamed = ligand_files.write_heavy_atom_pdb(
+            raw_pdb_path, heavy_pdb_path, template["atom_renames"],
+        )
+        if n_h:
+            logger.info(
+                f"Dropped {n_h} deposited hydrogen(s) from {resname!r}; tleap "
+                "rebuilds them from the template",
+            )
+        if template["atom_renames"]:
+            if n_renamed == 0:
+                raise ValueError(
+                    f"{resname!r}: none of the atoms in "
+                    f"{template['atom_renames']} were found in its extracted "
+                    "PDB - check the ligand PDB's atom names.",
+                )
+            logger.info(
+                f"Renamed {template['atom_renames']} in {resname!r} to fit "
+                f"its {template['prep_unit_name']!r} template",
+            )
         logger.info(
             f"Including ligand {resname!r} via its static AMBER template "
             f"({template['prep']}) in the tleap build",
         )
         loadparams = "\n".join(f"loadamberparams {f}" for f in template["frcmods"])
-        # The community .prep file registers its unit under its own name
-        # (often lowercase, e.g. "gtp"), not the PDB's residue name (e.g.
-        # "GTP") - alias it so LIGAND_LOAD_BLOCK's `loadpdb` (which reads
-        # residue names straight from the PDB) resolves correctly.
+        # The .prep unit name (e.g. "gtp") differs from the PDB resname;
+        # alias it for loadpdb and keep the PDB resname in the output.
         alias = f"{resname} = {template['prep_unit_name']}"
+        alias += f'\nset {resname}.1 name "{resname}"'
         return {
             "LIGAND_SOURCE_BLOCK": (
                 f"{loadparams}\nloadamberprep {template['prep']}\n{alias}"
             ),
-            "LIGAND_LOAD_BLOCK": f"LIG = loadpdb {raw_pdb_path}",
+            "LIGAND_LOAD_BLOCK": f"LIG = loadpdb {heavy_pdb_path}",
             "SYSTEM_ASSEMBLY_LINE": "system = combine {protein LIG}",
         }
 
@@ -141,6 +157,229 @@ def build_ligand_replacements(
     }
 
 
+def build_glycan_replacements(system_dir, setup_cfg, logger):
+    """
+    PDB_IN / GLYCAN_SOURCE_BLOCK / GLYCAN_BOND_BLOCK substitutions. With
+    glycans, loads prepareforleap's PDB and its bond lines, which include
+    the disulfides (that PDB has no CONECT records).
+    """
+    system_data = utils.get_system_data(system_dir)
+    if not system_data.get("has_glycans"):
+        return {
+            "PDB_IN": utils.get_pdb_filepath(system_dir, PDBType.PDB4AMBER),
+            "GLYCAN_SOURCE_BLOCK": "",
+            "GLYCAN_BOND_BLOCK": "",
+        }
+
+    bond_lines = system_data.get("glycan_bond_lines")
+    glycam_pdb = utils.get_pdb_filepath(system_dir, PDBType.GLYCAM)
+    if not bond_lines or not os.path.isfile(glycam_pdb):
+        raise FileNotFoundError(
+            "This system has glycans but prepare_glycans didn't produce its "
+            f"bond lines / {PDBType.GLYCAM.filename()} - check the "
+            "prepare_glycans log.",
+        )
+
+    logger.info(
+        f"Including {len(system_data['glycan_residues'])} glycan residue(s) "
+        f"via {glycam_pdb} ({len(bond_lines)} bond line(s))",
+    )
+    return {
+        "PDB_IN": glycam_pdb,
+        "GLYCAN_SOURCE_BLOCK": f"source {setup_cfg['glycan_forcefield']}",
+        "GLYCAN_BOND_BLOCK": "\n".join(bond_lines),
+    }
+
+
+def build_phospho_replacements(pdb_in, setup_cfg, logger):
+    """Sources the phospho-amino-acid leaprc if PDB_IN has SEP/TPO/PTR."""
+    with open(pdb_in) as f:
+        found = {
+            line[17:20].strip()
+            for line in f
+            if line.startswith(("ATOM", "HETATM"))
+            and line[17:20].strip() in utils.PHOSPHO_AA
+        }
+    if not found:
+        return {"PHOSPHO_SOURCE_BLOCK": ""}
+
+    logger.info(
+        f"Phosphorylated residue(s) {sorted(found)} present; sourcing "
+        f"{setup_cfg['phospho_forcefield']}",
+    )
+    return {"PHOSPHO_SOURCE_BLOCK": f"source {setup_cfg['phospho_forcefield']}"}
+
+
+# Metals (2+/3+) that switch on 12-6-4 ions.
+METALS_1264 = {"MG", "CA", "ZN", "MN", "FE", "FE2", "CO", "NI", "CU", "CD", "HG", "SR", "BA"}
+
+
+def has_1264_metal(pdb_path):
+    with open(pdb_path) as f:
+        return any(
+            line[17:20].strip() in METALS_1264
+            for line in f
+            if line.startswith(("ATOM", "HETATM"))
+        )
+
+
+ZAFF_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "zaff")
+
+# ZAFF centers (Peters et al., JCTC 2010).
+# (n Cys, bound His atoms) -> (center ID, Zn, Cys, His resnames, atom types)
+ZAFF_CENTERS = {
+    (4, ()): (1, "ZN1", "CY1", None, ("S1",)),
+    (3, ("ND1",)): (2, "ZN2", "CY2", "HE1", ("S2", "N1")),
+    (3, ("NE2",)): (3, "ZN3", "CY3", "HD1", ("S3", "N2")),
+    (2, ("NE2", "NE2")): (4, "ZN4", "CY4", "HD2", ("S4", "N3")),
+    (1, ("NE2", "NE2", "NE2")): (5, "ZN5", "CY5", "HD3", ("S5", "N4")),
+}
+ZAFF_ZN_RESNAMES = {center[1] for center in ZAFF_CENTERS.values()}
+
+
+def plan_zaff_sites(pdb_lines, logger):
+    """
+    Matches each Zn to a ZAFF center. Returns one dict per matched Zn with
+    its center, residue renames keyed by PDB (chain, resnum), and tleap
+    bond lines (which use tleap's residue numbering). Unmatched Zn stay
+    nonbonded, with a warning.
+    """
+    sites = utils.find_zinc_sites(pdb_lines)
+    residue_use = Counter(lig["index"] for site in sites for lig in site["ligands"])
+
+    plans = []
+    for site in sites:
+        chain, resnum = site["key"]
+        label = f"ZN {chain}{resnum}"
+        ligands = site["ligands"]
+        desc = ", ".join(
+            f"{lig['resname']} {lig['key'][0]}{lig['key'][1]} {lig['atom']}"
+            for lig in ligands
+        ) or "none"
+
+        n_cys = sum(lig["parent"] == "CYS" for lig in ligands)
+        his_atoms = tuple(sorted(lig["atom"] for lig in ligands if lig["parent"] == "HIS"))
+        center = ZAFF_CENTERS.get((n_cys, his_atoms)) if len(ligands) == 4 else None
+
+        if len({lig["index"] for lig in ligands}) != len(ligands):
+            problem = "a His binds it with both ring N"
+        elif any(residue_use[lig["index"]] > 1 for lig in ligands):
+            problem = "a ligand also binds another Zn"
+        elif center is None:
+            problem = f"its {len(ligands)} Cys/His ligand(s) match no ZAFF center"
+        else:
+            problem = None
+        if problem:
+            logger.warning(
+                f"{label}: {problem} ({desc}); keeping the nonbonded Zn2+ model",
+            )
+            continue
+
+        center_id, zn_name, cys_name, his_name, _types = center
+        renames = {site["key"]: zn_name}
+        bond_lines = []
+        for lig in ligands:
+            renames[lig["key"]] = cys_name if lig["parent"] == "CYS" else his_name
+            bond_lines.append(
+                f"bond protein.{site['index'] + 1}.ZN "
+                f"protein.{lig['index'] + 1}.{lig['atom']}",
+            )
+        logger.info(f"{label}: ZAFF center {center_id} ({desc})")
+        plans.append(
+            {"label": label, "center": center, "renames": renames, "bond_lines": bond_lines},
+        )
+    return plans
+
+
+def write_zaff_pdb(pdb_lines, plans, out_path):
+    """
+    Copies pdb_lines with the ZAFF residues renamed and a TER around each
+    ZAFF Zn (its template has chain-link atoms). Edits text so CONECT
+    records (disulfides) survive.
+    """
+    renames = {}
+    for plan in plans:
+        renames.update(plan["renames"])
+    zn_keys = {key for key, name in renames.items() if name in ZAFF_ZN_RESNAMES}
+
+    out = []
+    for line in pdb_lines:
+        if line.startswith("TER") and out and out[-1].startswith("TER"):
+            continue
+        if not line.startswith(("ATOM", "HETATM")):
+            out.append(line)
+            continue
+        key = (line[21], int(line[22:26]))
+        if key in renames:
+            line = line[:17] + f"{renames[key]:>3}" + line[20:]
+        if key in zn_keys:
+            if out and not out[-1].startswith("TER"):
+                out.append("TER\n")
+            out.append(line)
+            out.append("TER\n")
+            continue
+        out.append(line)
+
+    with open(out_path, "w") as f:
+        f.writelines(out)
+
+
+def build_zaff_replacements(pdb_in, output_dir, setup_cfg, logger):
+    """
+    PDB_IN / ZAFF_SOURCE_BLOCK / ZAFF_BOND_BLOCK substitutions. With
+    zinc_model "zaff", matched Zn sites are renamed, parameterized and
+    bonded; otherwise PDB_IN is unchanged and the blocks are empty.
+
+    ZAFF is loaded before ff19SB so ff19SB keeps its own O2/N2/N3/NT
+    types, which ZAFF.frcmod redefines.
+    """
+    unchanged = {"PDB_IN": pdb_in, "ZAFF_SOURCE_BLOCK": "", "ZAFF_BOND_BLOCK": ""}
+    zinc_model = setup_cfg.get("zinc_model", "nonbonded")
+    if zinc_model not in ("zaff", "nonbonded"):
+        raise ValueError(
+            f"system_setup.zinc_model must be 'zaff' or 'nonbonded', got {zinc_model!r}",
+        )
+    if zinc_model == "nonbonded":
+        return unchanged
+
+    with open(pdb_in) as f:
+        pdb_lines = f.readlines()
+    plans = plan_zaff_sites(pdb_lines, logger)
+    if not plans:
+        return unchanged
+
+    zaff_pdb = utils.get_pdb_filepath(output_dir, PDBType.ZAFF)
+    write_zaff_pdb(pdb_lines, plans, zaff_pdb)
+
+    atom_types = sorted({"ZN"}.union(*(plan["center"][4] for plan in plans)))
+    type_specs = " ".join(
+        f'{{ "{t}" "{"Zn" if t == "ZN" else t[0]}" "sp3" }}' for t in atom_types
+    )
+    source_block = "\n".join([
+        f"addAtomTypes {{ {type_specs} }}",
+        f"loadamberprep {os.path.join(ZAFF_DIR, 'ZAFF.prep')}",
+        f"loadamberparams {os.path.join(ZAFF_DIR, 'ZAFF.frcmod')}",
+    ])
+    bond_block = "\n".join(line for plan in plans for line in plan["bond_lines"])
+
+    logger.info(
+        f"ZAFF: {len(plans)} bonded Zn site(s); tleap reads {zaff_pdb}",
+    )
+    return {
+        "PDB_IN": zaff_pdb,
+        "ZAFF_SOURCE_BLOCK": source_block,
+        "ZAFF_BOND_BLOCK": bond_block,
+    }
+
+
+def ion_1264_block(pdb_in, setup_cfg):
+    """12-6-4 ion parameters if enabled and a metal is present (C4 terms are added by add_ion_1264.py)."""
+    if setup_cfg.get("ion_1264") and has_1264_metal(pdb_in):
+        logger.info("Metal ion present: using 12-6-4 ion parameters")
+        return "loadamberparams frcmod.ionslm_1264_opc"
+    return ""
+
+
 def stage_1(
     system_dir,
     output_dir,
@@ -157,21 +396,29 @@ def stage_1(
     solvent_box = setup_cfg["solvent_box"]
     padding = setup_cfg["solvation_padding"]
 
-    pdb_in = utils.get_pdb_filepath(system_dir, PDBType.PDB4AMBER)
     pdb_out = utils.get_pdb_filepath(output_dir, PDBType.WITH_SOLVENT)
 
     replacements = {
         "FORCEFIELD": forcefield,
         "WATER_MODEL": water_forcefield,
-        "PDB_IN": pdb_in,
         "SOLVENT_BOX": solvent_box,
         "PADDING": padding,
         "PDB_OUT": pdb_out,
     }
+    replacements.update(build_glycan_replacements(system_dir, setup_cfg, logger))
+    # ZAFF renames PDB_IN; ion_1264_block must see the renamed Zn.
+    replacements.update(
+        build_zaff_replacements(replacements["PDB_IN"], output_dir, setup_cfg, logger),
+    )
+    replacements["ION_PARAMS_BLOCK"] = ion_1264_block(replacements["PDB_IN"], setup_cfg)
+    replacements.update(
+        build_phospho_replacements(replacements["PDB_IN"], setup_cfg, logger),
+    )
     replacements.update(
         build_ligand_replacements(
             system_dir,
             ligand_dir,
+            output_dir,
             ligand_cfg,
             logger,
             ligand_templates_dir=ligand_templates_dir,
@@ -198,7 +445,6 @@ def stage_2(
     padding = setup_cfg["solvation_padding"]
     ionic_strength = setup_cfg["ionic_strength"]
 
-    pdb_in = utils.get_pdb_filepath(system_dir, PDBType.PDB4AMBER)
     pdb_out = utils.get_pdb_filepath(output_dir, PDBType.WITH_SOLVENT)
     prmtop = utils.get_prmtop_filepath(output_dir)
     inpcrd = utils.get_inpcrd_filepath(output_dir)
@@ -209,7 +455,6 @@ def stage_2(
     replacements = {
         "FORCEFIELD": forcefield,
         "WATER_MODEL": water_forcefield,
-        "PDB_IN": pdb_in,
         "SOLVENT_BOX": solvent_box,
         "PADDING": padding,
         "NUMBER_IONS": n_ions,
@@ -217,10 +462,20 @@ def stage_2(
         "INPCRD": inpcrd,
         "PDB_OUT": pdb_out,
     }
+    replacements.update(build_glycan_replacements(system_dir, setup_cfg, logger))
+    # ZAFF renames PDB_IN; ion_1264_block must see the renamed Zn.
+    replacements.update(
+        build_zaff_replacements(replacements["PDB_IN"], output_dir, setup_cfg, logger),
+    )
+    replacements["ION_PARAMS_BLOCK"] = ion_1264_block(replacements["PDB_IN"], setup_cfg)
+    replacements.update(
+        build_phospho_replacements(replacements["PDB_IN"], setup_cfg, logger),
+    )
     replacements.update(
         build_ligand_replacements(
             system_dir,
             ligand_dir,
+            output_dir,
             ligand_cfg,
             logger,
             ligand_templates_dir=ligand_templates_dir,

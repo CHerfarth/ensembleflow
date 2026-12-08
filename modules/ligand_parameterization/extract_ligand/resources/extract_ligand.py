@@ -4,9 +4,7 @@ Pulls one small-molecule ligand residue's HETATM records out of the
 original, untouched input PDB - ahead of the GAFF2/antechamber track.
 
 Deliberately reads PDBType.ORIGINAL rather than any protein-track output:
-fix_pdb.py strips this residue out before PDBFixer ever runs (see
-strip_hetatm_residue in mdflow.utils), so the protein track is not a valid
-source for it once that step has run.
+the protein track rewrites the ligand's records and strips it in clean.
 
 Systems without a `ligand_resname` set just pass through with
 system_data["has_ligand"] = False - this module is a no-op for protein-only
