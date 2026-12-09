@@ -10,11 +10,11 @@
                 "04a_renumbered.pdb",
                 "04b_reduce_flip.pdb",
                 "04c_post_propka.pdb",
+                "04d_ligand_stripped.pdb",
                 "05_pdb4amber.pdb",
                 "05_pdb4amber_nonprot.pdb",
                 "06_tleap_solvated.pdb",
                 "07_energy_minimized.pdb",
-                "_unwanted_hetatm_stripped.pdb",
                 "after_energy_minimization.chk",
                 "log.log",
                 "system.prmtop",
@@ -28,17 +28,17 @@
                 "04a_renumbered.pdb:md5,1f4755b2150bacff3cb44982f790610c",
                 "04b_reduce_flip.pdb:md5,1b39b60ae01b33cf3e2e51947c1f3852",
                 "04c_post_propka.pdb:md5,4866ac200c007588ed3751a41b8a373f",
+                "04d_ligand_stripped.pdb:md5,4866ac200c007588ed3751a41b8a373f",
                 "05_pdb4amber.pdb:md5,e1352c68e03fffa10fe152aa752752ec",
                 "05_pdb4amber_nonprot.pdb:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "06_tleap_solvated.pdb:md5,62d74a5bc1c839f3c9c1966a5334a343",
-                "_unwanted_hetatm_stripped.pdb:md5,f68e04f5df1d4f538e4660fe042095d1",
-                "system_data.pkl:md5,dbbd993ccfa47398599a09afb3258d0f"
+                "system_data.pkl:md5,74d3c3bfb86edf8a39732543808b1577"
             ]
         ],
-        "timestamp": "2026-12-02T19:11:48.88958136",
+        "timestamp": "2026-12-09T08:50:46.374400384",
         "meta": {
             "nf-test": "0.9.5",
-            "nextflow": "26.04.2"
+            "nextflow": "26.10.7"
         }
     }
 }
