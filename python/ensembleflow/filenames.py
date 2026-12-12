@@ -19,6 +19,7 @@ class PDBType(Enum):
     REDUCE_FLIP = "04b_reduce_flip"
     PROPKA = "04c_post_propka"
     LIGAND_STRIPPED = "04d_ligand_stripped"
+    WITH_TER = "04e_with_ter"
     PDB4AMBER = "05_pdb4amber"
     GLYCAN_MERGED = "05a_glycans_merged"
     GLYCAM = "05b_glycam"
