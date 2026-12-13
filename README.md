@@ -33,7 +33,7 @@ EnsembleFlow runs four stages. Setup runs once per complex; its output is then c
 - **Linux (x86_64) or macOS (Intel or Apple Silicon)**. On Windows, use WSL. On Linux ARM (aarch64), PyRosetta is not available: remove the `pyrosetta` line from `envs/env.yml` (it is only needed for `run_fastrelax: true`).
 - **GPU with CUDA** (recommended). OpenMM uses the CUDA platform if one is available. Otherwise it falls back to the fastest platform it can find, which is much slower.
 
-The software environment (`envs/env.yml`) includes OpenMM, AmberTools (tleap, antechamber, parmchk2, reduce, pdb4amber), PDBFixer, PROPKA, MDAnalysis, RDKit, dimorphite-dl and PyRosetta. Two of them are only used by optional steps:
+The software environment (`envs/env.yml`) includes OpenMM, AmberTools (tleap, cpptraj, antechamber, parmchk2, reduce), PDBFixer, PROPKA, MDAnalysis, RDKit, dimorphite-dl and PyRosetta. Two of them are only used by optional steps:
 
 - **PyRosetta** is only used if `run_fastrelax: true`. It is installed from the RosettaCommons conda channel and has its own license terms (free for non-commercial use).
 - **dimorphite-dl** is only used if `ligand_parameterization.protonate: true`.
@@ -151,7 +151,7 @@ results/
 └── pipeline_info/             # Nextflow execution report, timeline, trace and DAG
 ```
 
-Each stage writes `log.log` (a running log for the system) and `system_data.pkl` (the CSV row plus metadata collected so far). Intermediate structures are numbered by step: `00_original.pdb`, `01_post_pdb_fixer.pdb`, `02_capped.pdb`, `03_post_fast_relax.pdb`, `04a_renumbered.pdb`, `04b_reduce_flip.pdb`, `04c_post_propka.pdb`, `05_pdb4amber.pdb`, `06_tleap_solvated.pdb` and `07_energy_minimized.pdb`; equilibration adds `08_after_nvt.pdb` and `09_after_npt.pdb`. `03_post_fast_relax.pdb` is written even when FastRelax is off; it is then an unchanged copy of the capped structure.
+Each stage writes `log.log` (a running log for the system) and `system_data.pkl` (the CSV row plus metadata collected so far). Intermediate structures are numbered by step: `00_original.pdb`, `01_post_pdb_fixer.pdb`, `02_capped.pdb`, `03_post_fast_relax.pdb`, `04a_renumbered.pdb`, `04b_reduce_flip.pdb`, `04c_post_propka.pdb`, `04d_ligand_stripped.pdb`, `04e_with_ter.pdb`, `05_prepareforleap.pdb`, `06_tleap_solvated.pdb` and `07_energy_minimized.pdb`; equilibration adds `08_after_nvt.pdb` and `09_after_npt.pdb`. `03_post_fast_relax.pdb` is written even when FastRelax is off; it is then an unchanged copy of the capped structure.
 
 ## Module Details
 
@@ -162,7 +162,7 @@ Each stage writes `log.log` (a running log for the system) and `system_data.pkl`
 4. Cap the termini
 5. Optionally relax the structure with PyRosetta FastRelax (off by default)
 6. Renumber residues, flip side chains with reduce and assign protonation states with PROPKA at `protonation_pH`
-7. Clean the structure for Amber (pdb4amber)
+7. Prepare the structure for Amber: strip the ligand, write TER records, merge glycans and run cpptraj prepareforleap (disulfides, GLYCAM names, residue numbering)
 8. Build the solvated, neutralized system with tleap (ff19SB + OPC water, plus GAFF2 for ligands)
 9. Minimize the energy with OpenMM
 

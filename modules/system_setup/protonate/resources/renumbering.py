@@ -16,23 +16,21 @@ def renumber_chains_sequential(
        missing/disordered stretch (no real bond there) keeps its original
        numbering. Writes the result to output_path.
 
-    Blindly closing every numbering gap would be its own bug: a real
-       missing loop almost always has a numbering gap too (that's usually
-       *why* the deposited numbering has a gap there), and forcing that
-       numbering to be consecutive would fool parmed into drawing a
-       fictitious peptide bond across a gap that was never physically there
-       - a silent, unphysical topology instead of the loud crash this whole
-       fix started from. So each gap is checked geometrically before being
-       closed: the previous residue's C and this residue's N, read straight
-       from the input file's coordinates (before pdb4amber/reduce touch
-       anything), have to be within bond_distance_cutoff angstroms - the
-       same 2.0 A threshold pdb4amber's own (distance-based, but otherwise
-       unrelated) find_gaps() diagnostic uses - for the gap to be treated as
-       a numbering artifact and folded away. A pair that fails that check
+    Each gap is checked geometrically before being closed: the previous
+       residue's C and this residue's N, read straight from the input
+       file's coordinates (before reduce touches anything), have to be
+       within bond_distance_cutoff angstroms for the gap to be treated as a
+       numbering artifact and folded away. A pair that fails that check
        (too far apart, or missing a backbone C/N atom to even measure) keeps
-       its original numbering, so pdb4amber's own gap detection still sees
-       the discontinuity and inserts a TER there, same as it correctly
-       should for a real break.
+       its original numbering, since a real missing loop usually has a
+       numbering gap too.
+
+       This was written for pdb4amber, which split chains at every
+       residue-number jump. clean no longer uses pdb4amber: add_ter.py
+       places TERs by C-N distance (same 2.0 A cutoff) and cpptraj
+       prepareforleap renumbers residues 1..N, so this renumbering no
+       longer changes the topology. It still makes the numbering of the
+       04* PDBs consistent.
 
        Only PROTEIN_RESNAMES residues are touched (mirrors chains_needing_caps/
        unalignable_seqres_chains: a water/ion/hetero residue has no
@@ -41,13 +39,10 @@ def renumber_chains_sequential(
        numbering starts at that chain's own first residue's original number,
        so a chain with no artifact gaps is untouched byte-for-byte.
 
-       Note: a genuine break that's correctly left alone here still isn't
-       capped (no ACE/NME) by this function - that's a separate, pre-
-       existing gap in fix_pdb.py's capping logic (it only looks at each
-       chain's overall first/last residue vs SEQRES, never an internal
-       break), so a real internal gap will still hit the same tleap "does
-       not have a type" failure this whole fix targets, just for the
-       legitimate reason this time instead of a numbering artifact.
+       A genuine break that's left alone here isn't capped by this
+       function: fix_pdb (pdb_fixing.internal_chain_breaks) caps internal breaks
+       with NME/ACE, and add_ter.py writes a TER (with a warning) at any
+       uncapped one.
 
        Returns the full old->new correspondence for every standard-amino-
        acid residue considered (changed or not - an unaffected residue maps
@@ -167,12 +162,8 @@ def renumber_chains_sequential(
                     f"  Chain {chain_id}: renumbered {len(entries)} residue(s) "
                     "to close PDB-numbering gap(s)/insertion code(s) confirmed "
                     "to have an intact peptide bond (C-N <= "
-                    f"{bond_distance_cutoff} A) - pdb4amber's bond assignment "
-                    "requires strictly consecutive residue numbers regardless "
-                    "of 3D distance, so a numbering convention with built-in "
-                    "gaps (e.g. chymotrypsin's chymotrypsinogen-based "
-                    "numbering) or insertion codes gets spuriously split into "
-                    "extra TER-delimited fragments otherwise. First affected "
+                    f"{bond_distance_cutoff} A), e.g. chymotrypsinogen-based "
+                    "numbering or insertion codes. First affected "
                     f"residue: {first['old_resnum'].strip()}"
                     f"{first['old_icode'].strip()} -> {first['new_resnum']}. "
                     f"Full old->new mapping written to "
@@ -190,8 +181,7 @@ def renumber_chains_sequential(
                 "- the C-N distance there exceeds the bond cutoff (or a "
                 "backbone atom is missing), so this looks like a genuine "
                 "missing/disordered stretch rather than a numbering "
-                "artifact; pdb4amber will still see this gap and insert a "
-                "TER there.",
+                "artifact.",
             )
 
     return [

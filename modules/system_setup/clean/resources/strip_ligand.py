@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 def strip_ligand(system_dir, output_dir, config):
     """
-    Removes the ligand before pdb4amber; tleap appends the parameterized
+    Removes the ligand before prepareforleap; tleap appends the parameterized
     copy after the protein, and residue order must match the prmtop.
     """
     file_handler = utils.add_system_specific_logger(
@@ -26,7 +26,7 @@ def strip_ligand(system_dir, output_dir, config):
         ligand_resname = utils.get_system_data(system_dir).get("ligand_resname")
 
         if not ligand_resname:
-            logger.info("No ligand declared; nothing to strip before pdb4amber")
+            logger.info("No ligand declared; nothing to strip")
             shutil.copy2(propka_path, stripped_path)
             return
 
@@ -41,7 +41,7 @@ def strip_ligand(system_dir, output_dir, config):
             f.writelines(kept)
         logger.info(
             f"Stripped ligand {ligand_resname!r} ({len(removed)} heavy atoms) "
-            "before pdb4amber; tleap adds the parameterized copy",
+            "before prepareforleap; tleap adds the parameterized copy",
         )
 
     except Exception as e:

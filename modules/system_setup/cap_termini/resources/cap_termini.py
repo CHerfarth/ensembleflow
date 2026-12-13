@@ -177,7 +177,7 @@ def build_nme_universe(end_residue, resid, segid):
     whose NME template is N, H, C, H1, H2, H3 ("CH3"/"HH3x" are the names
     in aminoct12.redq.lib, which ff19SB doesn't load). tleap's loadpdb
     matches atoms to the template by name, and neither reduce nor
-    pdb4amber renames this atom - with "CH3", tleap adds its own "C" and
+    prepareforleap renames this atom - with "CH3", tleap adds its own "C" and
     then fails with "CH3 does not have a type".
     """
     positions = np.array(get_nme_pos(end_residue))
