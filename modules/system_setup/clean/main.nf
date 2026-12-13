@@ -7,7 +7,7 @@ process clean {
     tag "${name}"
     label 'process_low'
     input:
-        tuple val(name), path('input/*')
+        tuple val(name), path('input/*'), path('glycans/*')
         path md_config
 
     output:
@@ -15,13 +15,21 @@ process clean {
 
     script:
         """
-        mkdir -p stripped cleaned
+        mkdir -p stripped with_ter cleaned
         cp -L input/* cleaned/
 
-        python3 ${moduleDir}/resources/strip_ligand.py --system_dir input --output_dir stripped --mdconfig ${md_config}
-        python3 ${moduleDir}/resources/add_ter.py --system_dir stripped --output_dir cleaned --mdconfig ${md_config}
+        # Each step copies log.log from its --system_dir and appends to it, so
+        # a step's header goes into the log of the directory it reads from.
+        # (input/ holds links to the upstream work dir, so it is never written.)
+        echo "============= Stripping ligand ==================" >> cleaned/log.log
+        python3 ${moduleDir}/resources/strip_ligand.py --system_dir cleaned --output_dir stripped --mdconfig ${md_config}
 
-        echo "============= Running pdb4amber ==================" >> cleaned/log.log
-        pdb4amber -i cleaned/04e_with_ter.pdb -o cleaned/05_pdb4amber.pdb --nohyd >> cleaned/log.log 2>&1
+        echo "============= Adding TER records ==================" >> stripped/log.log
+        python3 ${moduleDir}/resources/add_ter.py --system_dir stripped --output_dir with_ter --mdconfig ${md_config}
+
+        echo "============= Running prepareforleap ==================" >> with_ter/log.log
+        python3 ${moduleDir}/resources/prepare_for_leap.py --system_dir with_ter --glycan_dir glycans --output_dir cleaned --mdconfig ${md_config}
+        echo "------------- cpptraj prepareforleap output -------------" >> cleaned/log.log
+        cat cleaned/prepareforleap.log >> cleaned/log.log
         """
 }

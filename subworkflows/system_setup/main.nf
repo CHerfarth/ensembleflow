@@ -3,7 +3,6 @@ include { extract_ligand } from '../../modules/ligand_parameterization/extract_l
 include { protonate_ligand } from '../../modules/ligand_parameterization/protonate_ligand/main.nf'
 include { parameterize_ligand } from '../../modules/ligand_parameterization/parameterize_ligand/main.nf'
 include { extract_glycans } from '../../modules/glycan_parameterization/extract_glycans/main.nf'
-include { prepare_glycans } from '../../modules/glycan_parameterization/prepare_glycans/main.nf'
 include { fix_pdb } from  '../../modules/system_setup/fix_pdb/main.nf'
 include { cap_termini } from  '../../modules/system_setup/cap_termini/main.nf'
 include { relax_pdb } from  '../../modules/system_setup/relax_pdb/main.nf'
@@ -224,18 +223,12 @@ workflow SYSTEM_SETUP {
         )
 
         clean(
-            protonate.out,
-            md_config
-        )
-
-
-        prepare_glycans(
-            clean.out.join(extract_glycans.out),
+            protonate.out.join(extract_glycans.out),
             md_config
         )
 
         solvate(
-            prepare_glycans.out.join(ligand_out),
+            clean.out.join(ligand_out),
             md_config,
             ligand_templates_dir
         )
@@ -254,7 +247,6 @@ workflow SYSTEM_SETUP {
             protonate.out.map           { name, _f -> tuple('protonate', name) },
             clean.out.map               { name, _f -> tuple('clean', name) },
             extract_glycans.out.map     { name, _f -> tuple('extract_glycans', name) },
-            prepare_glycans.out.map     { name, _f -> tuple('prepare_glycans', name) },
             extract_ligand.out.map      { name, _f -> tuple('extract_ligand', name) },
             protonate_ligand.out.map    { name, _f -> tuple('protonate_ligand', name) },
             parameterize_ligand.out.map { name, _f -> tuple('parameterize_ligand', name) },

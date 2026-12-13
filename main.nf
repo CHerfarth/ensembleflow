@@ -8,7 +8,7 @@ def reportDroppedSystems(expected, progress, n_trajectories) {
     // In dependency order: the first step without output is where it failed.
     def setup_steps = [
         'process_row', 'fix_pdb', 'extract_glycans', 'extract_ligand',
-        'cap_termini', 'relax', 'protonate', 'clean', 'prepare_glycans',
+        'cap_termini', 'relax', 'protonate', 'clean',
         'protonate_ligand', 'parameterize_ligand', 'solvate', 'minimize_energy'
     ]
 

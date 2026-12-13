@@ -159,37 +159,38 @@ def build_ligand_replacements(
     }
 
 
-def build_glycan_replacements(system_dir, setup_cfg, logger):
+def build_structure_replacements(system_dir, setup_cfg, logger):
     """
-    PDB_IN / GLYCAN_SOURCE_BLOCK / GLYCAN_BOND_BLOCK substitutions. With
-    glycans, loads prepareforleap's PDB and its bond lines, which include
-    the disulfides (that PDB has no CONECT records).
+    PDB_IN / GLYCAN_SOURCE_BLOCK / LEAP_BOND_BLOCK substitutions. PDB_IN is
+    clean's prepareforleap PDB (glycans already merged in), and
+    LEAP_BOND_BLOCK its bond lines: the disulfides and glycan linkages,
+    which reach tleap only this way since that PDB has no CONECT records.
+    (Not named BOND_BLOCK: render_tleap_file replaces substrings, and that
+    would also hit ZAFF_BOND_BLOCK.)
     """
     system_data = utils.get_system_data(system_dir)
-    if not system_data.get("has_glycans"):
-        return {
-            "PDB_IN": utils.get_pdb_filepath(system_dir, PDBType.PDB4AMBER),
-            "GLYCAN_SOURCE_BLOCK": "",
-            "GLYCAN_BOND_BLOCK": "",
-        }
-
-    bond_lines = system_data.get("glycan_bond_lines")
-    glycam_pdb = utils.get_pdb_filepath(system_dir, PDBType.GLYCAM)
-    if not bond_lines or not os.path.isfile(glycam_pdb):
-        raise FileNotFoundError(
-            "This system has glycans but prepare_glycans didn't produce its "
-            f"bond lines / {PDBType.GLYCAM.filename()} - check the "
-            "prepare_glycans log.",
+    if "leap_bond_lines" not in system_data:
+        raise KeyError(
+            "system_data has no leap_bond_lines - clean's prepare_for_leap "
+            "step didn't run or failed; without them tleap would drop the "
+            "disulfides silently.",
         )
+    bond_lines = system_data["leap_bond_lines"]
+    pdb_in = utils.get_pdb_filepath(system_dir, PDBType.PREPARED)
 
-    logger.info(
-        f"Including {len(system_data['glycan_residues'])} glycan residue(s) "
-        f"via {glycam_pdb} ({len(bond_lines)} bond line(s))",
-    )
+    glycan_source_block = ""
+    if system_data.get("has_glycans"):
+        glycan_source_block = f"source {setup_cfg['glycan_forcefield']}"
+        logger.info(
+            f"Including {len(system_data['glycan_residues'])} glycan residue(s); "
+            f"sourcing {setup_cfg['glycan_forcefield']}",
+        )
+    logger.info(f"tleap reads {pdb_in} with {len(bond_lines)} bond line(s)")
+
     return {
-        "PDB_IN": glycam_pdb,
-        "GLYCAN_SOURCE_BLOCK": f"source {setup_cfg['glycan_forcefield']}",
-        "GLYCAN_BOND_BLOCK": "\n".join(bond_lines),
+        "PDB_IN": pdb_in,
+        "GLYCAN_SOURCE_BLOCK": glycan_source_block,
+        "LEAP_BOND_BLOCK": "\n".join(bond_lines),
     }
 
 
@@ -320,8 +321,8 @@ def plan_zaff_sites(pdb_lines, logger):
 def write_zaff_pdb(pdb_lines, plans, out_path):
     """
     Copies pdb_lines with the ZAFF residues renamed and a TER around each
-    ZAFF Zn (its template has chain-link atoms). Edits text so CONECT
-    records (disulfides) survive.
+    ZAFF Zn (its template has chain-link atoms). Only renames and inserts
+    TERs, so the residue order (and the LEAP_BOND_BLOCK numbering) is unchanged.
     """
     renames = {}
     for plan in plans:
@@ -437,7 +438,7 @@ def stage_1(
         "PADDING": padding,
         "PDB_OUT": pdb_out,
     }
-    replacements.update(build_glycan_replacements(system_dir, setup_cfg, logger))
+    replacements.update(build_structure_replacements(system_dir, setup_cfg, logger))
     # ZAFF renames PDB_IN; ion_1264_block must see the renamed Zn.
     replacements.update(
         build_zaff_replacements(replacements["PDB_IN"], output_dir, setup_cfg, logger),
@@ -494,7 +495,7 @@ def stage_2(
         "INPCRD": inpcrd,
         "PDB_OUT": pdb_out,
     }
-    replacements.update(build_glycan_replacements(system_dir, setup_cfg, logger))
+    replacements.update(build_structure_replacements(system_dir, setup_cfg, logger))
     # ZAFF renames PDB_IN; ion_1264_block must see the renamed Zn.
     replacements.update(
         build_zaff_replacements(replacements["PDB_IN"], output_dir, setup_cfg, logger),
@@ -542,7 +543,7 @@ class PrepareTleap(PipelineStep):
         )
 
     def check_required_files(self, system_dir, args):
-        required_pdb = PDBType.PDB4AMBER if args.stage == 1 else PDBType.WITH_SOLVENT
+        required_pdb = PDBType.PREPARED if args.stage == 1 else PDBType.WITH_SOLVENT
         return utils.system_data_present(system_dir) and utils.pdb_present(
             system_dir,
             pdb_type=required_pdb,
