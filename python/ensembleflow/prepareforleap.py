@@ -1,5 +1,6 @@
 """
-cpptraj prepareforleap, run once per system by clean (glycans merged in).
+cpptraj prepareforleap, run once per system by clean (glycans included;
+protonate merged them back).
 
 prepareforleap renames residues for Amber (disulfide Cys -> CYX, sugars ->
 GLYCAM names), renumbers residues 1..N and writes the inter-residue bonds

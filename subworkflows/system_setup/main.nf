@@ -218,12 +218,12 @@ workflow SYSTEM_SETUP {
         }
 
         protonate(
-            relaxed,
+            relaxed.join(extract_glycans.out),
             md_config
         )
 
         clean(
-            protonate.out.join(extract_glycans.out),
+            protonate.out,
             md_config
         )
 

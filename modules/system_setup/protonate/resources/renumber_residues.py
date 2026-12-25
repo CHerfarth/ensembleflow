@@ -19,7 +19,7 @@ def renumber(system_dir, output_dir, config):
 
     try:
         logger.info("Renumbering residues ahead of PROPKA")
-        pdb_path = utils.get_pdb_filepath(system_dir, PDBType.RELAXED)
+        pdb_path = utils.get_pdb_filepath(system_dir, PDBType.WITH_GLYCANS)
         out_path = utils.get_pdb_filepath(output_dir, PDBType.RENUMBERED)
 
         mapping = renumbering.renumber_chains_sequential(
@@ -47,7 +47,7 @@ class RenumberResidues(PipelineStep):
     def check_required_files(self, system_dir, args):
         return utils.system_data_present(system_dir) and utils.pdb_present(
             system_dir,
-            pdb_type=PDBType.RELAXED,
+            pdb_type=PDBType.WITH_GLYCANS,
         )
 
     def run(self, system_dir, output_dir, config, args):

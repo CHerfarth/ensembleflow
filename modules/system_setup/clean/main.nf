@@ -7,7 +7,7 @@ process clean {
     tag "${name}"
     label 'process_low'
     input:
-        tuple val(name), path('input/*'), path('glycans/*')
+        tuple val(name), path('input/*')
         path md_config
 
     output:
@@ -28,7 +28,7 @@ process clean {
         python3 ${moduleDir}/resources/add_ter.py --system_dir stripped --output_dir with_ter --mdconfig ${md_config}
 
         echo "============= Running prepareforleap ==================" >> with_ter/log.log
-        python3 ${moduleDir}/resources/prepare_for_leap.py --system_dir with_ter --glycan_dir glycans --output_dir cleaned --mdconfig ${md_config}
+        python3 ${moduleDir}/resources/prepare_for_leap.py --system_dir with_ter --output_dir cleaned --mdconfig ${md_config}
         echo "------------- cpptraj prepareforleap output -------------" >> cleaned/log.log
         cat cleaned/prepareforleap.log >> cleaned/log.log
         """

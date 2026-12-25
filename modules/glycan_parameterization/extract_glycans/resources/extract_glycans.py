@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 Extracts glycan HETATMs (residue names in cpptraj's sugar map) from the
-original PDB; fix_pdb would strip them. clean (prepare_for_leap.py) merges
-them back before running prepareforleap.
+original PDB; fix_pdb would strip them. protonate (merge_glycans.py) merges
+them back before renumbering and reduce, so reduce sees the Asn-sugar bonds.
 """
 
 import logging

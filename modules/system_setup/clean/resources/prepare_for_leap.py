@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """
-Merges the extracted glycans (if any) into the TER'd PDB and runs cpptraj
-prepareforleap once for the whole system. It renames disulfide Cys to CYX
-and sugars to GLYCAM names, renumbers residues 1..N and writes the
+Runs cpptraj prepareforleap once for the whole system, glycans included
+(protonate merged them back before reduce). It renames disulfide Cys to
+CYX and sugars to GLYCAM names, renumbers residues 1..N and writes the
 disulfides and glycan linkages as tleap bond lines, stored in
 system_data["leap_bond_lines"] (the output PDB has no CONECT records).
 
 The glycan linkages are found from geometry, so the protein heavy atoms
-must not have moved since extract_glycans (FastRelax off).
+must not have moved since extract_glycans (FastRelax off; merge_glycans.py
+refuses FastRelax with glycans).
 """
 
 import logging
@@ -27,29 +28,6 @@ from ensembleflow.step import PipelineStep
 logger = logging.getLogger(__name__)
 
 DISULFIDE_CUTOFF = 2.5  # Angstrom, prepareforleap's default disulfidecut
-
-
-def merge_glycans(protein_pdb_path, glycans_pdb_path, out_path):
-    """
-    Appends the glycan atoms (and their TERs, one per glycan tree) after the
-    protein. Returns the glycan atom count.
-    """
-    with open(protein_pdb_path) as f:
-        body = [ln for ln in f.read().splitlines() if not ln.startswith("END")]
-    serial = max(int(ln[6:11]) for ln in body if ln.startswith(("ATOM", "HETATM")))
-
-    glycan = []
-    with open(glycans_pdb_path) as f:
-        for line in f.read().splitlines():
-            if line.startswith("HETATM"):
-                serial += 1
-                glycan.append(line[:6] + f"{serial:5d}" + line[11:])
-            elif line.startswith("TER"):
-                glycan.append("TER")
-
-    with open(out_path, "w") as f:
-        f.write("\n".join(body + glycan + ["END"]) + "\n")
-    return sum(ln.startswith("HETATM") for ln in glycan)
 
 
 def count_sg_pairs(pdb_path):
@@ -88,7 +66,7 @@ def check_c_termini(pdb_path):
                     c_terminus = residue
 
 
-def prepare_for_leap(system_dir, glycan_dir, output_dir, config):
+def prepare_for_leap(system_dir, output_dir, config):
     file_handler = utils.add_system_specific_logger(
         logger=logger,
         system_dir=output_dir,
@@ -101,31 +79,19 @@ def prepare_for_leap(system_dir, glycan_dir, output_dir, config):
         problems_file = os.path.join(output_dir, "prepareforleap_problems.txt")
 
         system_data = utils.get_system_data(output_dir)
-        glycan_data = utils.get_system_data(glycan_dir)
-        has_glycans = bool(glycan_data.get("has_glycans"))
-        system_data["has_glycans"] = has_glycans
+        # Set by protonate's merge_glycans.py.
+        has_glycans = system_data["has_glycans"]
 
         if has_glycans:
-            glycan_residues = glycan_data["glycan_residues"]
-            system_data["glycan_residues"] = glycan_residues
-            pdb_in = utils.get_pdb_filepath(output_dir, PDBType.GLYCAN_MERGED)
-            n_atoms = merge_glycans(
-                ter_pdb,
-                utils.get_glycans_raw_filepath(glycan_dir),
-                pdb_in,
-            )
-            logger.info(
-                f"Merged {n_atoms} glycan atoms ({len(glycan_residues)} residues) "
-                f"-> {pdb_in}",
-            )
+            glycan_residues = system_data["glycan_residues"]
+            logger.info(f"{len(glycan_residues)} glycan residue(s) in {ter_pdb}")
             sugar_flags = f"resmapfile {utils.find_sugar_map()}"
         else:
             logger.info("No glycans for this system")
-            pdb_in = ter_pdb
             sugar_flags = "nosugars"
 
         run_prepareforleap(
-            pdb_in,
+            ter_pdb,
             prepared_pdb,
             leap_file,
             output_dir,
@@ -186,13 +152,6 @@ def prepare_for_leap(system_dir, glycan_dir, output_dir, config):
 
 
 class PrepareForLeap(PipelineStep):
-    def add_arguments(self, parser):
-        parser.add_argument(
-            "--glycan_dir",
-            help="Directory with this row's extract_glycans output.",
-            required=True,
-        )
-
     def check_required_files(self, system_dir, args):
         return utils.system_data_present(system_dir) and utils.pdb_present(
             system_dir,
@@ -200,7 +159,7 @@ class PrepareForLeap(PipelineStep):
         )
 
     def run(self, system_dir, output_dir, config, args):
-        prepare_for_leap(system_dir, args.glycan_dir, output_dir, config)
+        prepare_for_leap(system_dir, output_dir, config)
 
 
 if __name__ == "__main__":
