@@ -2,9 +2,9 @@
 """
 reduce -FLIP -> PROPKA -> rename every titratable residue -> strip all H.
 
-The residue names carry the protonation decisions through pdb4amber's
-renumbering (`clean` runs `pdb4amber --nohyd`), and tleap rebuilds the
-hydrogens from the residue templates.
+The residue names carry the protonation decisions through `clean` (cpptraj
+prepareforleap with `noh nohisdetect`, which renumbers residues but keeps
+the names), and tleap rebuilds the hydrogens from the residue templates.
 
 The declared ligand is still present here; `clean` strips it.
 """
@@ -345,7 +345,8 @@ def protonate(system_dir, output_dir, config):
         )
 
         # Every HIS needs an explicit name: plain HIS silently becomes HIE
-        # in ff19SB, and pdb4amber --nohyd can't tell HID from HIE. HIP
+        # in ff19SB, and once the hydrogens are stripped the name is the
+        # only record of HID vs HIE (prepareforleap runs with nohisdetect). HIP
         # from PROPKA overrides reduce's neutral tautomer.
         propka_hip = {k for k, v in protonation_variants.items() if v == "HIP"}
         variants = his_tautomers_from_reduce(

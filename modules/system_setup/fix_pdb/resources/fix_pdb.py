@@ -25,14 +25,14 @@ def fix(system_dir, output_dir, config):
         system_data = utils.get_system_data(system_dir)
         pdb_path = utils.get_pdb_filepath(system_dir, PDBType.ORIGINAL)
 
-        # Keep the ligand for reduce/PROPKA; clean strips it before pdb4amber.
+        # Keep the ligand for reduce/PROPKA; clean strips it before prepareforleap.
         keep_resnames = utils.PROTEIN_RESNAMES | utils.WATER_RESNAMES | utils.KNOWN_IONS
         ligand_resname = system_data.get("ligand_resname")
         if ligand_resname:
             keep_resnames = keep_resnames | {ligand_resname}
             logger.info(
                 f"Keeping ligand residue {ligand_resname!r} through protonation; "
-                "it is stripped before pdb4amber",
+                "it is stripped before prepareforleap",
             )
         hetatm_keys = pdb_fixing.hetatm_residue_keys(pdb_path)
 

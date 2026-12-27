@@ -96,8 +96,8 @@ def fastrelax(system_dir, output_dir, config):
         relaxed_pdb = PDBFile(relaxed_pdb_path)
 
         # PyRosetta poses are all-atom; strip the hydrogens it built (its own
-        # geometry/naming, not AMBER's) so downstream steps (PROPKA, then
-        # pdb4amber --reduce) see a heavy-atom-only structure, same as if
+        # geometry/naming, not AMBER's) so downstream steps (reduce, then
+        # PROPKA) see a heavy-atom-only structure, same as if
         # FastRelax had been skipped entirely.
         modeller = Modeller(relaxed_pdb.topology, relaxed_pdb.positions)
         hydrogens = [
