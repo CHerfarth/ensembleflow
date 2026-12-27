@@ -220,6 +220,7 @@ def fix(system_dir, output_dir, config):
         name = utils.get_system_data(system_dir)["name"]
         logger.error(f"Failed processing {name}: {e}")
         logger.error(traceback.format_exc())
+        raise
 
     finally:
         file_handler.close()
