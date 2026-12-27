@@ -200,12 +200,10 @@ def internal_chain_breaks(fixer, gap_distance_cutoff=2.0):
     residue's ordinary mid-chain atoms - geometrically nonsensical, since
     the two residues can be arbitrarily far apart - unless both sides get
     capped (NME before the gap, ACE after) the same way a genuine chain
-    terminus already is. This is a different problem from the
-    pdb4amber/parmed numbering-driven bonding quirk
-    renumber_chains_sequential() works around downstream: that one fires
-    on a numbering artifact where the peptide bond is actually intact;
-    this one is for tleap building directly off this topology, before
-    pdb4amber ever sees it, across a gap that's really not bonded.
+    terminus already is. This is a different problem from the numbering
+    artifact renumber_chains_sequential() handles downstream (a residue-
+    number gap where the peptide bond is actually intact); this one is a
+    gap that's really not bonded.
 
     Must be called after fixer.addMissingAtoms(): a short gap PDBFixer
     decided to fill in is real, bonded residues by then and correctly
